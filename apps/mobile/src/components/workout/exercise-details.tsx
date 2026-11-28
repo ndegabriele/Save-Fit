@@ -35,7 +35,7 @@ export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
           <View className="gap-3">
             {exercise.steps.map((step, i) => (
               <View key={i} className="flex-row gap-3">
-                <View className="mt-0.5 size-6 items-center justify-center rounded-full bg-foreground">
+                <View className="size-6 items-center justify-center rounded-full bg-foreground">
                   <AppText variant="label" className="text-[12px] leading-[16px] text-background">
                     {i + 1}
                   </AppText>
