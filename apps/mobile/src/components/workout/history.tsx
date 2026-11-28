@@ -3,10 +3,10 @@ import { cn } from 'heroui-native';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
-import { ChevronRight, History } from '@/components/ui/icons';
+import { Check, ChevronRight, History } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { clock, dayLabel, spentTime, timeOfDay } from '@/lib/format';
+import { CATEGORY_LABEL, clock, dayLabel, spentTime, timeOfDay } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import type { Session } from '@/lib/types';
 
@@ -38,6 +38,62 @@ export function SessionRow({ session, showTitle, onPress, onLongPress }: { sessi
     <Tappable onPress={onPress} onLongPress={onLongPress} feedback="select" scale={0.99} accessibilityLabel={`${session.title}, ${dayLabel(session.startedAt)} at ${timeOfDay(session.startedAt)}, ${spentTime(session.activeSec)}, ${status}`}>
       {body}
     </Tappable>
+  );
+}
+
+/**
+ * A session on the History screen: the duration leads, start time and finished/ended-early on the
+ * right, then the workout underneath. Every card has the same three parts in the same places.
+ */
+export function SessionCard({ session, onPress, onLongPress }: { session: Session; onPress?: () => void; onLongPress?: () => void }) {
+  return (
+    <Tappable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      feedback="select"
+      scale={0.98}
+      accessibilityLabel={`${session.title}, ${dayLabel(session.startedAt)} at ${timeOfDay(session.startedAt)}, ${spentTime(session.activeSec)}, ${session.completed ? 'finished' : 'ended early'}`}
+    >
+      <View className="gap-4 rounded-[22px] bg-surface p-4 shadow-surface">
+        <View className="flex-row items-start justify-between gap-3">
+          <View>
+            <AppText variant="number" className="text-[40px] leading-[44px]" style={{ fontVariant: ['tabular-nums'] }}>
+              {clock(session.activeSec)}
+            </AppText>
+            <AppText variant="caption">Duration</AppText>
+          </View>
+          <View className="items-end gap-2">
+            <AppText variant="headline" style={{ fontVariant: ['tabular-nums'] }}>
+              {timeOfDay(session.startedAt)}
+            </AppText>
+            <StatusChip completed={session.completed} />
+          </View>
+        </View>
+        <View className="h-px bg-border" />
+        <View className="flex-row items-center gap-3">
+          <View className="flex-1">
+            <AppText variant="headline" numberOfLines={1}>
+              {session.title}
+            </AppText>
+            <AppText variant="caption" numberOfLines={1}>
+              {CATEGORY_LABEL[session.category]} · {session.movesDone} of {session.movesTotal} moves
+            </AppText>
+          </View>
+          {onPress ? <Icon icon={ChevronRight} size={16} color="muted" /> : null}
+        </View>
+      </View>
+    </Tappable>
+  );
+}
+
+function StatusChip({ completed }: { completed: boolean }) {
+  return (
+    <View className={cn('h-7 flex-row items-center gap-1 rounded-full px-3', completed ? 'bg-accent' : 'bg-warning-soft')}>
+      {completed ? <Icon icon={Check} size={12} color="accent-foreground" weight="bold" /> : null}
+      <AppText variant="label" className={cn('text-[12px] leading-[16px]', completed ? 'text-accent-foreground' : 'text-warning-soft-foreground')}>
+        {completed ? 'Finished' : 'Ended early'}
+      </AppText>
+    </View>
   );
 }
 

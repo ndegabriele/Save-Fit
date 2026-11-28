@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, cn, Dialog } from 'heroui-native';
+import { Button, Dialog } from 'heroui-native';
 import { useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ChevronLeft, History } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
-import { Figure, SessionRow } from '@/components/workout/history';
+import { Figure, SessionCard } from '@/components/workout/history';
 import { dayLabel, spentTime, timeOfDay } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import type { Session } from '@/lib/types';
@@ -81,20 +81,12 @@ export default function HistoryScreen() {
             {section.title}
           </AppText>
         )}
-        renderItem={({ item, index, section }) => {
+        renderItem={({ item }) => {
           const exists = workouts.some((w) => w.id === item.workoutId);
           return (
-            <View
-              className={cn(
-                'bg-surface px-4',
-                index === 0 && 'rounded-t-3xl',
-                index === section.data.length - 1 && 'rounded-b-3xl',
-                index > 0 && 'border-t border-border',
-              )}
-            >
-              <SessionRow
+            <View className="pb-3">
+              <SessionCard
                 session={item}
-                showTitle={!workoutId}
                 onPress={exists ? () => router.push({ pathname: '/workout/[id]', params: { id: item.workoutId } }) : undefined}
                 onLongPress={() => setToDelete(item)}
               />
