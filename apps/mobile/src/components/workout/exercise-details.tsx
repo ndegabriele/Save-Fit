@@ -64,7 +64,7 @@ export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
           <View className="rounded-2xl bg-surface-secondary px-4">
             {rows.map(([label, value], i) => (
               <View key={label} className={cn('flex-row gap-4 py-3', i > 0 && 'border-t border-border')}>
-                <AppText variant="caption" className="w-24 pt-0.5">
+                <AppText variant="caption" className="w-24 pt-1">
                   {label}
                 </AppText>
                 <AppText variant="body" className="flex-1">
@@ -110,7 +110,7 @@ function Checklist({ label, items, good }: { label: string; items: string[]; goo
       <AppText variant="label">{label}</AppText>
       {items.map((t, i) => (
         <View key={i} className="flex-row gap-3">
-          <View className={cn('mt-0.5 size-6 items-center justify-center rounded-full', good ? 'bg-accent' : 'bg-danger/15')}>
+          <View className={cn('size-6 items-center justify-center rounded-full', good ? 'bg-accent' : 'bg-danger/15')}>
             <Icon icon={good ? Check : X} size={12} color={good ? 'accent-foreground' : 'danger'} weight="bold" />
           </View>
           <AppText variant="body" className="flex-1">
