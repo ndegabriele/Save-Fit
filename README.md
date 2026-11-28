@@ -72,7 +72,7 @@ cd server && npm run typecheck && npm test
 
 1. `yt-dlp` downloads the video (≤720p), thumbnail, caption, creator and any subtitles.
 2. `ffmpeg` samples up to 24 frames (512 px) with timestamps.
-3. Claude (`claude-opus-5-5` by default; set `CLAUDE_MODEL`, e.g. `claude-sonnet-5-5` for lower cost) gets the caption, subtitles and frames, and returns JSON that matches a strict schema (`server/src/schema.ts`), including the video segment for each exercise.
+3. Claude (`claude-sonnet-5-5` by default; set `CLAUDE_MODEL=claude-opus-5-5` for the larger model at about twice the cost) gets the caption, subtitles and frames, and returns JSON that matches a strict schema (`server/src/schema.ts`), including the video segment for each exercise.
 4. The app normalises and clamps the result (`apps/mobile/src/lib/normalize.ts`), so a bad answer can't break the player.
 
 Server-side refusal fallbacks are enabled (`fallbacks: "default"`).

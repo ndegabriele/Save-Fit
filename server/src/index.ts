@@ -6,7 +6,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
-import { checkKey } from './convert.ts';
+import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, getJob } from './jobs.ts';
 
 const app = new Hono();
@@ -91,6 +91,6 @@ function publicJob(job: Awaited<ReturnType<typeof getJob>> & object) {
 }
 
 const port = Number(process.env.PORT || 8787);
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (model ${process.env.CLAUDE_MODEL || 'claude-opus-5-5'})`));
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (model ${MODEL})`));
 
 export default app;
