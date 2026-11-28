@@ -180,34 +180,55 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   useEffect(() => preloadAudio(), []);
 
   // The last 5 seconds: one pre-timed audio track (voice + ticks) started as the timer reaches 5,
-  // or part way through if it's already under 5 (a short timer, a resume). The screen re-renders
-  // on each exact second, so the number changes with the count instead of on the next clock tick.
+  // or part way through if it's already under 5 (a short timer, a resume).
+  // While it plays, the track is the clock: the timer's end is re-anchored to where the audio
+  // really is, so the number on screen is always the one the coach is saying, however long the
+  // phone took to start the sound. Without audio (sound off) the wall clock runs it as before.
   useEffect(() => {
     if (!timed || paused) return;
     const t0 = Date.now();
-    const end = endsAt.current;
+    const wallEnd = endsAt.current;
     const ids: ReturnType<typeof setTimeout>[] = [];
-    // Start the audio early by the phone's output delay, so each word is heard as its number shows.
-    const lead = countdown.leadMs();
-    const startIn = end - COUNTDOWN_SEC * 1000 - lead - t0;
-    if (startIn <= 150) countdown.start((end - lead - t0) / 1000);
-    else ids.push(setTimeout(() => countdown.start(COUNTDOWN_SEC), startIn));
-    for (let n = COUNTDOWN_SEC; n >= 1; n--) {
-      const at = end - n * 1000;
-      if (at < t0 - 150) continue;
-      ids.push(
-        setTimeout(() => {
-          setNow(Math.max(Date.now(), at));
-          if (lastBeep.current === n) return;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let lastPos = -1;
+    let shown = Math.ceil((wallEnd - t0) / 1000);
+
+    const follow = () => {
+      const t = Date.now();
+      const pos = countdown.position();
+      // Only trust a track that's moving (it can report 0 while it's still starting up).
+      if (pos !== null && pos > lastPos + 0.001 && pos < COUNTDOWN_SEC) {
+        const audioEnd = t + (COUNTDOWN_SEC - pos) * 1000;
+        // Never let a bad reading move the end far from the real timer.
+        if (Math.abs(audioEnd - wallEnd) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) endsAt.current = audioEnd;
+      }
+      if (pos !== null) lastPos = pos;
+      const n = Math.ceil((endsAt.current - t) / 1000);
+      if (n !== shown) {
+        shown = n;
+        // Re-render on the second itself, so the number changes with the word, not on the next tick.
+        setNow(t);
+        if (n >= 1 && n < COUNTDOWN_SEC && lastBeep.current !== n) {
           lastBeep.current = n;
           haptic.tap();
-        }, Math.max(0, at - t0)),
-      );
-    }
-    // Wake exactly at zero so the next move (and its chime) starts on time.
-    ids.push(setTimeout(() => setNow(Math.max(Date.now(), end)), Math.max(0, end - t0)));
+        }
+      }
+    };
+
+    const begin = () => {
+      countdown.start(Math.max(0, (endsAt.current - Date.now()) / 1000));
+      if (lastBeep.current !== COUNTDOWN_SEC && endsAt.current - Date.now() > (COUNTDOWN_SEC - 1) * 1000) {
+        lastBeep.current = COUNTDOWN_SEC;
+        haptic.tap();
+      }
+      poll = setInterval(follow, 25);
+    };
+    const startIn = wallEnd - COUNTDOWN_SEC * 1000 - t0;
+    if (startIn <= 0) begin();
+    else ids.push(setTimeout(begin, startIn));
     return () => {
       ids.forEach(clearTimeout);
+      if (poll) clearInterval(poll);
       countdown.stop();
     };
   }, [timed, paused, timerRev]);
