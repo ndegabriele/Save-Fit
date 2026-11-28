@@ -25,6 +25,7 @@ import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
 import { useVoiceCommands } from '@/lib/voice-commands';
+import { saveToHealth } from '@/lib/health';
 import { usePlayer } from '@/lib/use-player';
 import type { Workout } from '@/lib/types';
 import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
@@ -87,7 +88,7 @@ function Player() {
     useStore.getState().markPlayed(workout.id, completed);
     // An early exit is only worth logging once some work was done.
     if (startedAt.current === null || (!completed && p.workDone === 0 && p.elapsed < 60)) return;
-    useStore.getState().logSession({
+    const session = {
       workoutId: workout.id,
       title: workout.title,
       category: workout.category,
@@ -97,7 +98,9 @@ function Player() {
       movesDone: p.workDone,
       movesTotal: p.steps.filter((s) => s.kind === 'work').length,
       completed,
-    });
+    };
+    const id = useStore.getState().logSession(session);
+    if (useStore.getState().settings.health) void saveToHealth({ ...session, id });
   };
   useEffect(() => {
     if (p.phase === 'done') record(true);

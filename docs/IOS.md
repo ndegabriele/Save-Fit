@@ -34,3 +34,15 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
 6. In Instagram tap **Share**, scroll the app row to the end, tap **More** and switch on **Save Fit** (you can drag it to the front). Sharing a reel now opens Save Fit with the link filled in.
 
 To go back to a free Apple ID, run `npm run prebuild:ios` instead; it leaves the extension out again.
+
+## Apple Health (optional)
+
+Save Fit can save each workout you finish to Apple Health (start time, length and type; it never reads anything). It's off in the normal build, because Apple doesn't clearly say whether a free Apple ID may sign the HealthKit permission. To try it:
+
+1. In `apps/mobile`: `npm install`, then `npm run prebuild:ios:health`.
+   (With the share sheet too: `SAVEFIT_IOS_SHARE=1 SAVEFIT_IOS_HEALTH=1 npx expo prebuild -p ios --clean`.)
+2. Open `ios/SaveFit.xcworkspace`, set your team under **Signing & Capabilities** (check **HealthKit** is listed there) and the scheme to **Release**, then **Run**.
+3. If Xcode refuses to sign because of HealthKit, your account can't use it yet: run `npm run prebuild:ios` to go back to the normal build.
+4. In the app: **Settings → Save to Apple Health**, then allow Save Fit to write **Workouts** when iOS asks.
+
+Every workout is logged in History either way; Apple Health is an extra copy.

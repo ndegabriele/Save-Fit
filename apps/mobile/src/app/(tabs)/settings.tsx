@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
 import { Button, Input, ListGroup, Slider, Switch, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
-import { Check, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
+import { Check, Heart, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
@@ -15,6 +15,7 @@ import { PALETTES, type Palette as PaletteId } from '@/lib/palettes';
 import { useStore, type Settings } from '@/lib/store';
 import { Tappable } from '@/components/ui/tappable';
 import { requestVoicePermission, voiceCommandsAvailable } from '@/lib/voice-commands';
+import { connectHealth, healthApp, HEALTH_NAME } from '@/lib/health';
 
 export default function SettingsScreen() {
   const settings = useStore((s) => s.settings);
@@ -95,6 +96,7 @@ export default function SettingsScreen() {
             {toggle('haptics', Vibrate, 'Haptics', 'Taps you feel on each transition')}
             {toggle('showVideo', Video, 'Coach video', 'Loop the coach’s clip for each move when available')}
             <VoiceCommandsRow on={settings.voiceCommands} onChange={(voiceCommands) => setSettings({ voiceCommands })} />
+            <HealthRow on={settings.health} onChange={(health) => setSettings({ health })} />
           </ListGroup>
         </Section>
 
@@ -352,6 +354,40 @@ function VoiceCommandsRow({ on, onChange }: { on: boolean; onChange: (v: boolean
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix>
         <Switch isSelected={available && on} isDisabled={!available} onSelectedChange={(v) => void set(v)} />
+      </ListGroup.ItemSuffix>
+    </ListGroup.Item>
+  );
+}
+
+/** Save finished workouts to Apple Health / Health Connect; asks for permission the first time it's turned on. */
+function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  const app = healthApp();
+  const [denied, setDenied] = useState(false);
+  const set = async (v: boolean) => {
+    if (!v) return onChange(false);
+    const ok = await connectHealth();
+    setDenied(!ok);
+    onChange(ok);
+  };
+  const name = app ? HEALTH_NAME[app] : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
+  const description = !app
+    ? Platform.OS === 'ios'
+      ? 'Not in this build. Needs a build with Apple Health turned on (see the iOS guide).'
+      : 'Needs the Save Fit app build with Health Connect installed.'
+    : denied
+      ? `Allow Save Fit to write workouts in ${name}.`
+      : 'Each finished workout is saved with its start time and length';
+  return (
+    <ListGroup.Item onPress={app ? () => void set(!on) : undefined}>
+      <ListGroup.ItemPrefix>
+        <Icon icon={Heart} size={20} color={app ? 'foreground' : 'muted'} />
+      </ListGroup.ItemPrefix>
+      <ListGroup.ItemContent>
+        <ListGroup.ItemTitle className={app ? undefined : 'text-muted'}>Save to {name}</ListGroup.ItemTitle>
+        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
+      </ListGroup.ItemContent>
+      <ListGroup.ItemSuffix>
+        <Switch isSelected={Boolean(app) && on} isDisabled={!app} onSelectedChange={(v) => void set(v)} />
       </ListGroup.ItemSuffix>
     </ListGroup.Item>
   );

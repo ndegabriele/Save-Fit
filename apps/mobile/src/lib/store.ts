@@ -24,6 +24,8 @@ export interface Settings {
   haptics: boolean;
   /** Say play, pause, next or previous during a workout. Off until the user turns it on (needs the mic). */
   voiceCommands: boolean;
+  /** Save finished workouts to Apple Health / Health Connect. Off until the user connects it. */
+  health: boolean;
   /** Show the coach's video clip in the player when available. */
   showVideo: boolean;
   theme: Mode;
@@ -56,7 +58,7 @@ interface State {
   plans: Plan[];
   /** Every time a workout was played, newest first. */
   sessions: Session[];
-  logSession: (s: Omit<Session, 'id'>) => void;
+  logSession: (s: Omit<Session, 'id'>) => string;
   removeSession: (id: string) => void;
   addPlan: (input: Omit<Plan, 'id'>) => string;
   updatePlan: (id: string, patch: Partial<Omit<Plan, 'id'>>) => void;
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceVolume: 1,
   haptics: true,
   voiceCommands: false,
+  health: false,
   showVideo: true,
   theme: 'system',
   palette: 'default',
@@ -141,7 +144,11 @@ export const useStore = create<State>()(
       remove: (id) => set({ workouts: get().workouts.filter((w) => w.id !== id), plans: get().plans.filter((p) => p.workoutId !== id) }),
 
       sessions: [],
-      logSession: (s) => set({ sessions: [{ ...s, id: uid() }, ...get().sessions] }),
+      logSession: (s) => {
+        const id = uid();
+        set({ sessions: [{ ...s, id }, ...get().sessions] });
+        return id;
+      },
       removeSession: (id) => set({ sessions: get().sessions.filter((x) => x.id !== id) }),
 
       plans: [],

@@ -3,6 +3,10 @@ import type { ExpoConfig } from 'expo/config';
 // iOS share sheet needs an App Group, which free (personal team) Apple accounts can't sign.
 // Leave it off for Xcode installs with a free Apple ID; set SAVEFIT_IOS_SHARE=1 once there's a paid account.
 const iosShare = process.env.SAVEFIT_IOS_SHARE === '1';
+// Apple Health: off unless SAVEFIT_IOS_HEALTH=1. Apple doesn't clearly document whether a free
+// (personal team) account can sign the HealthKit entitlement, so it stays out of the default build.
+// react-native.config.js keeps its native modules unlinked on iOS too when it's off.
+const iosHealth = process.env.SAVEFIT_IOS_HEALTH === '1';
 
 const config: ExpoConfig = {
   name: 'Save Fit',
@@ -26,6 +30,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'app.savefit.mobile',
+    // Health Connect: write finished workouts as exercise sessions.
+    permissions: ['android.permission.health.WRITE_EXERCISE'],
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#C9FB10',
@@ -63,6 +69,21 @@ const config: ExpoConfig = {
         disableIOS: !iosShare,
       },
     ],
+    // Health Connect needs Android 8 (API 26) or later.
+    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
+    'react-native-health-connect',
+    ...(iosHealth
+      ? [
+          [
+            '@kingstinct/react-native-healthkit',
+            {
+              NSHealthShareUsageDescription: 'Save Fit reads nothing from Health; iOS asks for this alongside saving workouts.',
+              NSHealthUpdateUsageDescription: 'Save Fit saves the workouts you finish to Apple Health, with when you did them and how long they took.',
+              background: false,
+            },
+          ] as [string, Record<string, unknown>],
+        ]
+      : []),
   ],
   experiments: {
     typedRoutes: true,
@@ -73,6 +94,8 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     // Lets the import screen say whether "Share → Save Fit" exists on this iOS build.
     iosShare,
+    // Lets Settings offer Apple Health only on builds that include it.
+    iosHealth,
   },
 };
 
