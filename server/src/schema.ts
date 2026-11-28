@@ -12,22 +12,22 @@ export const ExerciseSchema = z.object({
   sets: z.number().describe('Sets of this exercise within one round. Usually 1 in circuits.'),
   restSec: z.number().describe('Rest after each set in seconds. 0 if moving straight on.'),
   perSide: z.boolean().describe('True when done on each side / each leg / each arm.'),
-  load: z.string().nullish().describe('Always set. Weight, resistance or how to hold it, e.g. "2 × 10 kg dumbbells", "1 kettlebell held by the horns" or "Bodyweight".'),
-  tempo: z.string().nullish().describe('Always set, e.g. "2-1-1" (down-pause-up) or "Controlled" for timed moves.'),
-  steps: z.array(z.string()).default([]).describe('Exactly 3 short imperative how-to steps, in order: set up, move, finish.'),
-  cues: z.array(z.string()).default([]).describe('Exactly 2 very short form cues (max 4 words each).'),
-  commonMistakes: z.array(z.string()).default([]).describe('Exactly 2 frequent mistakes to avoid.'),
-  muscles: z.array(z.string()).default([]).describe('Main muscles worked, plain English.'),
+  load: z.string().nullish().describe('Always set, max 6 words. Weight, resistance or how to hold it, e.g. "2 × 10 kg dumbbells", "1 kettlebell held by the horns" or "Bodyweight".'),
+  tempo: z.string().nullish().describe('Always set, max 4 words: a count like "2-1-1" (down-pause-up), or "Controlled" / "Explosive" / "Steady pace".'),
+  steps: z.array(z.string()).default([]).describe('Exactly 3 imperative how-to steps, in order: 1 set up, 2 the movement, 3 finish or repeat. One sentence each, max 16 words.'),
+  cues: z.array(z.string()).default([]).describe('Exactly 2 form cues, max 4 words each, e.g. "Chest up", "Squeeze at the top".'),
+  commonMistakes: z.array(z.string()).default([]).describe('Exactly 2 frequent mistakes to avoid, max 8 words each, e.g. "Rounding the lower back".'),
+  muscles: z.array(z.string()).default([]).describe('2 to 4 main muscles worked, plain English names, main one first, e.g. "Glutes", "Hamstrings".'),
   equipment: z
     .array(z.string())
     .default([])
     .describe('Plain equipment names only, e.g. "Kettlebell", "Dumbbells", "Bench". No grips, weights or how to hold it: that goes in load or steps.'),
-  easier: z.string().nullish().describe('Always set: one regression for beginners.'),
-  harder: z.string().nullish().describe('Always set: one progression.'),
-  breathing: z.string().nullish().describe('Always set: one short line, e.g. "Exhale as you press".'),
+  easier: z.string().nullish().describe('Always set, max 8 words: one easier version, e.g. "Knee push-ups".'),
+  harder: z.string().nullish().describe('Always set, max 8 words: one harder version, e.g. "Deficit push-ups".'),
+  breathing: z.string().nullish().describe('Always set, max 8 words, e.g. "Exhale as you press".'),
   clipStartSec: z.number().nullish().describe('Start of the video segment that shows this exercise, from the frame timestamps.'),
   clipEndSec: z.number().nullish(),
-  notes: z.string().nullish(),
+  notes: z.string().nullish().describe('Null unless the creator says something specific to this exercise that fits nowhere else.'),
 });
 
 export const BlockSchema = z.object({

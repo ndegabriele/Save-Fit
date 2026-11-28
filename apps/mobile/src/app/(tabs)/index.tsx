@@ -22,7 +22,7 @@ import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
 import type { Category, Workout } from '@/lib/types';
 
-type Filter = 'all' | Category;
+type Filter = 'all' | 'favorites' | Category;
 
 /** Matches gap-4 on the list's content container. */
 const LIST_GAP = 16;
@@ -85,11 +85,18 @@ export default function Library() {
 
   // A filter whose last workout was deleted (or whose pills are hidden) falls back to All,
   // otherwise the list would sit empty with no way to clear it.
-  const activeFilter: Filter = filter !== 'all' && categories.length > 1 && categories.includes(filter) ? filter : 'all';
+  const favoriteCount = workouts.filter((w) => w.status === 'ready' && w.favorite).length;
+  const activeFilter: Filter =
+    filter === 'favorites' ? (favoriteCount ? 'favorites' : 'all') : filter !== 'all' && categories.length > 1 && categories.includes(filter) ? filter : 'all';
   const visible = useMemo(
-    () => workouts.filter((w) => activeFilter === 'all' || w.category === activeFilter || w.status !== 'ready'),
+    () =>
+      workouts.filter((w) =>
+        activeFilter === 'all' ? true : activeFilter === 'favorites' ? w.status === 'ready' && w.favorite : w.category === activeFilter || w.status !== 'ready',
+      ),
     [workouts, activeFilter],
   );
+  // Favourites comes right after All, once something has been hearted.
+  const filters: Filter[] = ['all', ...(favoriteCount ? (['favorites'] as const) : []), ...(categories.length > 1 ? categories : [])];
   order.current = visible.map((w) => w.id);
   useEffect(recompute, [visible, recompute]);
   const readyCount = workouts.filter((w) => w.status === 'ready').length;
@@ -145,10 +152,10 @@ export default function Library() {
               </View>
               <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
             </View>
-            {categories.length > 1 ? (
+            {filters.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
-                {(['all', ...categories] as Filter[]).map((c) => (
-                  <FilterPill key={c} label={c === 'all' ? 'All' : CATEGORY_LABEL[c]} active={activeFilter === c} onPress={() => setFilter(c)} />
+                {filters.map((c) => (
+                  <FilterPill key={c} label={c === 'all' ? 'All' : c === 'favorites' ? 'Favourites' : CATEGORY_LABEL[c]} active={activeFilter === c} onPress={() => setFilter(c)} />
                 ))}
               </ScrollView>
             ) : null}

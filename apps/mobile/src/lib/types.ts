@@ -101,4 +101,6 @@ export interface Workout {
   updatedAt: number;
   lastPlayedAt?: number | null;
   timesCompleted: number;
+  /** Hearted by the user; shown under the Favourites filter. */
+  favorite?: boolean;
 }

@@ -51,6 +51,7 @@ interface State {
   duplicate: (id: string) => string | null;
   merge: (ids: string[], title?: string) => string;
   markPlayed: (id: string, completed: boolean) => void;
+  toggleFavorite: (id: string) => void;
   /** Workouts placed on the calendar. */
   plans: Plan[];
   addPlan: (input: Omit<Plan, 'id'>) => string;
@@ -126,6 +127,8 @@ export const useStore = create<State>()(
         get().update(id, (w) => ({ ...w, status: 'failed', error, jobId: null, updatedAt: Date.now() })),
 
       setStage: (id, stage) => get().update(id, (w) => (w.jobStage === stage ? w : { ...w, jobStage: stage })),
+
+      toggleFavorite: (id) => get().update(id, (w) => ({ ...w, favorite: !w.favorite })),
 
       update: (id, fn) =>
         set({ workouts: get().workouts.map((w) => (w.id === id ? fn(w) : w)) }),

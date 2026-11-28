@@ -16,6 +16,7 @@ import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_BORDER, CATEGORY_INK } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
+import { FavoriteButton } from './favorite-button';
 import { TileVideo } from './tile-video';
 
 export interface WorkoutCardProps {
@@ -78,7 +79,7 @@ export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, 
             <View>
               <AppText
                 variant="number"
-                className={cn('text-[84px] leading-[84px]', media ? 'text-accent' : CATEGORY_INK[workout.category])}
+                className={cn('text-[68px] leading-[68px]', media ? 'text-accent' : CATEGORY_INK[workout.category])}
                 accessibilityLabel={`${minutes} minutes`}
                
               >
@@ -97,7 +98,7 @@ export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, 
                 ) : null}
               </View>
             ) : (
-              <View className="size-14" />
+              <View className="h-14 w-[124px]" />
             )}
           </View>
         </View>
@@ -105,11 +106,14 @@ export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, 
     </Tappable>
     {!selecting ? (
       // Sibling of the card (not nested) so it's its own button for screen readers.
-      <Tappable onPress={onPlay} feedback="firm" accessibilityLabel={`Start ${workout.title}`} className="absolute bottom-5 right-5">
-        <View className="size-14 items-center justify-center rounded-full bg-white shadow-surface">
-          <Icon icon={Play} size={24} color="#17171C" />
-        </View>
-      </Tappable>
+      <View className="absolute bottom-5 right-5 flex-row items-center gap-3">
+        <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone={media ? 'glass' : 'surface'} />
+        <Tappable onPress={onPlay} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
+          <View className="size-14 items-center justify-center rounded-full bg-white shadow-surface">
+            <Icon icon={Play} size={24} color="#17171C" />
+          </View>
+        </Tappable>
+      </View>
     ) : null}
     </View>
   );

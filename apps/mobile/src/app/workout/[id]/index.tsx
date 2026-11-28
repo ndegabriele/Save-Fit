@@ -23,6 +23,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
+import { FavoriteButton } from '@/components/workout/favorite-button';
 import { Stat } from '@/components/ui/stat';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
@@ -60,7 +61,10 @@ export default function WorkoutDetail() {
         <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={{ paddingTop: insets.top + 8 }}>
           <View className="flex-row items-center justify-between">
             <RoundButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />
-            <RoundButton icon={MoreHorizontal} label="More actions" onPress={() => setActionsOpen(true)} />
+            <View className="flex-row gap-3">
+              <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} />
+              <RoundButton icon={MoreHorizontal} label="More actions" onPress={() => setActionsOpen(true)} />
+            </View>
           </View>
 
           <View className="mt-5 flex-row items-end gap-4">
