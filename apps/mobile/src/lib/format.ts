@@ -59,17 +59,21 @@ export function exerciseMeta(e: Exercise): string {
 }
 
 
-/** "Today", "Yesterday", "Mon 23 Nov" (with the year when it isn't this year). */
-export function dayLabel(ts: number, now = Date.now()): string {
+/** "Mon 23 Nov" (with the year when it isn't this year). */
+export function dateLabel(ts: number, now = Date.now()): string {
   const d = new Date(ts);
-  const today = new Date(now);
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((start(today) - start(d)) / 86_400_000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
   const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
-  return `${wd} ${d.getDate()} ${mo}${d.getFullYear() === today.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+  return `${wd} ${d.getDate()} ${mo}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+}
+
+/** "Today", "Yesterday", then dateLabel. */
+export function dayLabel(ts: number, now = Date.now()): string {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date(now)) - start(new Date(ts))) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return dateLabel(ts, now);
 }
 
 /** "18:05" on the 24-hour clock. */
