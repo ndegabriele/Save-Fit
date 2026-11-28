@@ -38,11 +38,11 @@ export default function SettingsScreen() {
 
   const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo'>, icon: typeof Volume2, title: string, description: string) => (
     <ListGroup.Item onPress={() => setSettings({ [key]: !settings[key] })}>
-      <ListGroup.ItemPrefix>
-        <Icon icon={icon} size={20} />
-      </ListGroup.ItemPrefix>
       <ListGroup.ItemContent>
-        <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
+        <View className="flex-row items-center gap-2">
+          <Icon icon={icon} size={20} />
+          <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
+        </View>
         <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix>
@@ -277,11 +277,11 @@ function AudioControl({
   return (
     <ListGroup>
       <ListGroup.Item onPress={() => onEnabled(!enabled)}>
-        <ListGroup.ItemPrefix>
-          <Icon icon={icon} size={20} />
-        </ListGroup.ItemPrefix>
         <ListGroup.ItemContent>
-          <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
+          <View className="flex-row items-center gap-2">
+            <Icon icon={icon} size={20} />
+            <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
+          </View>
           <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
         </ListGroup.ItemContent>
         <ListGroup.ItemSuffix>
@@ -289,7 +289,7 @@ function AudioControl({
         </ListGroup.ItemSuffix>
       </ListGroup.Item>
       {enabled ? (
-        <View className="flex-row items-center gap-3 pb-4 pl-12 pr-4">
+        <View className="flex-row items-center gap-3 px-4 pb-4">
           <Slider
             className="flex-1"
             value={draft}
@@ -345,11 +345,11 @@ function VoiceCommandsRow({ on, onChange }: { on: boolean; onChange: (v: boolean
       : 'Say “play”, “pause”, “next” or “previous” during a workout';
   return (
     <ListGroup.Item onPress={available ? () => void set(!on) : undefined}>
-      <ListGroup.ItemPrefix>
-        <Icon icon={Microphone} size={20} color={available ? 'foreground' : 'muted'} />
-      </ListGroup.ItemPrefix>
       <ListGroup.ItemContent>
-        <ListGroup.ItemTitle className={available ? undefined : 'text-muted'}>Voice commands</ListGroup.ItemTitle>
+        <View className="flex-row items-center gap-2">
+          <Icon icon={Microphone} size={20} color={available ? 'foreground' : 'muted'} />
+          <ListGroup.ItemTitle className={available ? undefined : 'text-muted'}>Voice commands</ListGroup.ItemTitle>
+        </View>
         <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix>
@@ -379,11 +379,11 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
       : 'Each finished workout is saved with its start time and length';
   return (
     <ListGroup.Item onPress={app ? () => void set(!on) : undefined}>
-      <ListGroup.ItemPrefix>
-        <Icon icon={Heart} size={20} color={app ? 'foreground' : 'muted'} />
-      </ListGroup.ItemPrefix>
       <ListGroup.ItemContent>
-        <ListGroup.ItemTitle className={app ? undefined : 'text-muted'}>Save to {name}</ListGroup.ItemTitle>
+        <View className="flex-row items-center gap-2">
+          <Icon icon={Heart} size={20} color={app ? 'foreground' : 'muted'} />
+          <ListGroup.ItemTitle className={app ? undefined : 'text-muted'}>Save to {name}</ListGroup.ItemTitle>
+        </View>
         <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix>

@@ -40,6 +40,7 @@
   /* Translucent fills on tinted cards (avatars, thumbs, category pills). */
   --color-veil: var(--veil);
   --color-veil-soft: var(--veil-soft);
+  --color-chart-bar: var(--chart-bar);
 
   --color-cat-strength: var(--cat-strength);
   --color-cat-strength-ink: var(--cat-strength-ink);
@@ -124,6 +125,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 60%);
       --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
       --cat-strength: oklch(93.5% 0.045 305);
@@ -205,6 +207,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 10%);
       --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
 
       --cat-strength: oklch(30% 0.07 305);
       --cat-strength-ink: oklch(72% 0.14 305);
@@ -288,6 +291,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 60%);
       --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
       --cat-strength: oklch(91% 0.03 60);
@@ -370,6 +374,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 10%);
       --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
 
       --cat-strength: oklch(28% 0.033 60);
       --cat-strength-ink: oklch(74% 0.07 60);
@@ -453,6 +458,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 60%);
       --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
       --cat-strength: oklch(92% 0.035 255);
@@ -535,6 +541,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 10%);
       --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
 
       --cat-strength: oklch(28% 0.045 255);
       --cat-strength-ink: oklch(74% 0.11 255);
@@ -616,6 +623,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 10%);
       --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
 
       --cat-strength: oklch(33% 0.07 12);
       --cat-strength-ink: oklch(78% 0.14 12);
@@ -697,6 +705,7 @@
       --field-shadow: 0 0 0 0 transparent inset;
       --veil: oklch(100% 0 0 / 10%);
       --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
 
       --cat-strength: oklch(21% 0.06 12);
       --cat-strength-ink: oklch(74% 0.15 12);

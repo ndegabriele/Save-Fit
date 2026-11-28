@@ -8,6 +8,7 @@ import { ChevronLeft, History } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { Figure, SessionCard } from '@/components/workout/history';
+import { HistoryChart } from '@/components/workout/history-chart';
 import { dayLabel, spentTime, timeOfDay } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import type { Session } from '@/lib/types';
@@ -61,6 +62,7 @@ export default function HistoryScreen() {
             </AppText>
             {sessions.length ? (
               <View className="gap-3">
+                <HistoryChart sessions={sessions} />
                 <View className="flex-row gap-3">
                   <Figure value={String(week.length)} label={week.length === 1 ? 'Session this week' : 'Sessions this week'} />
                   <Figure value={spentTime(total(week))} label="Time this week" />
