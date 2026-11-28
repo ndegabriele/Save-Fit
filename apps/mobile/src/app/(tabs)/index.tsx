@@ -1,6 +1,6 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { Layers, Link2, Plus } from '@/components/ui/icons';
+import { History, Layers, Link2, Plus } from '@/components/ui/icons';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
 import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
@@ -150,7 +150,10 @@ export default function Library() {
                   {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
                 </AppText>
               </View>
-              <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
+              <View className="flex-row gap-3">
+                <RoundButton icon={History} label="History" size={52} onPress={() => router.push('/history')} />
+                <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
+              </View>
             </View>
             {filters.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>

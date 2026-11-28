@@ -7,7 +7,7 @@ import { mergeWorkouts } from './merge';
 import { normalizeDraft, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
 import { STARTER_LINKS } from './starter-links';
-import type { Workout } from './types';
+import type { Session, Workout } from './types';
 import { snapTime, type Plan } from './plan';
 
 export interface Settings {
@@ -54,6 +54,10 @@ interface State {
   toggleFavorite: (id: string) => void;
   /** Workouts placed on the calendar. */
   plans: Plan[];
+  /** Every time a workout was played, newest first. */
+  sessions: Session[];
+  logSession: (s: Omit<Session, 'id'>) => void;
+  removeSession: (id: string) => void;
   addPlan: (input: Omit<Plan, 'id'>) => string;
   updatePlan: (id: string, patch: Partial<Omit<Plan, 'id'>>) => void;
   removePlan: (id: string) => void;
@@ -136,6 +140,10 @@ export const useStore = create<State>()(
       // Deleting a workout also takes it off the calendar.
       remove: (id) => set({ workouts: get().workouts.filter((w) => w.id !== id), plans: get().plans.filter((p) => p.workoutId !== id) }),
 
+      sessions: [],
+      logSession: (s) => set({ sessions: [{ ...s, id: uid() }, ...get().sessions] }),
+      removeSession: (id) => set({ sessions: get().sessions.filter((x) => x.id !== id) }),
+
       plans: [],
       addPlan: (input) => {
         const plan: Plan = { ...input, id: uid(), minutes: snapTime(input.minutes) };
@@ -199,9 +207,9 @@ export const useStore = create<State>()(
       // Fill in settings added after the user's data was saved.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
-        return { ...current, ...p, settings: { ...DEFAULT_SETTINGS, ...p.settings } };
+        return { ...current, ...p, sessions: p.sessions ?? [], settings: { ...DEFAULT_SETTINGS, ...p.settings } };
       },
-      partialize: ({ workouts, settings, seeded, inbox, plans }) => ({ workouts, settings, seeded, inbox, plans }),
+      partialize: ({ workouts, settings, seeded, inbox, plans, sessions }) => ({ workouts, settings, seeded, inbox, plans, sessions }),
       onRehydrateStorage: () => () => {
         useStore.setState({ hydrated: true });
       },

@@ -104,3 +104,22 @@ export interface Workout {
   /** Hearted by the user; shown under the Favourites filter. */
   favorite?: boolean;
 }
+
+/** One time a workout was played: kept in History and on the workout's page. */
+export interface Session {
+  id: string;
+  workoutId: string;
+  /** Copied in so the log still reads right after the workout is renamed or deleted. */
+  title: string;
+  category: Category;
+  /** When the first exercise started (after the get-ready countdown), ms. */
+  startedAt: number;
+  endedAt: number;
+  /** Time spent working out: excludes the get-ready countdown and pauses. */
+  activeSec: number;
+  /** Exercises (work steps) done, and how many the workout has. */
+  movesDone: number;
+  movesTotal: number;
+  /** false when ended early. */
+  completed: boolean;
+}

@@ -73,14 +73,36 @@ function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.steps.length]);
 
-  // Record the completion once per session (markPlayed changes `workout`, so guard against re-running).
-  const recorded = useRef(false);
+  // The session starts with the first exercise (the get-ready countdown doesn't count).
+  const startedAt = useRef<number | null>(null);
   useEffect(() => {
-    if (p.phase === 'done' && workout && !recorded.current) {
-      recorded.current = true;
-      useStore.getState().markPlayed(workout.id, true);
-    }
-  }, [p.phase, workout]);
+    if (startedAt.current === null && p.phase !== 'ready' && p.phase !== 'intro') startedAt.current = Date.now();
+  }, [p.phase]);
+
+  // Record the session once (markPlayed changes `workout`, so guard against re-running).
+  const recorded = useRef(false);
+  const record = (completed: boolean) => {
+    if (recorded.current || !workout) return;
+    recorded.current = true;
+    useStore.getState().markPlayed(workout.id, completed);
+    // An early exit is only worth logging once some work was done.
+    if (startedAt.current === null || (!completed && p.workDone === 0 && p.elapsed < 60)) return;
+    useStore.getState().logSession({
+      workoutId: workout.id,
+      title: workout.title,
+      category: workout.category,
+      startedAt: startedAt.current,
+      endedAt: Date.now(),
+      activeSec: Math.round(p.elapsed),
+      movesDone: p.workDone,
+      movesTotal: p.steps.filter((s) => s.kind === 'work').length,
+      completed,
+    });
+  };
+  useEffect(() => {
+    if (p.phase === 'done') record(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.phase]);
 
   // Hands-free: "play", "pause", "next", "previous" (Settings → Voice commands; app build only).
   useVoiceCommands(settings.voiceCommands && p.phase !== 'done' && p.phase !== 'ready', (cmd) => {
@@ -421,7 +443,7 @@ function Player() {
                 variant="danger"
                 onPress={() => {
                   setConfirmExit(false);
-                  useStore.getState().markPlayed(workout.id, false);
+                  record(false);
                   router.back();
                 }}
               >

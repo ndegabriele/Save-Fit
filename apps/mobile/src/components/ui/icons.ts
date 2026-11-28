@@ -12,6 +12,7 @@ export {
   ArrowRight,
   ArrowUp,
   Check,
+  ClockCounterClockwise as History,
   CaretLeft as ChevronLeft,
   CaretRight as ChevronRight,
   CaretDoubleRight as ChevronsRight,

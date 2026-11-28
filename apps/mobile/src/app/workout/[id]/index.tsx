@@ -29,6 +29,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
 import { ExerciseDetails } from '@/components/workout/exercise-details';
+import { WorkoutHistory } from '@/components/workout/history';
 import { CreatorAvatar, CreatorRow } from '@/components/ui/avatar';
 import { Thumb } from '@/components/workout/thumb';
 import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
@@ -133,6 +134,8 @@ export default function WorkoutDetail() {
               </Accordion>
             </View>
           ))}
+
+          <WorkoutHistory workoutId={workout.id} />
 
           {workout.tips.length || workout.assumptions.length ? (
             <View className="gap-3">

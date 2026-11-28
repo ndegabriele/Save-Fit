@@ -98,6 +98,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="import" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="merge" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="history" />
             <Stack.Screen name="workout/[id]/index" />
             <Stack.Screen name="workout/[id]/edit" />
             <Stack.Screen name="workout/[id]/exercise" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
