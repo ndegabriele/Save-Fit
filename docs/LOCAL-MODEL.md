@@ -108,9 +108,12 @@ npm run export-dataset -- --frames 8
 source .venv/bin/activate
 pip install mlx-vlm
 mlx_vlm.train --model HuggingFaceTB/SmolVLM-256M-Instruct --data data/training-vision \
-  --iters 300 --batch-size 1 --output-path data/adapters/smolvlm-256m
+  --iters 200 --batch-size 1 --max-seq-length 6144 --grad-checkpoint --output-path data/adapters/smolvlm-256m
 ```
 
+8 frames make an example about 4,000 tokens, past mlx_vlm's default limit of 2,048, hence
+`--max-seq-length 6144`; `--grad-checkpoint` keeps memory down on a MacBook Air. With only
+~20 examples the loss starts rising after about 200 steps, so train 200, not 300.
 Note `--output-path` (where the trained weights go). In mlx_vlm, `--adapter-path` means
 "resume from", not "save to".
 
