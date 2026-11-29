@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Accordion, Button, cn, Dialog, useToast } from 'heroui-native';
 import { Sheet } from '@/components/ui/sheet';
+import { ActionRow } from '@/components/ui/action-row';
 import { useState } from 'react';
 import {
   AlertTriangle,
@@ -241,19 +242,6 @@ export default function WorkoutDetail() {
         </Dialog.Portal>
       </Dialog>
     </View>
-  );
-}
-
-function ActionRow({ icon, label, onPress, danger }: { icon: typeof Pencil; label: string; onPress: () => void; danger?: boolean }) {
-  return (
-    <Tappable onPress={onPress} accessibilityLabel={label}>
-      <View className={cn('h-14 flex-row items-center gap-3 rounded-2xl px-4', danger ? 'bg-danger-soft' : 'bg-default')}>
-        <Icon icon={icon} size={20} color={danger ? 'danger' : 'foreground'} />
-        <AppText variant="headline" className={danger ? 'text-danger' : undefined}>
-          {label}
-        </AppText>
-      </View>
-    </Tappable>
   );
 }
 

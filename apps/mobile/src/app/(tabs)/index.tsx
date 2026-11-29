@@ -1,6 +1,8 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { GridView, History, Layers, Link2, ListView, Plus, Search, X } from '@/components/ui/icons';
+import { GridView, History, Layers, Link2, ListView, MoreHorizontal, Plus, Search, X } from '@/components/ui/icons';
+import { ActionRow } from '@/components/ui/action-row';
+import { Sheet } from '@/components/ui/sheet';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
 import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
@@ -42,6 +44,7 @@ export default function Library() {
   // Tapping Home while a calendar day is open goes back to the workouts.
   useEffect(() => homeTab.onTap(() => setView('workouts')), []);
   const [query, setQuery] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   const layout = useStore((s) => s.settings.homeLayout);
   const setSettings = useStore((s) => s.setSettings);
   const listGap = layout === 'list' ? ROW_GAP : CARD_GAP;
@@ -161,28 +164,26 @@ export default function Library() {
               recompute();
             }}
           >
-            <View className="flex-row items-start justify-between">
-              <View>
-                <AppText variant="hero">
-                  Your{'\n'}workouts
-                </AppText>
-                <AppText variant="caption" className="mt-1">
-                  {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
-                </AppText>
-              </View>
-              <View className="flex-row gap-3">
-                <RoundButton
-                  icon={layout === 'list' ? GridView : ListView}
-                  label={layout === 'list' ? 'Show as cards' : 'Show as list'}
-                  size={52}
-                  feedback="select"
-                  onPress={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
-                />
-                <RoundButton icon={History} label="History" size={52} onPress={() => router.push('/history')} />
-                <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
-              </View>
+            <View>
+              <AppText variant="hero">
+                Your{'\n'}workouts
+              </AppText>
+              <AppText variant="caption" className="mt-1">
+                {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
+              </AppText>
             </View>
-            {readyCount > 1 ? <SearchField value={query} onChange={setQuery} /> : null}
+            {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1">{readyCount > 1 ? <SearchField value={query} onChange={setQuery} /> : null}</View>
+              <RoundButton
+                icon={layout === 'list' ? GridView : ListView}
+                label={layout === 'list' ? 'Show as cards' : 'Show as list'}
+                size={48}
+                feedback="select"
+                onPress={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
+              />
+              <RoundButton icon={MoreHorizontal} label="More" size={48} onPress={() => setMoreOpen(true)} />
+            </View>
             {filters.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
                 {filters.map((c) => (
@@ -226,6 +227,28 @@ export default function Library() {
         }
       />
       )}
+
+      <Sheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="Your workouts" heightRatio={0.32}>
+        <View className="gap-2">
+          <ActionRow
+            icon={History}
+            label="History"
+            onPress={() => {
+              setMoreOpen(false);
+              router.push('/history');
+            }}
+          />
+          <ActionRow
+            icon={Layers}
+            label={readyCount < 2 ? 'Merge workouts (save two first)' : 'Merge workouts'}
+            disabled={readyCount < 2}
+            onPress={() => {
+              setMoreOpen(false);
+              router.push('/merge');
+            }}
+          />
+        </View>
+      </Sheet>
 
       <PlanSheet
         draft={draft}
@@ -298,14 +321,16 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   const foreground = useColor('foreground');
   return (
     <View className="h-12 flex-row items-center gap-2 rounded-full bg-surface pl-4 pr-1 shadow-surface">
-      <Icon icon={Search} size={20} color="muted" />
+      <View className="shrink-0">
+        <Icon icon={Search} size={20} color="muted" />
+      </View>
       <TextInput
         value={value}
         onChangeText={onChange}
-        placeholder="Search workouts, coaches, exercises"
+        placeholder="Search workouts"
         placeholderTextColor={muted}
         // outlineStyle: the web preview draws a focus box inside the pill otherwise.
-        style={{ flex: 1, color: foreground, fontSize: 16, height: 48, outlineStyle: 'none' } as object}
+        style={{ flex: 1, minWidth: 0, color: foreground, fontSize: 16, height: 48, outlineStyle: 'none' } as object}
         returnKeyType="search"
         autoCorrect={false}
         clearButtonMode="never"
