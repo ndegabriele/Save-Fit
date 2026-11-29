@@ -25,9 +25,10 @@ for (const ex of examples) {
   const messages = [...chatFor(ex.input), { role: 'assistant', content: JSON.stringify(toMini(ex.label)) }];
   files[splitOf(ex.id)].push(JSON.stringify({ messages }));
 }
-// Trainers need a validation file. With only a handful of examples it can come out empty, so
-// borrow a few training examples for it (validation only watches the loss; it doesn't train).
-if (!files.valid.length) files.valid = files.train.slice(0, Math.min(3, files.train.length));
+// Trainers need a validation file with at least one batch (MLX defaults to 2). With only a
+// handful of examples it can come out smaller, so top it up from training examples
+// (validation only watches the loss; it doesn't train).
+if (files.valid.length < 2) files.valid = [...files.valid, ...files.train.slice(0, 2 - files.valid.length)];
 if (!files.test.length) console.warn('No test examples yet: score on more data later with npm run eval -- --split test.');
 const out = path.join(dataDir, 'training');
 await mkdir(out, { recursive: true });
