@@ -79,16 +79,21 @@ export function logCost(calls: Call[], label: string) {
   const cached = calls.reduce((n, c) => n + (c.cacheRead ?? 0), 0);
   let cost = 0;
   let known = true;
+  const parts: string[] = [];
   for (const c of calls) {
     const price = PRICES[c.model.replace(/-\d{8}$/, '')];
+    const one = price ? (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6 : 0;
     if (!price) known = false;
-    else cost += (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6;
+    cost += one;
+    parts.push(`${c.model.replace(/^claude-/, '')} ${(c.input + (c.cacheRead ?? 0)).toLocaleString('en-US')} in / ${c.output.toLocaleString('en-US')} out${price ? ` $${one.toFixed(3)}` : ''}`);
   }
   const models = [...new Set(calls.map((c) => c.model))].join(', ');
   const money = known ? `≈ $${cost.toFixed(3)}` : '(cost unknown for this model)';
   const n = calls.length;
   const cache = cached ? ` (${cached.toLocaleString('en-US')} from cache)` : '';
   console.log(`[cost] ${label}: ${models}, ${n} call${n > 1 ? 's' : ''}, ${input.toLocaleString('en-US')} in${cache} + ${output.toLocaleString('en-US')} out tokens ${money}`);
+  // Each call on its own: model, input / output tokens and what it cost.
+  if (n > 1) console.log(`[cost]   per call: ${parts.join(' · ')}`);
 }
 
 const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
@@ -228,7 +233,7 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
 
   const calls: Call[] = [];
-  const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) : 'text import';
+  const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').slice(0, 60) : 'text import';
   try {
     const plan = await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls);
     if (!plan.isWorkout) return { ...plan, blocks: [] };
