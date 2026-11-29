@@ -29,6 +29,8 @@ export default function ImportScreen() {
   const [url, setUrl] = useState(params.url ?? extractUrl(params.text) ?? '');
   const [notes, setNotes] = useState(params.text && params.text !== params.url ? params.text : '');
   const [error, setError] = useState<string | null>(null);
+  // Only a problem with the link itself marks the field red, not a server that can't be reached.
+  const [linkError, setLinkError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const started = useRef(false);
@@ -37,15 +39,24 @@ export default function ImportScreen() {
     if (busy) return;
     const link = url.trim() || null;
     const text = notes.trim() || null;
-    if (!link && !text) return setError('Paste a link or the workout text.');
+    if (!link && !text) {
+      setLinkError(true);
+      return setError('Paste a link or the workout text.');
+    }
     setBusy(true);
     setError(null);
+    setLinkError(false);
     try {
       const id = await beginImport({ url: link, text });
       haptic.success();
       setWorkoutId(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start the import.');
+      const message = e instanceof Error ? e.message : 'Could not start the import.';
+      setError(
+        /fetch failed|could not connect|network request failed|failed to fetch/i.test(message)
+          ? "Can't reach the Save Fit server. Check that it's running and that your phone is on the same Wi-Fi."
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -90,7 +101,7 @@ export default function ImportScreen() {
             </AppText>
           </View>
 
-          <TextField isInvalid={Boolean(error)}>
+          <TextField isInvalid={linkError}>
             <Label>Link</Label>
             <View className="flex-row items-center gap-2">
               <View className="flex-1">
