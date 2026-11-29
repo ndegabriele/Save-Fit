@@ -1,15 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, cn, Switch, Tabs } from 'heroui-native';
+import { Button, Tabs } from 'heroui-native';
 import { useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
-import { ArrowLeftRight, ChevronRight, Info, Minus, Play, Plus, Trash2, X } from '@/components/ui/icons';
+import { ChevronRight, Info, Minus, Play, Plus, Trash2, X } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
+import { SideToggle } from '@/components/workout/side-toggle';
 import { VideoClip } from '@/components/workout/video-clip';
 import { WorkStepper } from '@/components/workout/work-stepper';
 import { BLOCK_LABEL, creatorLine, plural, shortDuration, workLabel } from '@/lib/format';
@@ -197,16 +198,7 @@ function ExerciseCard({
       </Tappable>
 
       {/* Always visible: the AI most often gets this one wrong. */}
-      <Tappable onPress={() => onChange({ perSide: !ex.perSide })} feedback="select" accessibilityLabel="Each side" accessibilityState={{ checked: ex.perSide }} scale={0.99}>
-        <View className={cn('mx-4 mb-4 flex-row items-center gap-3 rounded-2xl px-3 py-3', ex.perSide ? 'bg-accent/15' : 'bg-surface-secondary')}>
-          <Icon icon={ArrowLeftRight} size={20} />
-          <View className="flex-1">
-            <AppText variant="label">Each side</AppText>
-            <AppText variant="caption">{ex.perSide ? 'Left, then right: done twice per set' : 'Off: both sides together, or alternating'}</AppText>
-          </View>
-          <Switch isSelected={ex.perSide} onSelectedChange={(perSide) => onChange({ perSide })} />
-        </View>
-      </Tappable>
+      <SideToggle value={ex.perSide} onChange={(perSide) => onChange({ perSide })} className="mx-4 mb-4" />
 
       {open ? (
         <Animated.View entering={expand} className="gap-3 px-4 pb-4">

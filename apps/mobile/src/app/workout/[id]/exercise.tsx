@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Input, Label, ListGroup, Switch, Tabs, TextArea, TextField, Description } from 'heroui-native';
-import { ArrowLeftRight, Check, Trash2 } from '@/components/ui/icons';
+import { Button, Input, Label, Tabs, TextArea, TextField, Description } from 'heroui-native';
+import { Check, Trash2 } from '@/components/ui/icons';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
+import { SideToggle } from '@/components/workout/side-toggle';
 import { WorkStepper } from '@/components/workout/work-stepper';
 import { shortDuration } from '@/lib/format';
 import { useStore, useWorkout } from '@/lib/store';
@@ -90,20 +91,7 @@ export default function EditExercise() {
         <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => patch({ sets })} />
         <Stepper label="rest" value={ex.restSec} step={5} min={0} max={600} format={shortDuration} onChange={(restSec) => patch({ restSec })} />
 
-        <ListGroup>
-          <ListGroup.Item onPress={() => patch({ perSide: !ex.perSide })}>
-            <ListGroup.ItemPrefix>
-              <Icon icon={ArrowLeftRight} size={20} />
-            </ListGroup.ItemPrefix>
-            <ListGroup.ItemContent>
-              <ListGroup.ItemTitle>Each side</ListGroup.ItemTitle>
-              <ListGroup.ItemDescription>Do it on the left, then the right</ListGroup.ItemDescription>
-            </ListGroup.ItemContent>
-            <ListGroup.ItemSuffix>
-              <Switch isSelected={ex.perSide} onSelectedChange={(perSide) => patch({ perSide })} />
-            </ListGroup.ItemSuffix>
-          </ListGroup.Item>
-        </ListGroup>
+        <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
 
         <TextField>
           <Label>Weight / load</Label>
