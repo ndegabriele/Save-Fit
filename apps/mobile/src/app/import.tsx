@@ -2,10 +2,21 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, cn, Input, Label, TextArea, TextField, Description } from 'heroui-native';
-import { Check, ClipboardPaste, Link2, Sparkles, X } from '@/components/ui/icons';
+import { Check, ClipboardPaste, Info, Link2, Sparkles, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+  ZoomIn,
+} from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
@@ -86,9 +97,18 @@ export default function ImportScreen() {
       </View>
 
       {workoutId ? (
-        <Progress workoutId={workoutId} onDone={() => router.replace({ pathname: '/workout/[id]/review', params: { id: workoutId } })} onLibrary={() => router.back()} />
+        <Progress
+          workoutId={workoutId}
+          onDone={() => router.replace({ pathname: '/workout/[id]/review', params: { id: workoutId } })}
+          onLibrary={() => router.back()}
+        />
       ) : (
-        <ScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
+        <ScrollView
+          contentContainerClassName="gap-5 px-5 pb-10 pt-3"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+        >
           <View className="gap-3 rounded-[28px] bg-cat-mixed p-5">
             <View className="size-11 items-center justify-center rounded-full bg-foreground">
               <Icon icon={Sparkles} size={20} color="background" />
@@ -105,7 +125,14 @@ export default function ImportScreen() {
             <Label>Link</Label>
             <View className="flex-row items-center gap-2">
               <View className="flex-1">
-                <Input value={url} onChangeText={setUrl} placeholder="https://www.instagram.com/reel/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+                <Input
+                  value={url}
+                  onChangeText={setUrl}
+                  placeholder="https://www.instagram.com/reel/…"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                />
               </View>
               <RoundButton icon={ClipboardPaste} label="Paste from clipboard" size={48} tone="ghost" onPress={paste} />
             </View>
@@ -114,7 +141,12 @@ export default function ImportScreen() {
 
           <TextField>
             <Label>Caption or notes (optional)</Label>
-            <TextArea value={notes} onChangeText={setNotes} placeholder="Paste the caption if the post lists the exercises, or write your own workout." numberOfLines={5} />
+            <TextArea
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Paste the caption if the post lists the exercises, or write your own workout."
+              numberOfLines={5}
+            />
           </TextField>
 
           {error ? (
@@ -122,9 +154,7 @@ export default function ImportScreen() {
               {error}
             </AppText>
           ) : null}
-          {!hasServer() ? (
-            <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText>
-          ) : null}
+          {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
 
           <Button size="lg" onPress={submit} isDisabled={busy || !hasServer()} className="h-16">
             <Icon icon={Link2} size={20} color="accent-foreground" />
@@ -157,16 +187,22 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   return (
     // Scrolls rather than squeezing, so the title keeps its space when the buttons appear.
     <ScrollView contentContainerClassName="grow gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
-      <View className="gap-2">
-        <AppText variant="display">{stage === 'done' ? 'Your workout is ready' : stage === 'failed' ? 'That didn’t work' : 'On it…'}</AppText>
-        <AppText variant="body" className="text-muted">
-          {stage === 'failed'
-            ? workout?.error ?? 'Something went wrong.'
-            : stage === 'done'
-              ? 'It’s in your library too.'
-              : 'You can close this. The workout appears in your library when it’s done, usually in under a minute.'}
-        </AppText>
-      </View>
+      {stage === 'done' || stage === 'failed' ? (
+        <View className="gap-2">
+          <AppText variant="display">{stage === 'done' ? 'Your workout is ready' : 'That didn’t work'}</AppText>
+          <AppText variant="body" className="text-muted">
+            {stage === 'failed' ? (workout?.error ?? 'Something went wrong.') : 'It’s in your library too.'}
+          </AppText>
+        </View>
+      ) : (
+        // While it works: no heading, just a short note that it's safe to leave.
+        <View className="flex-row items-center gap-3 rounded-[22px] bg-surface px-4 py-4 shadow-surface">
+          <Icon icon={Info} size={20} color="muted" />
+          <AppText variant="body" className="min-w-0 flex-1 text-muted">
+            You can close this. It’ll be in your library in about a minute.
+          </AppText>
+        </View>
+      )}
       <View className="gap-2">
         {/* A step's tile rises in when that step starts, and pops once it's done. */}
         {STAGES.slice(0, shownCount).map((s, i) => (
@@ -219,13 +255,21 @@ function StepTile({ index, label, state }: { index: number; label: string; state
       entering={
         Platform.OS === 'web'
           ? undefined
-          : FadeInDown.duration(DURATION.slow).easing(EASE_OUT).withInitialValues({ transform: [{ translateY: TILE_RISE }] }).reduceMotion(ReduceMotion.System)
+          : FadeInDown.duration(DURATION.slow)
+              .easing(EASE_OUT)
+              .withInitialValues({ transform: [{ translateY: TILE_RISE }] })
+              .reduceMotion(ReduceMotion.System)
       }
     >
       <Animated.View style={pop} className="h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface">
         <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
           {done ? (
-            <Animated.View entering={ZoomIn.duration(DURATION.fast).easing(EASE_OUT).withInitialValues({ transform: [{ scale: 0.6 }] }).reduceMotion(ReduceMotion.System)}>
+            <Animated.View
+              entering={ZoomIn.duration(DURATION.fast)
+                .easing(EASE_OUT)
+                .withInitialValues({ transform: [{ scale: 0.6 }] })
+                .reduceMotion(ReduceMotion.System)}
+            >
               <Icon icon={Check} size={16} color="accent-foreground" />
             </Animated.View>
           ) : state === 'active' ? (
