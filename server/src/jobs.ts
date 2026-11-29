@@ -79,10 +79,10 @@ async function runJob(id: string) {
     if (job.url) {
       media = await fetchMedia(job.url, dir, (s) => void setStage(s));
     } else {
-      media = { platform: 'other', title: null, caption: null, uploader: null, handle: null, duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [] };
+      media = { platform: 'other', title: null, caption: null, uploader: null, handle: null, duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [] };
     }
     await setStage('structuring');
-    const result = await convertToWorkout(media, dir, job.text, job.url, keys.get(id));
+    const result = await convertToWorkout(media, dir, job.text, job.url, keys.get(id), DATA_DIR);
     if (!result.isWorkout) throw new Error(result.notWorkoutReason || "This post doesn't look like a workout.");
     const avatarFile = job.url ? await fetchAvatar(detectPlatform(job.url), media.handle ?? result.creatorHandle ?? null, dir) : null;
     await save({ ...(jobs.get(id) as Job), status: 'done', stage: 'done', workout: toDraft(result, media, job, avatarFile) });

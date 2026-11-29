@@ -16,6 +16,8 @@ export interface Media {
   thumbnailFile: string | null;
   subtitles: string | null;
   frames: { file: string; t: number }[];
+  /** Seconds where the video cuts to a new shot (often a new exercise). */
+  cuts: number[];
 }
 
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
@@ -105,7 +107,8 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
     // One continuous video, so exercise clips and frame timestamps work the same for carousels.
     const video = items.length ? await joinVideos(items.map((f) => path.join(dir, f)), dir) : null;
     const duration = video ? await probeDuration(path.join(dir, video)) : sumDurations(infos);
-    const frames = video ? await extractFrames(path.join(dir, video), duration, dir) : [];
+    const cuts = video ? await sceneCuts(path.join(dir, video)) : [];
+    const frames = video ? await extractFrames(path.join(dir, video), duration, dir, cuts) : [];
     // Photo-only carousels: use each item's image as a frame.
     if (!frames.length) for (const t of thumbs.slice(0, MAX_FRAMES)) frames.push({ file: t, t: 0 });
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -122,6 +125,7 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
       thumbnailFile: thumbs[0] ?? null,
       subtitles,
       frames,
+      cuts,
     };
   }
 
@@ -168,6 +172,7 @@ async function fetchOpenGraph(url: string, dir: string, platform: Platform): Pro
     thumbnailFile,
     subtitles: null,
     frames: thumbnailFile ? [{ file: thumbnailFile, t: 0 }] : [],
+    cuts: [],
   };
 }
 
@@ -244,19 +249,60 @@ export async function joinVideos(files: string[], dir: string): Promise<string |
   return 'video.mp4';
 }
 
-/** Evenly spaced, downscaled frames with their timestamps, for Claude to "watch" the video. */
-export async function extractFrames(video: string, duration: number | null, dir: string): Promise<{ file: string; t: number }[]> {
-  const total = duration && duration > 0 ? duration : 60;
-  const count = Math.max(4, Math.min(MAX_FRAMES, Math.round(total / 2)));
-  const interval = total / count;
-  const frames: { file: string; t: number }[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = Math.min(total - 0.1, interval * i + interval / 2);
-    const file = `frame_${String(i).padStart(3, '0')}.jpg`;
-    const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=512:-2', '-q:v', '5', path.join(dir, file)], 30_000);
-    if (r.code === 0) frames.push({ file, t: Math.round(t * 10) / 10 });
+const FRAME_EVERY = Number(process.env.FRAME_EVERY_SEC || 3);
+
+/**
+ * Where the video cuts to a new shot, found locally with ffmpeg's scene detection on a tiny copy
+ * of the picture. Reels usually cut once per exercise, so these give Claude exact clip edges.
+ */
+export async function sceneCuts(video: string): Promise<number[]> {
+  const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', video, '-an', '-vf', "scale=160:-2,select='gt(scene,0.3)',showinfo", '-f', 'null', '-'], 120_000);
+  if (r.code !== 0) return [];
+  const cuts: number[] = [];
+  for (const m of r.stderr.matchAll(/pts_time:([\d.]+)/g)) {
+    const t = Math.round(Number(m[1]) * 10) / 10;
+    // Ignore flashes and fast montage cuts under a second apart.
+    if (t > 0.5 && (cuts.length === 0 || t - cuts[cuts.length - 1]! >= 1)) cuts.push(t);
   }
-  return frames;
+  return cuts;
+}
+
+/**
+ * When to grab frames: at least one per shot (between cuts), one every FRAME_EVERY seconds in
+ * longer shots, at most MAX_FRAMES. A shot that repeats the same move doesn't need a frame every
+ * 2 seconds, so this sends fewer images than evenly spaced frames for the same coverage.
+ */
+export function frameTimes(duration: number, cuts: number[], max = MAX_FRAMES, every = FRAME_EVERY): number[] {
+  const edges = [0, ...cuts.filter((c) => c > 0 && c < duration), duration];
+  const shots = edges.slice(1).map((end, i) => ({ start: edges[i]!, end }));
+  const plan = (step: number) =>
+    shots.flatMap(({ start, end }) => {
+      const n = Math.max(1, Math.floor((end - start) / step));
+      return Array.from({ length: n }, (_, i) => start + ((i + 0.5) * (end - start)) / n);
+    });
+  let step = every;
+  let times = plan(step);
+  while (times.length > max && step < duration) times = plan((step *= 1.25));
+  // More shots than frames allowed: keep an even spread of them.
+  if (times.length > max) times = Array.from({ length: max }, (_, i) => times[Math.floor(((i + 0.5) * times.length) / max)]!);
+  // Very short videos still get a few frames.
+  if (times.length < 4) times = Array.from({ length: 4 }, (_, i) => ((i + 0.5) * duration) / 4);
+  return times.map((t) => Math.round(Math.min(duration - 0.1, t) * 10) / 10);
+}
+
+/** Downscaled frames at the times above, with their timestamps, for Claude to "watch" the video. */
+export async function extractFrames(video: string, duration: number | null, dir: string, cuts: number[] = []): Promise<{ file: string; t: number }[]> {
+  const total = duration && duration > 0 ? duration : 60;
+  const frames: { file: string; t: number }[] = [];
+  const times = frameTimes(total, cuts);
+  await Promise.all(
+    times.map(async (t, i) => {
+      const file = `frame_${String(i).padStart(3, '0')}.jpg`;
+      const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=512:-2', '-q:v', '5', path.join(dir, file)], 30_000);
+      if (r.code === 0) frames.push({ file, t });
+    }),
+  );
+  return frames.sort((a, b) => a.t - b.t);
 }
 
 export function vttToText(vtt: string): string {

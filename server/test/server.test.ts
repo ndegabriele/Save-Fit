@@ -67,3 +67,34 @@ test('parseWorkout accepts JSON with prose around it and fills defaults', async 
   const bad = parseWorkout('{"isWorkout": true}');
   assert.equal(bad.ok, false);
 });
+
+test('frameTimes: one frame per short shot, every few seconds in long ones, capped', async () => {
+  const { frameTimes } = await import('../src/media.ts');
+  assert.deepEqual(frameTimes(20, [5, 10, 15], 24, 3), [2.5, 7.5, 12.5, 17.5]);
+  assert.equal(frameTimes(30, [], 24, 3).length, 10);
+  const long = frameTimes(600, [], 24, 3).length;
+  assert.ok(long <= 24 && long >= 18, String(long));
+  assert.equal(frameTimes(2, [], 24, 3).length, 4);
+  const many = frameTimes(60, Array.from({ length: 59 }, (_, i) => i + 1), 24, 3);
+  assert.equal(many.length, 24);
+  assert.deepEqual([...many].sort((a, b) => a - b), many);
+});
+
+test('exerciseKey matches plurals, case and punctuation', async () => {
+  const { exerciseKey } = await import('../src/library.ts');
+  assert.equal(exerciseKey('Dumbbell Romanian Deadlifts'), exerciseKey('dumbbell romanian deadlift'));
+  assert.equal(exerciseKey('Push-Ups (knees)'), exerciseKey('push ups'));
+  assert.equal(exerciseKey('Cross'), 'cross');
+});
+
+test('library remembers entries across loads', async () => {
+  const { mkdtemp } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { lookup, remember, exerciseKey } = await import('../src/library.ts');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'lib-'));
+  await remember(dir, [{ name: 'Goblet Squat', steps: ['a', 'b', 'c'], cues: [], commonMistakes: [], muscles: ['Quads'], easier: null, harder: null, breathing: null, model: 'm', savedAt: 1 }]);
+  const hits = await lookup(dir, ['goblet squats', 'Lunge']);
+  assert.equal(hits.size, 1);
+  assert.deepEqual(hits.get(exerciseKey('Goblet Squat'))?.muscles, ['Quads']);
+});
