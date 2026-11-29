@@ -19,16 +19,23 @@ let entries: Map<string, LibraryEntry> | null = null;
 let file = '';
 let writing: Promise<void> = Promise.resolve();
 
-/** "Dumbbell Romanian Deadlifts" and "dumbbell romanian deadlift" are the same exercise. */
+// Words that don't change which movement it is ("Cat-Cow Stretch" is "Cat Cow").
+const FILLER = new Set(['the', 'a', 'an', 'with', 'and', 'to', 'of', 'exercise', 'stretch', 'stretching', 'pose', 'hold', 'movement', 'drill', 'flow', 'variation']);
+
+/**
+ * "Dumbbell Romanian Deadlifts", "dumbbell romanian deadlift" and "Romanian Deadlift (Dumbbell)"
+ * are the same exercise: lower case, singular, no filler words, in any order.
+ */
 export function exerciseKey(name: string): string {
-  return name
+  const words = name
     .toLowerCase()
-    .replace(/\(.*?\)/g, ' ')
+    .replace(/[()]/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
-    .join(' ');
+    .filter((w) => w && !FILLER.has(w));
+  return [...new Set(words)].sort().join(' ') || name.toLowerCase().trim();
 }
 
 async function load(dataDir: string): Promise<Map<string, LibraryEntry>> {

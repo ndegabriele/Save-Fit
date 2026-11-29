@@ -250,6 +250,8 @@ export async function joinVideos(files: string[], dir: string): Promise<string |
 }
 
 const FRAME_EVERY = Number(process.env.FRAME_EVERY_SEC || 3);
+// Frame width in pixels. Image tokens grow with area: 512 is about 600 tokens a frame, 384 about 340.
+const FRAME_WIDTH = Number(process.env.FRAME_WIDTH || 512);
 
 /**
  * Where the video cuts to a new shot, found locally with ffmpeg's scene detection on a tiny copy
@@ -298,7 +300,7 @@ export async function extractFrames(video: string, duration: number | null, dir:
   await Promise.all(
     times.map(async (t, i) => {
       const file = `frame_${String(i).padStart(3, '0')}.jpg`;
-      const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=512:-2', '-q:v', '5', path.join(dir, file)], 30_000);
+      const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', `scale=${FRAME_WIDTH}:-2`, '-q:v', '5', path.join(dir, file)], 30_000);
       if (r.code === 0) frames.push({ file, t });
     }),
   );

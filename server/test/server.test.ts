@@ -83,7 +83,9 @@ test('frameTimes: one frame per short shot, every few seconds in long ones, capp
 test('exerciseKey matches plurals, case and punctuation', async () => {
   const { exerciseKey } = await import('../src/library.ts');
   assert.equal(exerciseKey('Dumbbell Romanian Deadlifts'), exerciseKey('dumbbell romanian deadlift'));
-  assert.equal(exerciseKey('Push-Ups (knees)'), exerciseKey('push ups'));
+  assert.equal(exerciseKey('Romanian Deadlift (Dumbbell)'), exerciseKey('Dumbbell Romanian Deadlifts'));
+  assert.equal(exerciseKey('Cat-Cow Stretch'), exerciseKey('cat cow'));
+  assert.notEqual(exerciseKey('Push-Ups (knees)'), exerciseKey('push ups'));
   assert.equal(exerciseKey('Cross'), 'cross');
 });
 
