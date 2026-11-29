@@ -6,6 +6,7 @@ import { ActionRow } from '@/components/ui/action-row';
 import { useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -125,7 +126,9 @@ export default function WorkoutDetail() {
                           <EquipmentTags items={exerciseEquipment(ex)} max={2} className="mt-1" />
                         </View>
                       </View>
-                      <Accordion.Indicator />
+                      <Accordion.Indicator>
+                        <Icon icon={ChevronDown} size={20} color="muted" />
+                      </Accordion.Indicator>
                     </Accordion.Trigger>
                     <Accordion.Content>
                       <ExerciseDetails exercise={ex} />

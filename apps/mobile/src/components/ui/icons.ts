@@ -1,6 +1,6 @@
 /**
  * Save Fit's icon set: Phosphor, exported under the names the app already uses.
- * Rendered with weight="fill" by <Icon> (solid, chunky); line glyphs in LINE_ICONS use "bold".
+ * Every icon goes through <Icon>, which draws it filled; only the few in LINE_ICONS use "bold".
  */
 import type { Icon as PhosphorIcon } from 'phosphor-react-native';
 export type AppIcon = PhosphorIcon;
@@ -16,6 +16,7 @@ export {
   CaretLeft as ChevronLeft,
   CaretRight as ChevronRight,
   CaretDoubleRight as ChevronsRight,
+  CaretDown as ChevronDown,
   FilmSlate as Clapperboard,
   ClipboardText as ClipboardPaste,
   Copy,
@@ -64,48 +65,10 @@ export {
   SquaresFour as GridView,
 } from 'phosphor-react-native';
 
-import {
-  ArrowClockwise,
-  ArrowCounterClockwise,
-  ArrowDown,
-  ArrowRight,
-  ArrowsLeftRight,
-  ArrowsOut,
-  ArrowUp,
-  CaretDoubleRight,
-  CaretLeft,
-  CaretRight,
-  Check,
-  DotsThree,
-  Link,
-  MagnifyingGlass,
-  Minus,
-  Plus,
-  Repeat,
-  X,
-} from 'phosphor-react-native';
+import { Check, DotsThree, Link, Minus, Plus, X } from 'phosphor-react-native';
 
 /**
- * Line glyphs. Phosphor's "fill" draws these inside a solid box, so they use "bold" instead:
- * the same chunky weight, without the box.
+ * The only glyphs not drawn filled. Phosphor has no filled form of these: its "fill" puts them
+ * inside a solid box, so they use "bold" (the same chunky weight) instead. Every other icon is filled.
  */
-export const LINE_ICONS = new Set<PhosphorIcon>([
-  ArrowClockwise,
-  ArrowCounterClockwise,
-  ArrowDown,
-  ArrowRight,
-  ArrowsLeftRight,
-  ArrowsOut,
-  ArrowUp,
-  CaretDoubleRight,
-  CaretLeft,
-  CaretRight,
-  Check,
-  DotsThree,
-  Link,
-  MagnifyingGlass,
-  Minus,
-  Plus,
-  Repeat,
-  X,
-]);
+export const LINE_ICONS = new Set<PhosphorIcon>([Check, DotsThree, Link, Minus, Plus, X]);

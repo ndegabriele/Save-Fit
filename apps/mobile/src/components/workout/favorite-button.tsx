@@ -37,7 +37,7 @@ export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface
         style={{ width: size, height: size }}
       >
         <Animated.View key={favorite ? 'on' : 'off'} entering={favorite ? pop : undefined}>
-          <Icon icon={Heart} size={grid(size * 0.42)} color={favorite ? 'accent-foreground' : off} weight={favorite ? 'fill' : 'bold'} />
+          <Icon icon={Heart} size={grid(size * 0.42)} color={favorite ? 'accent-foreground' : off} />
         </Animated.View>
       </View>
     </Tappable>
