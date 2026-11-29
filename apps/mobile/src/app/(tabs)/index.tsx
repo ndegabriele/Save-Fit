@@ -165,9 +165,7 @@ export default function Library() {
             }}
           >
             <View>
-              <AppText variant="hero">
-                Your{'\n'}workouts
-              </AppText>
+              <AppText variant="hero">Library</AppText>
               <AppText variant="caption" className="mt-1">
                 {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
               </AppText>
@@ -228,7 +226,7 @@ export default function Library() {
       />
       )}
 
-      <Sheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="Your workouts" heightRatio={0.32}>
+      <Sheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="Library" heightRatio={0.32}>
         <View className="gap-2">
           <ActionRow
             icon={History}
