@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Button, cn, Input, Label, TextField } from 'heroui-native';
+import { Button, cn } from 'heroui-native';
 import { ArrowRight, Check, X } from '@/components/ui/icons';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -26,18 +26,18 @@ export default function MergeScreen() {
   const insets = useSafeAreaInsets();
   const workouts = useStore((s) => s.workouts).filter((w) => w.status === 'ready');
   const [order, setOrder] = useState<string[]>([]);
-  const [title, setTitle] = useState('');
 
   const picked = useMemo(() => order.map((id) => workouts.find((w) => w.id === id)).filter((w) => w !== undefined), [order, workouts]);
   const total = picked.reduce((sum, w) => sum + workoutMinutes(w), 0);
 
-  const toggle = (id: string) =>
-    setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  const toggle = (id: string) => setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
 
   const create = () => {
-    const id = useStore.getState().merge(order, title);
+    const id = useStore.getState().merge(order);
     haptic.success();
+    // Like a fresh import: the workout page underneath, the editor on top to name it and set rounds and rests.
     router.replace({ pathname: '/workout/[id]', params: { id } });
+    router.push({ pathname: '/workout/[id]/edit', params: { id, fresh: '1' } });
   };
 
   return (
@@ -47,7 +47,13 @@ export default function MergeScreen() {
         <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
       </View>
 
-      <ScrollView contentContainerClassName="gap-3 px-5 pt-2" contentContainerStyle={{ paddingBottom: insets.bottom + 140 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
+      <ScrollView
+        contentContainerClassName="gap-3 px-5 pt-2"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
         <AppText variant="body" className="text-muted">
           Tap workouts in the order you want to do them. A warm-up from one coach, the main set from another, a stretch to finish.
         </AppText>
@@ -71,10 +77,6 @@ export default function MergeScreen() {
                 </View>
               ))}
             </View>
-            <TextField>
-              <Label>Name</Label>
-              <Input value={title} onChangeText={setTitle} placeholder={picked.map((w) => w.title).join(' + ')} />
-            </TextField>
           </Animated.View>
         ) : null}
 
@@ -83,7 +85,13 @@ export default function MergeScreen() {
           return (
             <Animated.View key={w.id} entering={enterItem(i)}>
               <Tappable onPress={() => toggle(w.id)} feedback="select" accessibilityLabel={`${pos >= 0 ? 'Remove' : 'Add'} ${w.title}`}>
-                <View className={cn('flex-row items-center gap-3 rounded-[24px] p-3', CATEGORY_BG[w.category], pos >= 0 && cn('border-2', CATEGORY_BORDER[w.category]))}>
+                <View
+                  className={cn(
+                    'flex-row items-center gap-3 rounded-[24px] p-3',
+                    CATEGORY_BG[w.category],
+                    pos >= 0 && cn('border-2', CATEGORY_BORDER[w.category]),
+                  )}
+                >
                   <Thumb uri={w.source?.thumbnailUrl} category={w.category} size={64} />
                   <View className="flex-1 gap-1">
                     <AppText variant="headline" numberOfLines={2}>
@@ -93,9 +101,19 @@ export default function MergeScreen() {
                       {CATEGORY_LABEL[w.category]} · {workoutMinutes(w)} min · {creatorLine(w.creators)}
                     </AppText>
                   </View>
-                  <View className={cn('size-11 items-center justify-center rounded-full', pos >= 0 ? 'bg-foreground' : cn('border-2 opacity-40', CATEGORY_BORDER[w.category]))}>
+                  <View
+                    className={cn(
+                      'size-11 items-center justify-center rounded-full',
+                      pos >= 0 ? 'bg-foreground' : cn('border-2 opacity-40', CATEGORY_BORDER[w.category]),
+                    )}
+                  >
                     {pos >= 0 ? (
-                      <Animated.View entering={ZoomIn.duration(DURATION.fast).easing(EASE_OUT).withInitialValues({ transform: [{ scale: 0.9 }] }).reduceMotion(ReduceMotion.System)}>
+                      <Animated.View
+                        entering={ZoomIn.duration(DURATION.fast)
+                          .easing(EASE_OUT)
+                          .withInitialValues({ transform: [{ scale: 0.9 }] })
+                          .reduceMotion(ReduceMotion.System)}
+                      >
                         <AppText variant="headline" className="text-background">
                           {pos + 1}
                         </AppText>

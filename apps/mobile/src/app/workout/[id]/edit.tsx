@@ -31,7 +31,9 @@ function move<T>(list: T[], from: number, to: number): T[] {
 }
 
 export default function EditWorkout() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // fresh: just merged, so it opens ready to name (title focused and selected).
+  const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const isNew = fresh === '1';
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const workout = useWorkout(id);
@@ -48,15 +50,14 @@ export default function EditWorkout() {
     router.back();
   };
   const save = () => {
-    toast.show({ variant: 'success', label: 'Changes saved' });
+    toast.show({ variant: 'success', label: isNew ? 'Workout saved' : 'Changes saved' });
     router.back();
   };
   // One rest for every exercise in a part: the value shown is the first exercise's.
   const exerciseRest = (b: Block) => b.exercises[0]?.restSec ?? 0;
 
   const patch = (p: Partial<Workout>) => update(workout.id, (w) => ({ ...w, ...p, updatedAt: Date.now() }));
-  const patchBlock = (blockId: string, fn: (b: Block) => Block) =>
-    patch({ blocks: workout.blocks.map((b) => (b.id === blockId ? fn(b) : b)) });
+  const patchBlock = (blockId: string, fn: (b: Block) => Block) => patch({ blocks: workout.blocks.map((b) => (b.id === blockId ? fn(b) : b)) });
 
   const addExercise = (blockId: string) => {
     const ex = normalizeExercise({ name: 'New exercise', mode: 'time', durationSec: 40, restSec: 20 }, uid);
@@ -73,15 +74,21 @@ export default function EditWorkout() {
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 8 }}>
       <View className="flex-row items-center justify-between px-5 pb-4">
         <RoundButton icon={X} label="Cancel changes" tone="ghost" onPress={cancel} />
-        <AppText variant="headline">Edit workout</AppText>
+        <AppText variant="headline">{isNew ? 'Name your workout' : 'Edit workout'}</AppText>
         <View className="size-11" />
       </View>
 
-      <ScrollView contentContainerClassName="gap-8 px-5 pt-2" contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
+      <ScrollView
+        contentContainerClassName="gap-8 px-5 pt-2"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
         <View className="gap-5">
           <TextField>
             <Label>Title</Label>
-            <Input value={workout.title} onChangeText={(title) => patch({ title })} />
+            <Input value={workout.title} onChangeText={(title) => patch({ title })} autoFocus={isNew} selectTextOnFocus={isNew} />
           </TextField>
           <TextField>
             <Label>Coach</Label>
@@ -110,9 +117,29 @@ export default function EditWorkout() {
                 <AppText variant="caption">Part {bi + 1}</AppText>
                 <AppText variant="title">{block.title}</AppText>
               </View>
-              <RoundButton icon={ArrowUp} label="Move part up" tone="ghost" size={40} disabled={bi === 0} onPress={() => patch({ blocks: move(workout.blocks, bi, bi - 1) })} />
-              <RoundButton icon={ArrowDown} label="Move part down" tone="ghost" size={40} disabled={bi === workout.blocks.length - 1} onPress={() => patch({ blocks: move(workout.blocks, bi, bi + 1) })} />
-              <RoundButton icon={Trash2} label="Delete part" tone="ghost" size={40} onPress={() => patch({ blocks: workout.blocks.filter((b) => b.id !== block.id) })} />
+              <RoundButton
+                icon={ArrowUp}
+                label="Move part up"
+                tone="ghost"
+                size={40}
+                disabled={bi === 0}
+                onPress={() => patch({ blocks: move(workout.blocks, bi, bi - 1) })}
+              />
+              <RoundButton
+                icon={ArrowDown}
+                label="Move part down"
+                tone="ghost"
+                size={40}
+                disabled={bi === workout.blocks.length - 1}
+                onPress={() => patch({ blocks: move(workout.blocks, bi, bi + 1) })}
+              />
+              <RoundButton
+                icon={Trash2}
+                label="Delete part"
+                tone="ghost"
+                size={40}
+                onPress={() => patch({ blocks: workout.blocks.filter((b) => b.id !== block.id) })}
+              />
             </View>
             <Choice<BlockKind>
               value={block.kind}
@@ -147,8 +174,19 @@ export default function EditWorkout() {
                   {[0, 10, 15, 20, 30, 45].map((sec) => {
                     const on = block.exercises.every((e) => e.restSec === sec);
                     return (
-                      <Tappable key={sec} className="flex-1" feedback="select" accessibilityLabel={sec ? `${sec} seconds rest` : 'No rest'} accessibilityState={{ selected: on }} onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec: sec })) }))}>
-                        <View className={on ? 'h-10 items-center justify-center rounded-full bg-foreground' : 'h-10 items-center justify-center rounded-full bg-default'}>
+                      <Tappable
+                        key={sec}
+                        className="flex-1"
+                        feedback="select"
+                        accessibilityLabel={sec ? `${sec} seconds rest` : 'No rest'}
+                        accessibilityState={{ selected: on }}
+                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec: sec })) }))}
+                      >
+                        <View
+                          className={
+                            on ? 'h-10 items-center justify-center rounded-full bg-foreground' : 'h-10 items-center justify-center rounded-full bg-default'
+                          }
+                        >
                           <AppText variant="label" className={on ? 'text-[12px] leading-[16px] text-background' : 'text-[12px] leading-[16px]'}>
                             {sec ? `${sec}s` : 'None'}
                           </AppText>
@@ -177,7 +215,15 @@ export default function EditWorkout() {
                   onMore={() => router.push({ pathname: '/workout/[id]/exercise', params: { id: workout.id, blockId: block.id, exId: ex.id } })}
                   actions={
                     <>
-                      <RoundButton icon={ArrowUp} label="Move up" tone="ghost" size={48} feedback="select" disabled={i === 0} onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i - 1) }))} />
+                      <RoundButton
+                        icon={ArrowUp}
+                        label="Move up"
+                        tone="ghost"
+                        size={48}
+                        feedback="select"
+                        disabled={i === 0}
+                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i - 1) }))}
+                      />
                       <RoundButton
                         icon={ArrowDown}
                         label="Move down"
@@ -209,13 +255,12 @@ export default function EditWorkout() {
       <View className="absolute inset-x-0 bottom-0 bg-background px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
         <Button size="lg" className="h-16 rounded-full" onPress={save} isDisabled={!workout.title.trim()}>
           <Icon icon={Check} size={20} color="accent-foreground" />
-          <Button.Label className="text-[16px] leading-[24px]">Save changes</Button.Label>
+          <Button.Label className="text-[16px] leading-[24px]">{isNew ? 'Save workout' : 'Save changes'}</Button.Label>
         </Button>
       </View>
     </View>
   );
 }
-
 
 /** Comma-separated coach names; keeps raw text while typing so spaces and commas work. */
 function CoachInput({ workout, onChange }: { workout: Workout; onChange: (c: Creator[]) => void }) {
@@ -226,7 +271,10 @@ function CoachInput({ workout, onChange }: { workout: Workout; onChange: (c: Cre
       placeholder="Coach or influencer name"
       onChangeText={(v) => {
         setText(v);
-        const names = v.split(',').map((n) => n.trim()).filter(Boolean);
+        const names = v
+          .split(',')
+          .map((n) => n.trim())
+          .filter(Boolean);
         onChange(names.map((name) => workout.creators.find((c) => c.name === name) ?? { name }));
       }}
     />
