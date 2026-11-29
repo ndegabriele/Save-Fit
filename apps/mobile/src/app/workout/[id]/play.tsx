@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
 import { Confetti } from '@/components/ui/confetti';
 import { Icon } from '@/components/ui/icon';
+import { ProgressSquare } from '@/components/ui/progress-square';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
@@ -197,6 +198,14 @@ function Player() {
           <RoundButton icon={Info} label={isRest ? 'How to do the next exercise' : 'How to do it'} tone="ghost" size={56} onPress={() => setHowTo(true)} />
         </View>
       ) : null}
+      {isReps && small(size) && side ? (
+        // L on the left edge, R on the right, level with the number and half over the tile's edge;
+        // the side you're on is lime.
+        <>
+          <SidePill side="Left side" compact on={side.startsWith('Left')} className="absolute" style={{ left: -SIDE_PILL / 2, top: sidePillTop(size) }} />
+          <SidePill side="Right side" compact on={side.startsWith('Right')} className="absolute" style={{ right: -SIDE_PILL / 2, top: sidePillTop(size) }} />
+        </>
+      ) : null}
       {isReps && !small(size) ? (
         // Rep moves have no timer to tap, so pause/resume sits opposite the "i", mirrored on the left.
         <View className="absolute top-0" style={{ left: -((paneW - size) / 2 - 20) }}>
@@ -209,9 +218,8 @@ function Player() {
     isReps && step?.kind === 'work' ? (
       <Tappable onPress={p.next} feedback="firm" accessibilityLabel="Done, next exercise" scale={0.98}>
         {small(size) ? (
-          // Compact: a lighter rounded square, side pill in that top corner.
+          // Compact: a lighter rounded square (the side pills sit on its edges, see timer()).
           <View className="items-center justify-center rounded-3xl bg-default" style={{ width: size, height: size }}>
-            {side ? <SidePill side={side} compact className={cn('absolute top-2', side.startsWith('Left') ? 'left-2' : 'right-2')} /> : null}
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
@@ -232,24 +240,26 @@ function Player() {
       </Tappable>
     ) : (
       <Tappable onPress={isCountdown ? p.goNow : p.togglePause} feedback="none" accessibilityLabel={isCountdown ? 'Start now' : p.paused ? 'Resume' : 'Pause'} scale={0.98}>
-        <ProgressRing
-          size={size}
-          stroke={small(size) ? 12 : 24}
-          progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
-          color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
-          stepMs={120}
-        >
-          <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.3), lineHeight: grid(size * 0.36), fontVariant: ['tabular-nums'] }}>
-            {isCountdown ? Math.ceil(p.remaining) : clock(p.remaining)}
-          </AppText>
-          <DiscLabel
-            size={size}
-            text={p.paused ? 'Paused' : isCountdown ? 'Get ready' : isRest ? 'Rest' : 'Work'}
-            tight={false}
-          />
-        </ProgressRing>
+        {small(size) ? (
+          // Compact: the same rounded square as the compact reps, the time running round its edge.
+          <ProgressSquare size={size} radius={24} stroke={8} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'} stepMs={120}>
+            {timerText(size)}
+          </ProgressSquare>
+        ) : (
+          <ProgressRing size={size} stroke={24} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'} stepMs={120}>
+            {timerText(size)}
+          </ProgressRing>
+        )}
       </Tappable>
     );
+  const timerText = (size: number) => (
+    <>
+      <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.3), lineHeight: grid(size * 0.36), fontVariant: ['tabular-nums'] }}>
+        {isCountdown ? Math.ceil(p.remaining) : clock(p.remaining)}
+      </AppText>
+      <DiscLabel size={size} text={p.paused ? 'Paused' : isCountdown ? 'Get ready' : isRest ? 'Rest' : 'Work'} tight={false} />
+    </>
+  );
 
   const mainButton = (size: number, iconSize: number) =>
     isReps ? (
@@ -275,33 +285,30 @@ function Player() {
   const controlsPage = (
         <View style={{ width: paneW }} className="flex-1">
         <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
-          {/* Header: fixed height, so long titles never push the timer down. Thumbnail left, title + details next to it. */}
-          <View className="h-32 w-full flex-row items-center gap-4 overflow-hidden">
+          {/* Header tile: the video page's tile mirrored. Title, set and gear on the left, the clip
+              where that page has the timer. Fixed height, so long titles never push the timer down. */}
+          <View className="h-32 w-full flex-row items-center gap-4 overflow-hidden rounded-[32px] bg-surface p-4">
+            <Animated.View key={step?.key} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 gap-1">
+              <AppText variant="title" numberOfLines={longTitle ? 3 : 2} className={longTitle ? 'text-[18px] leading-[24px]' : undefined}>
+                {title}
+              </AppText>
+              {meta ? (
+                <AppText variant="caption" numberOfLines={1}>
+                  {meta}
+                </AppText>
+              ) : null}
+              <EquipmentTags items={gear} max={2} className="mt-1" />
+            </Animated.View>
             {video && !wide ? (
               <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
                 <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={112} width={64} className="rounded-[16px] border-2 border-foreground/20" />
+                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
                   <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
                     <Icon icon={Maximize2} size={12} color="#FFFFFF" />
                   </View>
                 </View>
               </Tappable>
             ) : null}
-            <Animated.View key={step?.key} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 gap-2">
-              <AppText
-                variant="display"
-                numberOfLines={longTitle ? 3 : 2}
-                className={longTitle ? 'text-[20px] leading-[24px]' : 'text-[24px] leading-[28px]'}
-              >
-                {title}
-              </AppText>
-              {meta ? (
-                <AppText variant="label" numberOfLines={1} className="text-muted">
-                  {meta}
-                </AppText>
-              ) : null}
-              <EquipmentTags items={gear} max={2} />
-            </Animated.View>
           </View>
 
           {/* Timer / reps with its action row as one group, centred in the space between header and controls.
@@ -404,7 +411,7 @@ function Player() {
                   ) : null}
                   <EquipmentTags items={gear} max={2} className="mt-1" />
                 </View>
-                {timer(88)}
+                {timer(THUMB)}
               </View>
               <View className="flex-row items-center justify-between px-4">
                 <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
@@ -574,10 +581,21 @@ function DiscLabel({ size, text, tight = true }: { size: number; text: string; t
   );
 }
 
-function SidePill({ side, compact, className }: { side: string; compact?: boolean; className?: string }) {
+/** Size of the compact L / R pills on the small reps tile. */
+const SIDE_PILL = 24;
+/** The square on the right of both header tiles: the clip on the timer page, the timer on the video page. */
+const THUMB = 88;
+/** Level with the middle of the number (it sits above the tile's centre, the label below it). */
+const sidePillTop = (size: number) => grid(size * 0.42) - SIDE_PILL / 2;
+
+function SidePill({ side, compact, on = true, className, style }: { side: string; compact?: boolean; on?: boolean; className?: string; style?: object }) {
   return (
-    <View className={cn('items-center justify-center rounded-full bg-accent', compact ? 'h-5 min-w-5 px-1' : 'h-7 px-3', className)}>
-      <AppText variant="label" className="font-semibold uppercase text-accent-foreground" style={{ fontSize: compact ? 10 : 12, lineHeight: compact ? 12 : 16 }}>
+    <View
+      className={cn('items-center justify-center rounded-full', on ? 'bg-accent' : 'border-2 border-surface bg-default', compact ? 'size-6' : 'h-7 px-3', className)}
+      style={style}
+      accessibilityLabel={on ? `${side} now` : side}
+    >
+      <AppText variant="label" className={cn('font-semibold uppercase', on ? 'text-accent-foreground' : 'text-muted')} style={{ fontSize: compact ? 12 : 12, lineHeight: 16 }}>
         {compact ? side[0] : side.replace(' side', '')}
       </AppText>
     </View>
