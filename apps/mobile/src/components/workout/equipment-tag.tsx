@@ -11,15 +11,16 @@ export function exerciseEquipment(e: Pick<Exercise, 'equipment'>): string[] {
 }
 
 /** The one equipment tag used everywhere: a dumbbell, a short label, on a soft lime tint. "md" is for the workout page. */
-export function EquipmentTag({ label, size = 'sm' }: { label: string; size?: 'sm' | 'md' }) {
+/** `muted` is the grey "No equipment" tag. */
+export function EquipmentTag({ label, size = 'sm', muted }: { label: string; size?: 'sm' | 'md'; muted?: boolean }) {
   const md = size === 'md';
   return (
     <View
-      className={cn('flex-row items-center self-start rounded-full bg-accent/20', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
+      className={cn('flex-row items-center self-start rounded-full', muted ? 'bg-default' : 'bg-accent/20', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
       accessibilityLabel={`Equipment: ${label}`}
     >
-      <Icon icon={Dumbbell} size={md ? 16 : 12} color="foreground" />
-      <AppText variant="label" numberOfLines={1} className={md ? undefined : 'text-[12px] leading-[16px]'}>
+      <Icon icon={Dumbbell} size={md ? 16 : 12} color={muted ? 'muted' : 'foreground'} />
+      <AppText variant="label" numberOfLines={1} className={cn(md ? undefined : 'text-[12px] leading-[16px]', muted && 'text-muted')}>
         {label}
       </AppText>
     </View>
@@ -31,7 +32,7 @@ export function EquipmentTags({ items, className, max, size }: { items: string[]
   if (!items.length)
     return (
       <View className={cn('flex-row', className)}>
-        <EquipmentTag label="No equipment" size={size} />
+        <EquipmentTag label="No equipment" size={size} muted />
       </View>
     );
   const shown = max ? items.slice(0, max) : items;
