@@ -26,8 +26,14 @@ export function EquipmentTag({ label, size = 'sm' }: { label: string; size?: 'sm
   );
 }
 
+/** A move or workout with no equipment says so, so the tag row is never just missing. */
 export function EquipmentTags({ items, className, max, size }: { items: string[]; className?: string; max?: number; size?: 'sm' | 'md' }) {
-  if (!items.length) return null;
+  if (!items.length)
+    return (
+      <View className={cn('flex-row', className)}>
+        <EquipmentTag label="No equipment" size={size} />
+      </View>
+    );
   const shown = max ? items.slice(0, max) : items;
   return (
     <View className={cn('flex-row flex-wrap gap-2', className)}>

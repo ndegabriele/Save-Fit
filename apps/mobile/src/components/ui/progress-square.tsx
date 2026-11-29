@@ -10,7 +10,7 @@ export interface ProgressSquareProps {
   /** 0..1 */
   progress: number;
   size: number;
-  /** Corner radius of the tile it traces (24 = rounded-3xl, like the small reps tile). */
+  /** Corner radius of the tile it traces (36 = rounded-3xl in this theme, like the small reps tile). */
   radius?: number;
   stroke?: number;
   color?: string;
@@ -24,7 +24,7 @@ export interface ProgressSquareProps {
  * The compact timer: the same rounded-square tile as the compact reps, with the time running
  * round its edge clockwise from the top centre. Progress animates linearly, like ProgressRing.
  */
-export function ProgressSquare({ progress, size, radius = 24, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250 }: ProgressSquareProps) {
+export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250 }: ProgressSquareProps) {
   const c = useColor(color);
   const bg = useColor(fill);
   const i = stroke / 2;
@@ -60,7 +60,15 @@ export function ProgressSquare({ progress, size, radius = 24, stroke = 8, color 
   return (
     <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: bg }} className="items-center justify-center">
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <AnimatedPath d={d} stroke={c} strokeWidth={stroke} strokeLinecap="round" fill="none" strokeDasharray={`${length} ${length}`} animatedProps={animatedProps} />
+        <AnimatedPath
+          d={d}
+          stroke={c}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={`${length} ${length}`}
+          animatedProps={animatedProps}
+        />
       </Svg>
       {children}
     </View>

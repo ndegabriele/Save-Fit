@@ -150,7 +150,7 @@ function Player() {
   }
 
   const step = p.step;
-  const exercise = step?.kind === 'work' ? step.exercise : step?.next ?? null;
+  const exercise = step?.kind === 'work' ? step.exercise : (step?.next ?? null);
   const source = step?.block.source ?? workout.source;
   const video = settings.showVideo && source?.videoUrl && exercise?.clip ? source.videoUrl : null;
   // Sized so the whole controls view fits on one screen, no scrolling.
@@ -168,14 +168,7 @@ function Player() {
   const big = step?.kind === 'work' ? discNumber(step) : { value: '', unit: '' };
   const isCountdown = p.phase === 'countdown';
 
-  const meta =
-    step?.kind === 'work'
-      ? [
-          step.sets > 1 ? `Set ${step.set} of ${step.sets}` : null,
-        ]
-          .filter(Boolean)
-          .join('  ·  ')
-      : '';
+  const meta = step?.kind === 'work' ? [step.sets > 1 ? `Set ${step.set} of ${step.sets}` : null].filter(Boolean).join('  ·  ') : '';
 
   const gear = exercise ? exerciseEquipment(exercise) : [];
   const side = step?.kind === 'work' && step.side ? (step.side === 'left' ? 'Left side' : 'Right side') : null;
@@ -198,13 +191,12 @@ function Player() {
           <RoundButton icon={Info} label={isRest ? 'How to do the next exercise' : 'How to do it'} tone="ghost" size={56} onPress={() => setHowTo(true)} />
         </View>
       ) : null}
-      {isReps && small(size) && side ? (
-        // L on the left edge, R on the right, level with the number and half over the tile's edge;
-        // the side you're on is lime.
-        <>
-          <SidePill side="Left side" compact on={side.startsWith('Left')} className="absolute" style={{ left: -SIDE_PILL / 2, top: sidePillTop(size) }} />
-          <SidePill side="Right side" compact on={side.startsWith('Right')} className="absolute" style={{ right: -SIDE_PILL / 2, top: sidePillTop(size) }} />
-        </>
+      {!isRest && small(size) && side ? (
+        // L and R side by side under the number, half over the tile's bottom edge; the side you're on is lime.
+        <View className="absolute left-0 right-0 flex-row justify-center gap-1" style={{ bottom: -SIDE_PILL / 2 }}>
+          <SidePill side="Left side" compact on={side.startsWith('Left')} />
+          <SidePill side="Right side" compact on={side.startsWith('Right')} />
+        </View>
       ) : null}
       {isReps && !small(size) ? (
         // Rep moves have no timer to tap, so pause/resume sits opposite the "i", mirrored on the left.
@@ -239,14 +231,32 @@ function Player() {
         )}
       </Tappable>
     ) : (
-      <Tappable onPress={isCountdown ? p.goNow : p.togglePause} feedback="none" accessibilityLabel={isCountdown ? 'Start now' : p.paused ? 'Resume' : 'Pause'} scale={0.98}>
+      <Tappable
+        onPress={isCountdown ? p.goNow : p.togglePause}
+        feedback="none"
+        accessibilityLabel={isCountdown ? 'Start now' : p.paused ? 'Resume' : 'Pause'}
+        scale={0.98}
+      >
         {small(size) ? (
           // Compact: the same rounded square as the compact reps, the time running round its edge.
-          <ProgressSquare size={size} radius={24} stroke={8} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'} stepMs={120}>
+          <ProgressSquare
+            size={size}
+            radius={36}
+            stroke={8}
+            progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
+            color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
+            stepMs={120}
+          >
             {timerText(size)}
           </ProgressSquare>
         ) : (
-          <ProgressRing size={size} stroke={24} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'} stepMs={120}>
+          <ProgressRing
+            size={size}
+            stroke={24}
+            progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
+            color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
+            stepMs={120}
+          >
             {timerText(size)}
           </ProgressRing>
         )}
@@ -283,37 +293,11 @@ function Player() {
   // CONTROLS VIEW: big timer and buttons; the video shrinks to a thumbnail next to the title
   // (on a tablet in landscape the video sits beside it instead).
   const controlsPage = (
-        <View style={{ width: paneW }} className="flex-1">
-        <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
-          {/* Header tile: the video page's tile mirrored. Title, set and gear on the left, the clip
-              where that page has the timer. Fixed height, so long titles never push the timer down. */}
-          <View className="h-32 w-full flex-row items-center gap-4 overflow-hidden rounded-[32px] bg-surface p-4">
-            <Animated.View key={step?.key} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 gap-1">
-              <AppText variant="title" numberOfLines={longTitle ? 3 : 2} className={longTitle ? 'text-[18px] leading-[24px]' : undefined}>
-                {title}
-              </AppText>
-              {meta ? (
-                <AppText variant="caption" numberOfLines={1}>
-                  {meta}
-                </AppText>
-              ) : null}
-              <EquipmentTags items={gear} max={2} className="mt-1" />
-            </Animated.View>
-            {video && !wide ? (
-              <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
-                <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
-                  <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
-                    <Icon icon={Maximize2} size={12} color="#FFFFFF" />
-                  </View>
-                </View>
-              </Tappable>
-            ) : null}
-          </View>
-
-          {/* Timer / reps with its action row as one group, centred in the space between header and controls.
+    <View style={{ width: paneW }} className="flex-1">
+      <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
+        {/* Timer / reps with its action row as one group, centred in the space above the exercise tile.
               The row keeps its height even when empty, so the timer never moves. */}
-          <View className="flex-1 items-center justify-center gap-6">
+        <View className="flex-1 items-center justify-center gap-6">
           {timer(ringSize)}
           <View className="h-14 flex-row justify-center gap-3">
             {isRest ? (
@@ -329,17 +313,41 @@ function Player() {
               </>
             ) : null}
           </View>
-          </View>
         </View>
+        {/* Exercise tile, just above the big controls: the video page's tile mirrored. Title, set and gear on the left, the clip
+              where that page has the timer. Fixed height, so long titles never move the timer. */}
+        <View className="mt-6 h-32 w-full flex-row items-center gap-4 overflow-hidden rounded-[32px] bg-surface p-4">
+          <Animated.View key={step?.key} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 gap-1">
+            <AppText variant="title" numberOfLines={longTitle ? 3 : 2} className={longTitle ? 'text-[18px] leading-[24px]' : undefined}>
+              {title}
+            </AppText>
+            {meta ? (
+              <AppText variant="caption" numberOfLines={1}>
+                {meta}
+              </AppText>
+            ) : null}
+            <EquipmentTags items={gear} max={2} className="mt-1" />
+          </Animated.View>
+          {video && !wide ? (
+            <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
+              <View>
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
+                <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
+                  <Icon icon={Maximize2} size={12} color="#FFFFFF" />
+                </View>
+              </View>
+            </Tappable>
+          ) : null}
+        </View>
+      </View>
 
-        {/* Big controls: easy to hit mid-set, sweaty hands, from a distance. */}
-        <View className="flex-row items-center justify-between px-8 pt-2">
-          <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={72} onPress={p.prev} />
-          {mainButton(104, 44)}
-          <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} onPress={p.next} />
-        </View>
-
-        </View>
+      {/* Big controls: easy to hit mid-set, sweaty hands, from a distance. */}
+      <View className="flex-row items-center justify-between px-8 pt-2">
+        <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={72} onPress={p.prev} />
+        {mainButton(104, 44)}
+        <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} onPress={p.next} />
+      </View>
+    </View>
   );
 
   return (
@@ -378,52 +386,52 @@ function Player() {
           {controlsPage}
         </View>
       ) : (
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        scrollEnabled={Boolean(video)}
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => setView(Math.round(e.nativeEvent.contentOffset.x / width))}
-        onScroll={(e) => {
-          const next = Math.round(e.nativeEvent.contentOffset.x / width);
-          if (next !== viewRef.current) setView(next);
-        }}
-        scrollEventThrottle={64}
-        className="flex-1"
-      >
-        {video ? (
-          // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
-          <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
-            <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-              <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
-            </View>
-            <View className="gap-4 rounded-[32px] bg-surface p-4">
-              <View className="flex-row items-center gap-4">
-                <View className="flex-1 gap-1">
-                  <AppText variant="title" numberOfLines={2}>
-                    {title}
-                  </AppText>
-                  {meta ? (
-                    <AppText variant="caption" numberOfLines={1}>
-                      {meta}
+        <ScrollView
+          ref={pager}
+          horizontal
+          pagingEnabled
+          scrollEnabled={Boolean(video)}
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={(e) => setView(Math.round(e.nativeEvent.contentOffset.x / width))}
+          onScroll={(e) => {
+            const next = Math.round(e.nativeEvent.contentOffset.x / width);
+            if (next !== viewRef.current) setView(next);
+          }}
+          scrollEventThrottle={64}
+          className="flex-1"
+        >
+          {video ? (
+            // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
+            <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
+              <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
+              </View>
+              <View className="gap-4 rounded-[32px] bg-surface p-4">
+                <View className="flex-row items-center gap-4">
+                  <View className="flex-1 gap-1">
+                    <AppText variant="title" numberOfLines={2}>
+                      {title}
                     </AppText>
-                  ) : null}
-                  <EquipmentTags items={gear} max={2} className="mt-1" />
+                    {meta ? (
+                      <AppText variant="caption" numberOfLines={1}>
+                        {meta}
+                      </AppText>
+                    ) : null}
+                    <EquipmentTags items={gear} max={2} className="mt-1" />
+                  </View>
+                  {timer(THUMB)}
                 </View>
-                {timer(THUMB)}
-              </View>
-              <View className="flex-row items-center justify-between px-4">
-                <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
-                {mainButton(72, 32)}
-                <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
+                <View className="flex-row items-center justify-between px-4">
+                  <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
+                  {mainButton(72, 32)}
+                  <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
+                </View>
               </View>
             </View>
-          </View>
-        ) : null}
+          ) : null}
 
-        {controlsPage}
-      </ScrollView>
+          {controlsPage}
+        </ScrollView>
       )}
       {/* View switcher, under the play/pause button. Not needed when both views fit side by side. */}
       {video && !wide ? (
@@ -432,7 +440,12 @@ function Player() {
             <Tappable key={label} onPress={() => goToView(i)} feedback="select" accessibilityLabel={`${label} view`} className="px-1 py-2">
               <Animated.View
                 className={cn('h-2 rounded-full', view === i ? 'bg-foreground' : 'bg-foreground/30')}
-                style={{ width: view === i ? 32 : 8, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 200, transitionTimingFunction: EASE_OUT_CSS }}
+                style={{
+                  width: view === i ? 32 : 8,
+                  transitionProperty: ['width', 'backgroundColor'],
+                  transitionDuration: 200,
+                  transitionTimingFunction: EASE_OUT_CSS,
+                }}
               />
             </Tappable>
           ))}
@@ -448,7 +461,9 @@ function Player() {
           <Dialog.Overlay />
           <Dialog.Content>
             <Dialog.Title>End this workout?</Dialog.Title>
-            <Dialog.Description>You’ve done {plural(p.workDone, 'move')} in {clock(p.elapsed)}.</Dialog.Description>
+            <Dialog.Description>
+              You’ve done {plural(p.workDone, 'move')} in {clock(p.elapsed)}.
+            </Dialog.Description>
             <View className="mt-5 gap-3">
               <Button
                 size="lg"
@@ -495,10 +510,7 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
   const size = grid(Math.min(width - 96, 280));
   const first = p.steps.find((s) => s.kind === 'work');
   const n = Math.max(1, Math.ceil(p.remaining));
-  const firstMeta =
-    first?.kind === 'work'
-      ? first.mode === 'time' ? clock(first.durationSec) : workLabel(first)
-      : '';
+  const firstMeta = first?.kind === 'work' ? (first.mode === 'time' ? clock(first.durationSec) : workLabel(first)) : '';
 
   return (
     <View className="flex-1 bg-background px-5" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
@@ -516,7 +528,11 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
         <Tappable onPress={p.goNow} feedback="firm" accessibilityLabel={`Starting in ${n}. Tap to start now`} scale={0.98}>
           <ProgressRing size={size} stroke={24} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color="accent" stepMs={120}>
             <Animated.View key={n} entering={countIn}>
-              <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44), fontVariant: ['tabular-nums'] }}>
+              <AppText
+                variant="number"
+                className="text-white"
+                style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44), fontVariant: ['tabular-nums'] }}
+              >
                 {n}
               </AppText>
             </Animated.View>
@@ -581,21 +597,28 @@ function DiscLabel({ size, text, tight = true }: { size: number; text: string; t
   );
 }
 
-/** Size of the compact L / R pills on the small reps tile. */
+/** Size of the compact L / R pills under the small reps and timer tiles. */
 const SIDE_PILL = 24;
 /** The square on the right of both header tiles: the clip on the timer page, the timer on the video page. */
 const THUMB = 88;
-/** Level with the middle of the number (it sits above the tile's centre, the label below it). */
-const sidePillTop = (size: number) => grid(size * 0.42) - SIDE_PILL / 2;
 
 function SidePill({ side, compact, on = true, className, style }: { side: string; compact?: boolean; on?: boolean; className?: string; style?: object }) {
   return (
     <View
-      className={cn('items-center justify-center rounded-full', on ? 'bg-accent' : 'border-2 border-surface bg-default', compact ? 'size-6' : 'h-7 px-3', className)}
+      className={cn(
+        'items-center justify-center rounded-full',
+        on ? 'border-2 border-surface bg-accent' : 'border-2 border-surface bg-default',
+        compact ? 'size-6' : 'h-7 px-3',
+        className,
+      )}
       style={style}
       accessibilityLabel={on ? `${side} now` : side}
     >
-      <AppText variant="label" className={cn('font-semibold uppercase', on ? 'text-accent-foreground' : 'text-muted')} style={{ fontSize: compact ? 12 : 12, lineHeight: 16 }}>
+      <AppText
+        variant="label"
+        className={cn('font-semibold uppercase', on ? 'text-accent-foreground' : 'text-muted')}
+        style={{ fontSize: compact ? 12 : 12, lineHeight: 16 }}
+      >
         {compact ? side[0] : side.replace(' side', '')}
       </AppText>
     </View>
@@ -633,7 +656,10 @@ function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: 
     <View className="flex-1 items-center justify-center bg-background px-6" style={{ paddingBottom: insets.bottom + 16 }}>
       <Confetti />
       <Animated.View
-        entering={ZoomIn.springify().duration(SPRING_PLAYFUL.duration).dampingRatio(0.6).withInitialValues({ transform: [{ scale: 0.8 }] })}
+        entering={ZoomIn.springify()
+          .duration(SPRING_PLAYFUL.duration)
+          .dampingRatio(0.6)
+          .withInitialValues({ transform: [{ scale: 0.8 }] })}
         className="size-32 items-center justify-center rounded-full bg-accent"
       >
         <Icon icon={Trophy} size={56} color="accent-foreground" strokeWidth={2.2} />
