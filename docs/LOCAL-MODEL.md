@@ -22,6 +22,10 @@ will use a 4-bit file about half the size.
 ## How the local engine works
 
 - The server still downloads the post, finds the caption, subtitles and scene cuts.
+- It also reads the **text printed on the video** at each frame (exercise names, reps, timers)
+  with [Tesseract](https://github.com/tesseract-ocr/tesseract), an open-source text reader we
+  can ship inside the app, so nothing depends on Apple or Google. Install it once with
+  `brew install tesseract`. Without it imports still work, just without this text.
 - The small model gets that **text only** (no frames) and fills a compact workout:
   blocks, rounds, rest, and per exercise its name, time or reps, sets, rest and each-side.
   llama.cpp forces the answer to match a JSON schema, so it can't write broken JSON.
@@ -35,6 +39,14 @@ Every Claude import now also saves one example in `server/data/dataset/`: the po
 Claude's answer. These are the test set (and later the training set). Import 20 to 50 varied
 workouts first: HIIT, strength, EMOM, yoga, a few with numbers only in the video. Set
 `DATASET=off` in `server/.env` to stop recording.
+
+Examples saved before the text reader existed can get it afterwards. This downloads each post
+again (posts that were deleted are skipped):
+
+```bash
+brew install tesseract
+npm run reread-dataset
+```
 
 ## 2. Run a small model
 

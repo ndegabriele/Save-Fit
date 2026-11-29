@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertPublicUrl, safeFetch } from './net.ts';
+import { readOnScreenText } from './ocr.ts';
 
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
 
@@ -18,6 +19,8 @@ export interface Media {
   frames: { file: string; t: number }[];
   /** Seconds where the video cuts to a new shot (often a new exercise). */
   cuts: number[];
+  /** Text printed on the video, read per frame by OCR (see ocr.ts). */
+  onScreenText?: string | null;
 }
 
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
@@ -111,6 +114,7 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
     const frames = video ? await extractFrames(path.join(dir, video), duration, dir, cuts) : [];
     // Photo-only carousels: use each item's image as a frame.
     if (!frames.length) for (const t of thumbs.slice(0, MAX_FRAMES)) frames.push({ file: t, t: 0 });
+    const onScreenText = await readOnScreenText(frames, dir, video);
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     const pick = (k: string) => infos.map((i) => str(i[k])).find(Boolean) ?? null;
     return {
@@ -126,6 +130,7 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
       subtitles,
       frames,
       cuts,
+      onScreenText,
     };
   }
 

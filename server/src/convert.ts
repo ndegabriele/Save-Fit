@@ -210,10 +210,14 @@ export async function coach(client: Client | null, plan: WorkoutPlan, dataDir: s
 }
 
 /**
- * Everything about the post that is text: link, creator, caption, scene cuts, subtitles.
+ * Everything about the post that is text: link, creator, caption, scene cuts, subtitles and the
+ * text printed on the video.
  * Claude gets this plus frames; the small local model gets only this, and the dataset stores it
  * as the input a small model has to learn from.
  */
+/** Heading of the OCR section, so old examples can be told apart from new ones. */
+export const ON_SCREEN_HEADING = 'On-screen text (read from the video at each time, may have typos):';
+
 export function describePost(media: Media, extraText: string | null, sourceUrl: string | null): string {
   return [
     sourceUrl ? `Link: ${sourceUrl}` : null,
@@ -225,6 +229,7 @@ export function describePost(media: Media, extraText: string | null, sourceUrl: 
     media.caption ? `Caption:\n${media.caption}` : null,
     extraText ? `Text the user shared or added:\n${extraText}` : null,
     media.subtitles ? `Spoken/subtitle text:\n${media.subtitles}` : null,
+    media.onScreenText ? `${ON_SCREEN_HEADING}\n${media.onScreenText}` : null,
   ]
     .filter(Boolean)
     .join('\n\n');
