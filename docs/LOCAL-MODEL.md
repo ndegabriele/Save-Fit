@@ -82,7 +82,9 @@ to Claude (which also keeps collecting examples).
 ```bash
 cd server
 npm run export-dataset     # writes data/training/{train,valid,test}.jsonl
-python3 -m pip install mlx-lm
+python3 -m venv .venv      # once: Homebrew's Python blocks a global pip install
+source .venv/bin/activate  # in every new Terminal window before mlx_lm commands
+pip install mlx-lm
 mlx_lm.lora --model google/gemma-3-270m-it --train --data data/training \
   --iters 300 --batch-size 2 --adapter-path data/adapters/gemma3-270m
 ```
