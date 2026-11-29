@@ -109,6 +109,11 @@ export function play(sound: Sfx) {
 let active: AudioPlayer | null = null;
 
 export const countdown = {
+  /** Whether a countdown track will play at all (voice or ticks switched on). */
+  enabled(): boolean {
+    const s = settings();
+    return (s.voice && s.voiceVolume > 0) || (s.sfx && s.sfxVolume > 0);
+  },
   /**
    * Seconds into the 5 s track that's playing now (0 = "five" starts), or null when no countdown
    * audio is playing (sound off, or not started yet).

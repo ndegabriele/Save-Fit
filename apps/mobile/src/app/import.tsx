@@ -5,7 +5,7 @@ import { Button, cn, Input, Label, TextArea, TextField, Description } from 'hero
 import { Check, ClipboardPaste, Link2, Sparkles, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
-import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
@@ -13,7 +13,7 @@ import { AppText } from '@/components/ui/text';
 import { hasServer, STAGE_COPY, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
-import { EASE_OUT, enterItem } from '@/lib/motion';
+import { DURATION, EASE_OUT } from '@/lib/motion';
 import { useStore, useWorkout } from '@/lib/store';
 import { useColor } from '@/lib/theme';
 
@@ -140,16 +140,19 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   const workout = useWorkout(workoutId);
   const stage: ImportStage = workout?.status === 'ready' ? 'done' : workout?.status === 'failed' ? 'failed' : ((workout?.jobStage as ImportStage) ?? 'queued');
   const current = STAGES.indexOf(stage);
+  // Steps reached so far (the server can skip one between polls; a failure keeps what was reached).
+  const reached = useRef(1);
+  reached.current = stage === 'done' ? STAGES.length : Math.max(reached.current, current + 1);
+  const shownCount = reached.current;
 
   // Ready: go straight to the review screen instead of showing four ticks.
   useEffect(() => {
     if (stage !== 'done') return;
-    const t = setTimeout(onDone, 450);
+    // Long enough to see the last tile pop.
+    const t = setTimeout(onDone, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
-
-  const foreground = useColor('foreground');
 
   return (
     // Scrolls rather than squeezing, so the title keeps its space when the buttons appear.
@@ -165,30 +168,10 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
         </AppText>
       </View>
       <View className="gap-2">
-        {STAGES.map((s, i) => {
-          const done = current > i || stage === 'done';
-          const active = current === i || (i === 0 && current < 0 && stage !== 'failed');
-          return (
-            <Animated.View key={s} entering={enterItem(i)} className={cn('h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface', !done && !active && 'opacity-50')}>
-              <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
-                {done ? (
-                  <Animated.View entering={ZoomIn.duration(220).easing(EASE_OUT).withInitialValues({ transform: [{ scale: 0.9 }] }).reduceMotion(ReduceMotion.System)}>
-                    <Icon icon={Check} size={16} color="accent-foreground" />
-                  </Animated.View>
-                ) : active && stage !== 'failed' ? (
-                  <ActivityIndicator size="small" color={foreground} accessibilityLabel="Working on it" />
-                ) : (
-                  <AppText variant="label" className="text-muted">
-                    {i + 1}
-                  </AppText>
-                )}
-              </View>
-              <AppText variant="headline" className={active && !done ? undefined : done ? undefined : 'text-muted'}>
-                {STAGE_COPY[s]}
-              </AppText>
-            </Animated.View>
-          );
-        })}
+        {/* A step's tile rises in when that step starts, and pops once it's done. */}
+        {STAGES.slice(0, shownCount).map((s, i) => (
+          <StepTile key={s} index={i} label={STAGE_COPY[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
+        ))}
       </View>
       <View className="mt-auto gap-3 pt-4">
         {stage === 'done' ? (
@@ -201,6 +184,63 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
         </Button>
       </View>
     </ScrollView>
+  );
+}
+
+const TILE_RISE = 16;
+
+/** One import step: rises in softly when it starts, pops slightly when it's done. */
+function StepTile({ index, label, state }: { index: number; label: string; state: 'active' | 'done' | 'stopped' }) {
+  const foreground = useColor('foreground');
+  const reduceMotion = useReducedMotion();
+  const done = state === 'done';
+  const scale = useSharedValue(1);
+  // Tiles that arrive already done (a step finished between polls) pop after they've risen in.
+  const arrivedDone = useRef(done);
+  const wasDone = useRef(false);
+
+  useEffect(() => {
+    if (!done || wasDone.current) return;
+    wasDone.current = true;
+    haptic.tap();
+    if (reduceMotion) return;
+    const delay = arrivedDone.current ? DURATION.slow - 80 + index * 60 : 0;
+    scale.value = withDelay(
+      delay,
+      withSequence(withTiming(1.03, { duration: DURATION.press, easing: EASE_OUT }), withSpring(1, { duration: 380, dampingRatio: 0.6 })),
+    );
+  }, [done, index, reduceMotion, scale]);
+
+  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  return (
+    // Reanimated's web entering animation lifts the tile out of the layout, so the web preview skips it.
+    <Animated.View
+      entering={
+        Platform.OS === 'web'
+          ? undefined
+          : FadeInDown.duration(DURATION.slow).easing(EASE_OUT).withInitialValues({ transform: [{ translateY: TILE_RISE }] }).reduceMotion(ReduceMotion.System)
+      }
+    >
+      <Animated.View style={pop} className="h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface">
+        <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
+          {done ? (
+            <Animated.View entering={ZoomIn.duration(DURATION.fast).easing(EASE_OUT).withInitialValues({ transform: [{ scale: 0.6 }] }).reduceMotion(ReduceMotion.System)}>
+              <Icon icon={Check} size={16} color="accent-foreground" />
+            </Animated.View>
+          ) : state === 'active' ? (
+            <ActivityIndicator size="small" color={foreground} accessibilityLabel="Working on it" />
+          ) : (
+            <AppText variant="label" className="text-muted">
+              {index + 1}
+            </AppText>
+          )}
+        </View>
+        <AppText variant="headline" className={state === 'stopped' ? 'text-muted' : undefined}>
+          {label}
+        </AppText>
+      </Animated.View>
+    </Animated.View>
   );
 }
 

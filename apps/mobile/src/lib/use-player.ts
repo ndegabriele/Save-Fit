@@ -8,6 +8,8 @@ export type Phase = 'ready' | 'intro' | 'countdown' | 'running' | 'done';
 
 /** The start countdown is always at least this long, even if per-move countdowns are off. */
 export const INTRO_MIN_SEC = 5;
+/** Longest the start countdown waits on 5 for the first sound to come out. */
+const HOLD_MAX_MS = 2500;
 
 export interface PlayerState {
   steps: Step[];
@@ -179,6 +181,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   // Load the sounds when the player opens, so the first cue is on time.
   useEffect(() => preloadAudio(), []);
 
+  const isIntro = phase === 'intro';
+
   // The last 5 seconds: one pre-timed audio track (voice + ticks) started as the timer reaches 5,
   // or part way through if it's already under 5 (a short timer, a resume).
   // While it plays, the track is the clock: the timer's end is re-anchored to where the audio
@@ -193,14 +197,23 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     let lastPos = -1;
     let shown = Math.ceil((wallEnd - t0) / 1000);
 
+    // The start countdown begins the moment the player opens, while the phone is still busy
+    // opening the screen and waking its audio, so "five" can come out a second or more late.
+    // Hold the number on 5 until the voice actually starts (up to HOLD_MAX_MS), instead of
+    // letting the screen run ahead of the coach.
+    const holdForAudio = isIntro && countdown.enabled();
     const follow = () => {
       const t = Date.now();
       const pos = countdown.position();
+      if (holdForAudio && pos === null && lastPos < 0 && t - t0 < HOLD_MAX_MS && endsAt.current - t <= COUNTDOWN_SEC * 1000) {
+        endsAt.current = t + COUNTDOWN_SEC * 1000;
+        return;
+      }
       // Only trust a track that's moving (it can report 0 while it's still starting up).
       if (pos !== null && pos > lastPos + 0.001 && pos < COUNTDOWN_SEC) {
         const audioEnd = t + (COUNTDOWN_SEC - pos) * 1000;
         // Never let a bad reading move the end far from the real timer.
-        if (Math.abs(audioEnd - wallEnd) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) endsAt.current = audioEnd;
+        if (Math.abs(audioEnd - endsAt.current) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) endsAt.current = audioEnd;
       }
       if (pos !== null) lastPos = pos;
       const n = Math.ceil((endsAt.current - t) / 1000);
@@ -231,7 +244,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       if (poll) clearInterval(poll);
       countdown.stop();
     };
-  }, [timed, paused, timerRev]);
+  }, [timed, paused, timerRev, isIntro]);
 
   // Transitions when the timer hits 0.
   useEffect(() => {
