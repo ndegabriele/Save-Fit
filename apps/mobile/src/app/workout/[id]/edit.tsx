@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Input, Label, TextField, useToast } from 'heroui-native';
-import { ArrowDown, ArrowUp, Check, ChevronRight, Plus, Trash2, X } from '@/components/ui/icons';
+import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from '@/components/ui/icons';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -11,7 +11,9 @@ import { Stepper } from '@/components/ui/stepper';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Choice } from '@/components/ui/choice';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, exerciseMeta, shortDuration } from '@/lib/format';
+import { ExerciseCard } from '@/components/workout/exercise-card';
+import { haptic } from '@/lib/feedback';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, shortDuration } from '@/lib/format';
 import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
@@ -37,6 +39,7 @@ export default function EditWorkout() {
   const { toast } = useToast();
   // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.
   const original = useRef(workout);
+  const [open, setOpen] = useState<string | null>(null);
   if (!workout) return <View className="flex-1 bg-background" />;
 
   const cancel = () => {
@@ -101,7 +104,7 @@ export default function EditWorkout() {
         </View>
 
         {workout.blocks.map((block, bi) => (
-          <Animated.View key={block.id} layout={reorder} className="gap-4 rounded-[28px] bg-surface p-4 shadow-surface">
+          <Animated.View key={block.id} layout={reorder} className="gap-3">
             <View className="flex-row items-center gap-2">
               <View className="flex-1 pl-1">
                 <AppText variant="caption">Part {bi + 1}</AppText>
@@ -158,30 +161,34 @@ export default function EditWorkout() {
             ) : null}
 
             {block.exercises.map((ex, i) => (
-              <Animated.View key={ex.id} layout={reorder} className="flex-row items-center gap-2 rounded-[22px] bg-surface-secondary p-2 pl-4">
-                <Tappable
-                  className="flex-1"
-                  onPress={() => router.push({ pathname: '/workout/[id]/exercise', params: { id: workout.id, blockId: block.id, exId: ex.id } })}
-                  accessibilityLabel={`Edit ${ex.name}`}
-                >
-                  <View className="flex-row items-center gap-2 py-1">
-                    <View className="flex-1">
-                      <AppText variant="headline" numberOfLines={1}>
-                        {ex.name}
-                      </AppText>
-                      <AppText variant="caption">{exerciseMeta(ex)}</AppText>
-                    </View>
-                    <Icon icon={ChevronRight} size={20} color="muted" />
-                  </View>
-                </Tappable>
-                <RoundButton icon={ArrowUp} label="Move up" tone="surface" size={36} disabled={i === 0} onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i - 1) }))} />
-                <RoundButton
-                  icon={ArrowDown}
-                  label="Move down"
-                  tone="surface"
-                  size={36}
-                  disabled={i === block.exercises.length - 1}
-                  onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i + 1) }))}
+              <Animated.View key={ex.id} layout={reorder}>
+                <ExerciseCard
+                  index={i}
+                  ex={ex}
+                  block={block}
+                  workout={workout}
+                  animateIn={false}
+                  open={open === ex.id}
+                  onToggle={() => {
+                    haptic.select();
+                    setOpen(open === ex.id ? null : ex.id);
+                  }}
+                  onChange={(p) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => (e.id === ex.id ? { ...e, ...p } : e)) }))}
+                  onMore={() => router.push({ pathname: '/workout/[id]/exercise', params: { id: workout.id, blockId: block.id, exId: ex.id } })}
+                  actions={
+                    <>
+                      <RoundButton icon={ArrowUp} label="Move up" tone="ghost" size={48} feedback="select" disabled={i === 0} onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i - 1) }))} />
+                      <RoundButton
+                        icon={ArrowDown}
+                        label="Move down"
+                        tone="ghost"
+                        size={48}
+                        feedback="select"
+                        disabled={i === block.exercises.length - 1}
+                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i + 1) }))}
+                      />
+                    </>
+                  }
                 />
               </Animated.View>
             ))}

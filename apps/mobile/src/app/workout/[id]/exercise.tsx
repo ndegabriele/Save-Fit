@@ -9,10 +9,14 @@ import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
 import { SideToggle } from '@/components/workout/side-toggle';
+import { VideoClip } from '@/components/workout/video-clip';
 import { WorkStepper } from '@/components/workout/work-stepper';
 import { shortDuration } from '@/lib/format';
 import { useStore, useWorkout } from '@/lib/store';
 import type { Exercise } from '@/lib/types';
+
+const CLIP_W = 120;
+const CLIP_H = 212; // 9:16, the shape of a reel, as on the review screen
 
 const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
 
@@ -40,6 +44,7 @@ export default function EditExercise() {
   const block = workout?.blocks.find((b) => b.id === blockId);
   const ex = block?.exercises.find((e) => e.id === exId);
   if (!workout || !block || !ex) return <View className="flex-1 bg-background" />;
+  const video = (block.source ?? workout.source)?.videoUrl ?? null;
 
   const patch = (p: Partial<Exercise>) =>
     update(workout.id, (w) => ({
@@ -68,8 +73,9 @@ export default function EditExercise() {
           <Input value={ex.name} onChangeText={(name) => patch({ name })} />
         </TextField>
 
-        <View className="gap-2">
-          <AppText variant="label">Type</AppText>
+        {/* Same card as the review screen: each side, type, then the clip beside its numbers. */}
+        <View className="gap-3 rounded-[24px] bg-surface p-4 shadow-surface">
+          <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
           <Tabs value={ex.mode} onValueChange={(v) => patch({ mode: v as Exercise['mode'] })}>
             <Tabs.List className="w-full">
               <Tabs.Indicator />
@@ -84,14 +90,15 @@ export default function EditExercise() {
               </Tabs.Trigger>
             </Tabs.List>
           </Tabs>
+          <View className="flex-row gap-3">
+            {video && ex.clip ? <VideoClip uri={video} clip={ex.clip} paused={false} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" /> : null}
+            <View className="min-w-0 flex-1 justify-between gap-2">
+              <WorkStepper ex={ex} onChange={patch} />
+              <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => patch({ sets })} />
+              <Stepper label="rest" value={ex.restSec} step={5} min={0} max={600} format={shortDuration} onChange={(restSec) => patch({ restSec })} />
+            </View>
+          </View>
         </View>
-
-        <WorkStepper ex={ex} onChange={patch} />
-        {/* Full-width rows, like the edit screen: "1 min 30s" needs the room. */}
-        <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => patch({ sets })} />
-        <Stepper label="rest" value={ex.restSec} step={5} min={0} max={600} format={shortDuration} onChange={(restSec) => patch({ restSec })} />
-
-        <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
 
         <TextField>
           <Label>Weight / load</Label>
