@@ -33,6 +33,8 @@ export interface Settings {
   palette: Palette;
   /** Optional override of the server URL baked into the build. */
   apiUrl: string;
+  /** Home's workouts as big video cards or a compact list. */
+  homeLayout: 'cards' | 'list';
 }
 
 interface State {
@@ -79,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   palette: 'default',
   apiUrl: '',
+  homeLayout: 'cards',
 };
 
 export const useStore = create<State>()(

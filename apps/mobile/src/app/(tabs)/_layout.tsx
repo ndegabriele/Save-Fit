@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
+import { homeTab } from '@/lib/home-tab';
 import { toHex, useColor } from '@/lib/theme';
 
 /**
@@ -24,7 +25,14 @@ function FloatingBar({ state, navigateToTab }: BottomTabBarProps) {
     const active = current === name;
     const key = state.routes.find((r) => r.name === name)?.key;
     return (
-      <Tappable onPress={() => key && navigateToTab(key)} feedback="select" accessibilityLabel={label}>
+      <Tappable
+        onPress={() => {
+          if (name === 'index') homeTab.tapped();
+          if (key) navigateToTab(key);
+        }}
+        feedback="select"
+        accessibilityLabel={label}
+      >
         <View className={cn('size-14 items-center justify-center rounded-full', active ? 'bg-foreground' : 'bg-surface shadow-surface')}>
           <Icon icon={icon} size={24} color={active ? 'background' : 'foreground'} />
         </View>

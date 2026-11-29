@@ -5,6 +5,7 @@ import { buildSequence, workoutSeconds } from '../sequence.ts';
 import { mergeWorkouts } from '../merge.ts';
 import { mergeSides, normalizeDraft, splitSide } from '../normalize.ts';
 import { createCommandTracker, parseCommand } from '../voice-words.ts';
+import { matchesQuery } from '../search.ts';
 
 let n = 0;
 const id = () => `id${++n}`;
@@ -186,4 +187,12 @@ test('exercise names never carry a side; left then right becomes one each-side m
   const ex = (name, perSide = false) => ({ id: name, name, mode: 'time', durationSec: 30, reps: 10, distanceM: 400, sets: 1, restSec: 0, perSide, steps: [], cues: [], commonMistakes: [], muscles: [], equipment: [], clip: null });
   const out = mergeSides([ex('Halo Lunge (Left)'), ex('Halo Lunge (Right)'), ex('Squat'), ex('Plank (Right)', true)]);
   assert.deepEqual(out.map((e) => [e.name, e.perSide]), [['Halo Lunge', true], ['Squat', false], ['Plank', true]]);
+});
+
+test('home search matches every word across title, coach, type and exercises', () => {
+  const w = { title: 'Morning Flow', category: 'yoga', creators: [{ name: 'Maya Chen', handle: 'maya.moves' }], blocks: [{ exercises: [{ name: 'Kettlebell Halo' }] }] };
+  assert.equal(matchesQuery(w, ''), true);
+  assert.equal(matchesQuery(w, 'maya kettlebell'), true);
+  assert.equal(matchesQuery(w, 'FLOW yoga'), true);
+  assert.equal(matchesQuery(w, 'maya squat'), false);
 });

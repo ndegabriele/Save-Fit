@@ -59,6 +59,9 @@ export {
   X,
   Lightning as Zap,
   UserSound,
+  MagnifyingGlass as Search,
+  Rows as ListView,
+  SquaresFour as GridView,
 } from 'phosphor-react-native';
 
 import {
@@ -75,6 +78,7 @@ import {
   Check,
   DotsThree,
   Link,
+  MagnifyingGlass,
   Minus,
   Plus,
   Repeat,
@@ -99,6 +103,7 @@ export const LINE_ICONS = new Set<PhosphorIcon>([
   Check,
   DotsThree,
   Link,
+  MagnifyingGlass,
   Minus,
   Plus,
   Repeat,

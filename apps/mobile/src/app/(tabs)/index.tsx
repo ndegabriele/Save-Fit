@@ -1,13 +1,13 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { History, Layers, Link2, Plus } from '@/components/ui/icons';
+import { GridView, History, Layers, Link2, ListView, Plus, Search, X } from '@/components/ui/icons';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
 import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
 import { dateKey, dayTitle, plansOn, upcomingDays, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, ScrollView, View } from 'react-native';
+import { AppState, FlatList, ScrollView, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RoundButton } from '@/components/ui/round-button';
@@ -16,6 +16,11 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { InboxCard } from '@/components/workout/inbox-card';
 import { WorkoutCard } from '@/components/workout/workout-card';
+import { WorkoutRow } from '@/components/workout/workout-row';
+import { Icon } from '@/components/ui/icon';
+import { homeTab } from '@/lib/home-tab';
+import { matchesQuery } from '@/lib/search';
+import { useColor } from '@/lib/theme';
 import { CATEGORY_LABEL } from '@/lib/format';
 import { retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
@@ -24,8 +29,9 @@ import type { Category, Workout } from '@/lib/types';
 
 type Filter = 'all' | 'favorites' | Category;
 
-/** Matches gap-4 on the list's content container. */
-const LIST_GAP = 16;
+/** Matches the gap on the list's content container (gap-4 cards, gap-3 rows). */
+const CARD_GAP = 16;
+const ROW_GAP = 12;
 
 export default function Library() {
   const router = useRouter();
@@ -33,6 +39,14 @@ export default function Library() {
   const [filter, setFilter] = useState<Filter>('all');
   // Home shows the workouts list or one day's plan.
   const [view, setView] = useState<HomeView>('workouts');
+  // Tapping Home while a calendar day is open goes back to the workouts.
+  useEffect(() => homeTab.onTap(() => setView('workouts')), []);
+  const [query, setQuery] = useState('');
+  const layout = useStore((s) => s.settings.homeLayout);
+  const setSettings = useStore((s) => s.setSettings);
+  const listGap = layout === 'list' ? ROW_GAP : CARD_GAP;
+  const gapRef = useRef(listGap);
+  gapRef.current = listGap;
   // Phones keep the app suspended for days: move "today" on when the app comes back after midnight.
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
@@ -67,12 +81,13 @@ export default function Library() {
   const recompute = useCallback(() => {
     const { y, h } = viewport.current;
     const next = new Set<string>();
-    let top = headerH.current + LIST_GAP;
+    const gap = gapRef.current;
+    let top = headerH.current + gap;
     for (const id of order.current) {
       const ih = heights.current.get(id) ?? 0;
       const overlap = Math.min(y + h, top + ih) - Math.max(y, top);
       if (ih > 0 && overlap >= ih * 0.5) next.add(id);
-      top += ih + LIST_GAP;
+      top += ih + gap;
     }
     setOnScreen((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
   }, []);
@@ -90,10 +105,13 @@ export default function Library() {
     filter === 'favorites' ? (favoriteCount ? 'favorites' : 'all') : filter !== 'all' && categories.length > 1 && categories.includes(filter) ? filter : 'all';
   const visible = useMemo(
     () =>
-      workouts.filter((w) =>
-        activeFilter === 'all' ? true : activeFilter === 'favorites' ? w.status === 'ready' && w.favorite : w.category === activeFilter || w.status !== 'ready',
+      workouts.filter(
+        (w) =>
+          (activeFilter === 'all' ? true : activeFilter === 'favorites' ? w.status === 'ready' && w.favorite : w.category === activeFilter || w.status !== 'ready') &&
+          // Imports still running stay in view while searching only if they match too.
+          matchesQuery(w, query, CATEGORY_LABEL),
       ),
-    [workouts, activeFilter],
+    [workouts, activeFilter, query],
   );
   // Favourites comes right after All, once something has been hearted.
   const filters: Filter[] = ['all', ...(favoriteCount ? (['favorites'] as const) : []), ...(categories.length > 1 ? categories : [])];
@@ -131,8 +149,10 @@ export default function Library() {
           recompute();
         }}
         scrollEventThrottle={100}
-        contentContainerClassName="gap-4 px-5 pb-36"
+        contentContainerClassName={cn(layout === 'list' ? 'gap-3' : 'gap-4', 'px-5 pb-36')}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ListHeaderComponent={
           <View
             className="gap-5 pb-1 pt-2"
@@ -151,10 +171,18 @@ export default function Library() {
                 </AppText>
               </View>
               <View className="flex-row gap-3">
+                <RoundButton
+                  icon={layout === 'list' ? GridView : ListView}
+                  label={layout === 'list' ? 'Show as cards' : 'Show as list'}
+                  size={52}
+                  feedback="select"
+                  onPress={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
+                />
                 <RoundButton icon={History} label="History" size={52} onPress={() => router.push('/history')} />
                 <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
               </View>
             </View>
+            {readyCount > 1 ? <SearchField value={query} onChange={setQuery} /> : null}
             {filters.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
                 {filters.map((c) => (
@@ -165,7 +193,9 @@ export default function Library() {
             <InboxCard />
           </View>
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item, index }) => {
+          const Item = layout === 'list' ? WorkoutRow : WorkoutCard;
+          return (
           <Animated.View
             entering={introDone || index > 5 ? undefined : enterItem(index)}
             onLayout={(e) => {
@@ -173,7 +203,7 @@ export default function Library() {
               recompute();
             }}
           >
-            <WorkoutCard
+            <Item
               workout={item}
               active={focused && onScreen.has(item.id)}
               onPress={() => router.push({ pathname: item.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id: item.id } })}
@@ -181,13 +211,18 @@ export default function Library() {
               onRetry={() => void retryImport(item.id)}
             />
           </Animated.View>
-        )}
+          );
+        }}
         ListEmptyComponent={
+          query.trim() ? (
+            <EmptyState icon={Search} title="No workouts match" body={`Nothing has “${query.trim()}” in its title, coach, type or exercises.`} />
+          ) : (
           <EmptyState
             icon={Link2}
             title="Save your first workout"
             body="Share a reel or TikTok to Save Fit, or paste its link. We’ll turn it into a step-by-step workout with timers."
           />
+          )
         }
       />
       )}
@@ -253,6 +288,30 @@ function DayView({
         <RoundButton icon={Plus} label="Plan a workout" tone="accent" size={52} onPress={() => onAddAt(next)} />
       </View>
       <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} bottomInset={144} />
+    </View>
+  );
+}
+
+/** Search box above the filters: matches titles, coaches, types and exercise names. */
+function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const muted = useColor('muted');
+  const foreground = useColor('foreground');
+  return (
+    <View className="h-12 flex-row items-center gap-2 rounded-full bg-surface pl-4 pr-1 shadow-surface">
+      <Icon icon={Search} size={20} color="muted" />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder="Search workouts, coaches, exercises"
+        placeholderTextColor={muted}
+        // outlineStyle: the web preview draws a focus box inside the pill otherwise.
+        style={{ flex: 1, color: foreground, fontSize: 16, height: 48, outlineStyle: 'none' } as object}
+        returnKeyType="search"
+        autoCorrect={false}
+        clearButtonMode="never"
+        accessibilityLabel="Search workouts"
+      />
+      {value ? <RoundButton icon={X} label="Clear search" tone="ghost" size={40} feedback="select" onPress={() => onChange('')} /> : null}
     </View>
   );
 }
