@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSequence, workoutSeconds } from '../sequence.ts';
 import { mergeWorkouts } from '../merge.ts';
-import { normalizeDraft } from '../normalize.ts';
+import { mergeSides, normalizeDraft, splitSide } from '../normalize.ts';
 import { createCommandTracker, parseCommand } from '../voice-words.ts';
 
 let n = 0;
@@ -174,4 +174,16 @@ test('distance exercises keep their metres, play as tap-to-finish steps and coun
   assert.equal(steps[0].distanceM, 50);
   // 450 m at ~0.3 s per metre
   assert.equal(workoutSeconds(w), 15 + 120);
+});
+
+test('exercise names never carry a side; left then right becomes one each-side move', () => {
+  assert.deepEqual(splitSide('Kettlebell Halo Lunge (Right)'), { base: 'Kettlebell Halo Lunge', side: 'right' });
+  assert.deepEqual(splitSide('Side Plank - left side'), { base: 'Side Plank', side: 'left' });
+  assert.deepEqual(splitSide('Lunge [L]'), { base: 'Lunge', side: 'left' });
+  assert.deepEqual(splitSide('Left Leg: Step-Up'), { base: 'Step-Up', side: 'left' });
+  assert.deepEqual(splitSide('Side-to-Side Hops'), { base: 'Side-to-Side Hops', side: null });
+  assert.deepEqual(splitSide('Single-Leg Deadlift'), { base: 'Single-Leg Deadlift', side: null });
+  const ex = (name, perSide = false) => ({ id: name, name, mode: 'time', durationSec: 30, reps: 10, distanceM: 400, sets: 1, restSec: 0, perSide, steps: [], cues: [], commonMistakes: [], muscles: [], equipment: [], clip: null });
+  const out = mergeSides([ex('Halo Lunge (Left)'), ex('Halo Lunge (Right)'), ex('Squat'), ex('Plank (Right)', true)]);
+  assert.deepEqual(out.map((e) => [e.name, e.perSide]), [['Halo Lunge', true], ['Squat', false], ['Plank', true]]);
 });

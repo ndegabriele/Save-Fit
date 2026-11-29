@@ -103,6 +103,7 @@ Rules:
 - A rep target is mode = reps with reps set and seconds null.
 - A distance ("400m run", "50m ski", "1km row") is mode = distance with metres set. Never reps.
 - perSide is true only for "each side", "each leg", "per arm" and similar. Alternating or side-to-side moves are perSide false.
+- Never write left or right in a name. Left then right of the same move is one exercise with perSide true.
 - On-screen text often names each exercise with its reps or time. The times show the order. Fix obvious typos.
 - Use the numbers in the post. If none are given use 40 seconds work and 20 seconds rest.
 - Exercise names in Title Case with equipment, e.g. "Dumbbell Romanian Deadlift".

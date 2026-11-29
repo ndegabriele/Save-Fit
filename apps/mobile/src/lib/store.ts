@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { uid } from './id';
 import { mergeWorkouts } from './merge';
-import { normalizeDraft, type WorkoutDraft } from './normalize';
+import { mergeSides, normalizeDraft, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
 import { STARTER_LINKS } from './starter-links';
 import type { Session, Workout } from './types';
@@ -200,7 +200,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'save-fit',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => kv),
       // v1 had a single `sound` switch: it now drives the sound effects.
       migrate: (persisted, version) => {
@@ -208,6 +208,11 @@ export const useStore = create<State>()(
         if (version < 2 && p?.settings) {
           const { sound, ...rest } = p.settings;
           p.settings = { ...rest, sfx: sound ?? true };
+        }
+        // v3: exercise names lose their "(Left)" / "(Right)"; left-then-right pairs become one each-side move.
+        if (version < 3 && Array.isArray((p as { workouts?: Workout[] }).workouts)) {
+          const w = p as { workouts: Workout[] };
+          w.workouts = w.workouts.map((wk) => ({ ...wk, blocks: wk.blocks.map((b) => ({ ...b, exercises: mergeSides(b.exercises) })) }));
         }
         return p as unknown as State;
       },

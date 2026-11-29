@@ -62,6 +62,52 @@ export function normalizeExercise(e: Partial<Exercise>, newId: () => string): Ex
   };
 }
 
+type Side = 'left' | 'right';
+const LIMB = '(?:\\s+(?:side|leg|arm|hand|foot))?';
+const SIDE_PATTERNS = [
+  // "Halo Lunge (Right)", "Lunge [L]", "Lunge (left leg)"
+  new RegExp(`\\s*[(\\[]\\s*(left|right|l|r)${LIMB}\\s*[)\\]]\\s*$`, 'i'),
+  // "Halo Lunge - Right", "Lunge: left side"
+  new RegExp(`\\s*[-–—:,]\\s*(left|right)${LIMB}\\s*$`, 'i'),
+  // "Lunge left leg", "Lunge on the right side"
+  /\s+(?:on\s+the\s+)?(left|right)\s+(?:side|leg|arm|hand|foot)\s*$/i,
+  // "Right - Halo Lunge", "Left side: Lunge"
+  new RegExp(`^\\s*(left|right)${LIMB}\\s*[-–—:]\\s*`, 'i'),
+];
+
+/** Splits a side off an exercise name: the player shows LEFT / RIGHT itself, so names never carry one. */
+export function splitSide(name: string): { base: string; side: Side | null } {
+  for (const re of SIDE_PATTERNS) {
+    const m = name.match(re);
+    if (m?.[1]) {
+      const base = name.replace(re, '').trim();
+      if (base) return { base, side: m[1].toLowerCase().startsWith('l') ? 'left' : 'right' };
+    }
+  }
+  return { base: name, side: null };
+}
+
+/**
+ * Names without sides, and the same move done left then right (two entries) becomes one
+ * each-side exercise, so the workout and the player's LEFT / RIGHT never disagree.
+ */
+export function mergeSides(exercises: Exercise[]): Exercise[] {
+  const out: Exercise[] = [];
+  for (let i = 0; i < exercises.length; i++) {
+    const cur = exercises[i]!;
+    const a = splitSide(cur.name);
+    const next = exercises[i + 1];
+    const b = next ? splitSide(next.name) : null;
+    if (a.side && b?.side && b.side !== a.side && a.base.toLowerCase() === b.base.toLowerCase()) {
+      out.push({ ...cur, name: a.base, perSide: true });
+      i++;
+      continue;
+    }
+    out.push(a.side ? { ...cur, name: a.base } : cur);
+  }
+  return out;
+}
+
 export function normalizeDraft(
   draft: WorkoutDraft,
   base: Pick<Workout, 'id' | 'createdAt'> & Partial<Workout>,
@@ -75,7 +121,7 @@ export function normalizeDraft(
       kind: KINDS.includes(b.kind as BlockKind) ? (b.kind as BlockKind) : 'main',
       rounds: int(b.rounds, 1, 1, 20),
       restBetweenRoundsSec: int(b.restBetweenRoundsSec, 0, 0, 900),
-      exercises: (b.exercises ?? []).map((e) => normalizeExercise(e, newId)),
+      exercises: mergeSides((b.exercises ?? []).map((e) => normalizeExercise(e, newId))),
       source: b.source ?? null,
     }))
     .filter((b) => b.exercises.length > 0);
