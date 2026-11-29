@@ -17,3 +17,12 @@ test('OCR skips frames that repeat the previous text', () => {
   assert.equal(out, '1s: Squats | x10\n4s: Lunges');
   assert.equal(formatOcr([{ t: 0, lines: [] }]), null);
 });
+
+test('vision chat sends each frame as an image after its time', async () => {
+  const { visionChatFor } = await import('../src/local.ts');
+  const chat = visionChatFor('Caption: squats', [{ t: 2, data: Buffer.from('jpg') }]);
+  const parts = chat[1]!.content as { type: string; text?: string; image_url?: { url: string } }[];
+  assert.equal(parts[1]!.text, 'Frame at 2s');
+  assert.equal(parts[2]!.image_url!.url, `data:image/jpeg;base64,${Buffer.from('jpg').toString('base64')}`);
+  assert.equal(parts.at(-1)!.text, 'Write the workout as JSON.');
+});

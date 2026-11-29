@@ -79,6 +79,22 @@ median N.Ns per import, 0 failed of 30
 Every run is added to `server/data/eval/summary.csv`, so models can be compared side by side.
 Stop llama-server, start the next model, run `npm run eval` again with a new label.
 
+## 3b. Test a small vision model
+
+A vision model looks at the frames as well as the text. Every import now keeps its frames next
+to its example (`data/dataset/frames/`); `npm run reread-dataset` adds them to older examples.
+Start the smallest one, then score it with frames:
+
+```bash
+llama-server -hf ggml-org/SmolVLM-256M-Instruct-GGUF --port 8080 -c 8192
+npm run eval -- --label smolvlm-256m --frames 8      # in server/, another tab
+```
+
+`--frames 8` sends 8 frames spread over the video with each post. Compare it with a text-only
+model on the same examples (`npm run eval -- --label gemma3-270m`). The next size up is
+`ggml-org/SmolVLM-500M-Instruct-GGUF`. Like the text models, these are open models we would
+bundle in the app.
+
 ## 4. Try it in the app
 
 ```bash

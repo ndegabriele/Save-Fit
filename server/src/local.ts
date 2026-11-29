@@ -117,7 +117,10 @@ export interface LocalResult {
 }
 
 /** One call to the local model. Retries once if the answer doesn't validate. */
-export async function askLocal(input: string, opts: { url?: string; model?: string; timeoutMs?: number } = {}): Promise<LocalResult> {
+export async function askLocal(
+  input: string,
+  opts: { url?: string; model?: string; timeoutMs?: number; /** JPEG frames for a vision model, with their times. */ images?: { data: Buffer; t: number }[] } = {},
+): Promise<LocalResult> {
   const url = (opts.url ?? LOCAL_URL).replace(/\/+$/, '');
   let lastError = '';
   // Timed from the first attempt, so a retry counts towards the model's real speed.
@@ -129,7 +132,7 @@ export async function askLocal(input: string, opts: { url?: string; model?: stri
       signal: AbortSignal.timeout(opts.timeoutMs ?? 180_000),
       body: JSON.stringify({
         model: opts.model ?? process.env.LOCAL_LLM_MODEL ?? 'local',
-        messages: chatFor(input),
+        messages: opts.images?.length ? visionChatFor(input, opts.images) : chatFor(input),
         temperature: 0,
         max_tokens: 2048,
         response_format: { type: 'json_schema', json_schema: { name: 'workout', strict: true, schema: MINI_JSON_SCHEMA } },
@@ -262,5 +265,23 @@ export function chatFor(input: string): { role: 'system' | 'user'; content: stri
   return [
     { role: 'system', content: LOCAL_PROMPT },
     { role: 'user', content: `${input}\n\nWrite the workout as JSON.` },
+  ];
+}
+
+/** The same chat with frames for a vision model (OpenAI image parts, which llama-server reads). */
+export function visionChatFor(input: string, images: { data: Buffer; t: number }[]) {
+  return [
+    { role: 'system' as const, content: LOCAL_PROMPT },
+    {
+      role: 'user' as const,
+      content: [
+        { type: 'text', text: input },
+        ...images.flatMap((im) => [
+          { type: 'text', text: `Frame at ${im.t}s` },
+          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${im.data.toString('base64')}` } },
+        ]),
+        { type: 'text', text: 'Write the workout as JSON.' },
+      ],
+    },
   ];
 }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { WorkoutPlan } from './schema.ts';
 
@@ -20,6 +20,8 @@ export interface Example {
   /** Which model wrote the label. */
   model: string;
   label: WorkoutPlan;
+  /** Frames kept for vision-model tests, in dataset/frames/<id>/ (512px JPEGs with their times). */
+  frameFiles?: { file: string; t: number }[];
 }
 
 export type Split = 'train' | 'valid' | 'test';
@@ -32,12 +34,38 @@ export function splitOf(id: string): Split {
 
 export const datasetDir = (dataDir: string) => path.join(dataDir, 'dataset');
 
-export async function recordExample(dataDir: string, e: Omit<Example, 'id' | 'createdAt'>): Promise<void> {
+export const framesDir = (dataDir: string, id: string) => path.join(datasetDir(dataDir), 'frames', id);
+
+/** Copies an import's frames next to its example, so vision models can be tested on it later. */
+export async function saveFrames(dataDir: string, id: string, from: string, frames: { file: string; t: number }[]): Promise<{ file: string; t: number }[]> {
+  if (process.env.DATASET_FRAMES === 'off' || !frames.length) return [];
+  const dir = framesDir(dataDir, id);
+  await mkdir(dir, { recursive: true });
+  const kept: { file: string; t: number }[] = [];
+  for (const [i, f] of frames.entries()) {
+    const file = `${String(i).padStart(2, '0')}.jpg`;
+    try {
+      await copyFile(path.join(from, f.file), path.join(dir, file));
+      kept.push({ file, t: f.t });
+    } catch {
+      // A missing frame only means one less image for the test.
+    }
+  }
+  return kept;
+}
+
+export async function recordExample(
+  dataDir: string,
+  e: Omit<Example, 'id' | 'createdAt' | 'frameFiles'>,
+  frames?: { dir: string; frames: { file: string; t: number }[] },
+): Promise<void> {
   if (process.env.DATASET === 'off' || !e.label.isWorkout) return;
   try {
     const dir = datasetDir(dataDir);
     await mkdir(dir, { recursive: true });
-    const example: Example = { id: randomUUID(), createdAt: Date.now(), ...e };
+    const id = randomUUID();
+    const frameFiles = frames ? await saveFrames(dataDir, id, frames.dir, frames.frames) : [];
+    const example: Example = { id, createdAt: Date.now(), ...e, ...(frameFiles.length ? { frameFiles } : {}) };
     await writeFile(path.join(dir, `${example.id}.json`), JSON.stringify(example, null, 2));
   } catch (err) {
     // Recording must never break an import.
