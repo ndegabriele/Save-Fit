@@ -75,7 +75,7 @@ export default function ImportScreen() {
       </View>
 
       {workoutId ? (
-        <Progress workoutId={workoutId} onDone={() => router.replace({ pathname: '/workout/[id]', params: { id: workoutId } })} onLibrary={() => router.back()} />
+        <Progress workoutId={workoutId} onDone={() => router.replace({ pathname: '/workout/[id]/review', params: { id: workoutId } })} onLibrary={() => router.back()} />
       ) : (
         <ScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
           <View className="gap-3 rounded-[28px] bg-cat-mixed p-5">
@@ -129,6 +129,14 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   const workout = useWorkout(workoutId);
   const stage: ImportStage = workout?.status === 'ready' ? 'done' : workout?.status === 'failed' ? 'failed' : ((workout?.jobStage as ImportStage) ?? 'queued');
   const current = STAGES.indexOf(stage);
+
+  // Ready: go straight to the review screen instead of showing four ticks.
+  useEffect(() => {
+    if (stage !== 'done') return;
+    const t = setTimeout(onDone, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
 
   const foreground = useColor('foreground');
 

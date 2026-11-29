@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
+import { WorkStepper } from '@/components/workout/work-stepper';
 import { shortDuration } from '@/lib/format';
 import { useStore, useWorkout } from '@/lib/store';
 import type { Exercise } from '@/lib/types';
@@ -77,15 +78,14 @@ export default function EditExercise() {
               <Tabs.Trigger value="reps" className="flex-1">
                 <Tabs.Label>Reps</Tabs.Label>
               </Tabs.Trigger>
+              <Tabs.Trigger value="distance" className="flex-1">
+                <Tabs.Label>Distance</Tabs.Label>
+              </Tabs.Trigger>
             </Tabs.List>
           </Tabs>
         </View>
 
-        {ex.mode === 'time' ? (
-          <Stepper label="work" value={ex.durationSec} step={5} min={5} max={3600} format={shortDuration} onChange={(durationSec) => patch({ durationSec })} />
-        ) : (
-          <Stepper label="reps" value={ex.reps} min={1} max={200} onChange={(reps) => patch({ reps })} />
-        )}
+        <WorkStepper ex={ex} onChange={patch} />
         {/* Full-width rows, like the edit screen: "1 min 30s" needs the room. */}
         <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => patch({ sets })} />
         <Stepper label="rest" value={ex.restSec} step={5} min={0} max={600} format={shortDuration} onChange={(restSec) => patch({ restSec })} />
@@ -132,3 +132,4 @@ export default function EditExercise() {
     </View>
   );
 }
+

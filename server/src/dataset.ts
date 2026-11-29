@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { WorkoutPlan } from './schema.ts';
@@ -20,6 +20,14 @@ export interface Example {
   /** Which model wrote the label. */
   model: string;
   label: WorkoutPlan;
+}
+
+export type Split = 'train' | 'valid' | 'test';
+
+/** Each example always lands in the same split (by id), so test examples never leak into training. */
+export function splitOf(id: string): Split {
+  const n = (createHash('sha256').update(id).digest()[0] ?? 0) / 256;
+  return n < 0.8 ? 'train' : n < 0.9 ? 'valid' : 'test';
 }
 
 export const datasetDir = (dataDir: string) => path.join(dataDir, 'dataset');

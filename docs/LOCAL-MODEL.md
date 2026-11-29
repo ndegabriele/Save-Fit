@@ -77,24 +77,35 @@ Imports from the app now use the small model, free, and no Claude key is needed.
 one `[local]` line per import with its time and tokens. Remove `IMPORT_ENGINE=local` to go back
 to Claude (which also keeps collecting examples).
 
-## 5. Fine-tune the best small model (next step)
+## 5. Fine-tune a small model (on the Mac, with MLX)
 
 ```bash
 cd server
 npm run export-dataset     # writes data/training/{train,valid,test}.jsonl
+python3 -m pip install mlx-lm
+mlx_lm.lora --model google/gemma-3-270m-it --train --data data/training \
+  --iters 300 --batch-size 2 --adapter-path data/adapters/gemma3-270m
 ```
 
-These files are in the chat format MLX-LM, Unsloth and Hugging Face TRL all read. Each example
-always falls in the same split, so the test set never leaks into training. On a Mac with Apple
-silicon:
+- The files are in the chat format MLX-LM, Unsloth and Hugging Face TRL all read. Each workout
+  always lands in the same split, so the test workouts are never trained on.
+- Google's Gemma models need a free Hugging Face account: accept the licence on the model's page,
+  then run `hf auth login` (or `huggingface-cli login`) once. Qwen and SmolLM2 need no login.
+- A 270M model trains in a few minutes on an M-series Mac.
+
+Score the trained model. `mlx_lm.server` speaks the same API as llama-server, so stop
+llama-server first and run:
 
 ```bash
-pip install mlx-lm
-mlx_lm.lora --model Qwen/Qwen3-0.6B --train --data data/training --iters 600
-mlx_lm.fuse --model Qwen/Qwen3-0.6B --adapter-path adapters --save-path fused
-# then convert "fused" to GGUF with llama.cpp's convert_hf_to_gguf.py and score it with npm run eval
+mlx_lm.server --model google/gemma-3-270m-it --adapter-path data/adapters/gemma3-270m --port 8080
+npm run eval -- --label gemma3-270m-trained --split test    # in another window, in server/
 ```
 
-A few hundred examples is enough for a first try; aim for 1,000 to 2,000 before trusting it.
-Check the training-data wording in Anthropic's commercial terms before training on Claude's
-answers.
+`--split test` scores only the workouts the model never trained on. With a handful of
+examples that is only one or two workouts, so treat the number as a smoke test; aim for
+100+ imports before trusting it, and 1,000 to 2,000 before shipping. MLX ignores the JSON
+schema that llama-server enforces, so a trained model has to learn the format itself.
+
+For the phone the trained model is later fused (`mlx_lm.fuse`) and converted to a 4-bit GGUF
+file with llama.cpp's `convert_hf_to_gguf.py`. Check the training-data wording in Anthropic's
+commercial terms before training on Claude's answers.

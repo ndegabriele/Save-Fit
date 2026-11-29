@@ -258,7 +258,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     paused,
     remaining,
     phaseTotal: phaseTotal.current,
-    repElapsed: step?.kind === 'work' && step.mode === 'reps' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
+    repElapsed: step?.kind === 'work' && step.mode !== 'time' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
     elapsed: activeMs.current / 1000,
     workDone,
   };

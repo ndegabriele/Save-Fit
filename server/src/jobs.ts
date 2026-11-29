@@ -141,6 +141,7 @@ export function toDraft(w: ClaudeWorkout, media: Media, job: Pick<Job, 'id' | 'u
         mode: e.mode,
         durationSec: e.durationSec ?? undefined,
         reps: e.reps ?? undefined,
+        distanceM: e.distanceM ?? undefined,
         sets: e.sets,
         restSec: e.restSec,
         perSide: e.perSide,

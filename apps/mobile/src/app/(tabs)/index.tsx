@@ -176,7 +176,7 @@ export default function Library() {
             <WorkoutCard
               workout={item}
               active={focused && onScreen.has(item.id)}
-              onPress={() => router.push({ pathname: '/workout/[id]', params: { id: item.id } })}
+              onPress={() => router.push({ pathname: item.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id: item.id } })}
               onPlay={() => router.push({ pathname: '/workout/[id]/play', params: { id: item.id } })}
               onRetry={() => void retryImport(item.id)}
             />

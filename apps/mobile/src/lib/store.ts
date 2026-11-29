@@ -128,7 +128,7 @@ export const useStore = create<State>()(
       },
 
       completeImport: (id, draft) =>
-        get().update(id, (w) => normalizeDraft(draft, w, uid, Date.now())),
+        get().update(id, (w) => ({ ...normalizeDraft(draft, w, uid, Date.now()), needsReview: true })),
 
       failImport: (id, error) =>
         get().update(id, (w) => ({ ...w, status: 'failed', error, jobId: null, updatedAt: Date.now() })),

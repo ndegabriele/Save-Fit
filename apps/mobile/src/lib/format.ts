@@ -49,9 +49,21 @@ export function plural(n: number, word: string, many = `${word}s`): string {
   return `${n} ${n === 1 ? word : many}`;
 }
 
+/** "400 m", "1.5 km", "5 km". */
+export function distanceLabel(m: number): string {
+  if (m < 1000) return `${m} m`;
+  const km = m / 1000;
+  return `${Number.isInteger(km) ? km : km.toFixed(km < 10 ? 1 : 0)} km`;
+}
+
+/** The work part of an exercise on its own: "40s", "12 reps", "400 m". */
+export function workLabel(e: Pick<Exercise, 'mode' | 'durationSec' | 'reps' | 'distanceM'>): string {
+  return e.mode === 'time' ? shortDuration(e.durationSec) : e.mode === 'distance' ? distanceLabel(e.distanceM ?? 400) : `${e.reps} reps`;
+}
+
 /** "3 × 12 reps each side · 30s rest" */
 export function exerciseMeta(e: Exercise): string {
-  const work = e.mode === 'time' ? shortDuration(e.durationSec) : `${e.reps} reps`;
+  const work = workLabel(e);
   const sets = e.sets > 1 ? `${e.sets} × ${work}` : work;
   const side = e.perSide ? ' each side' : '';
   const rest = e.restSec ? ` · ${shortDuration(e.restSec)} rest` : '';

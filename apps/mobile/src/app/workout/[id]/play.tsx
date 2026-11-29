@@ -20,14 +20,14 @@ import { RoundsBar } from '@/components/workout/rounds-bar';
 import { Sheet } from '@/components/ui/sheet';
 import { VideoClip } from '@/components/workout/video-clip';
 import { PhaseGlow } from '@/components/workout/phase-glow';
-import { BLOCK_LABEL, clock, plural } from '@/lib/format';
+import { BLOCK_LABEL, clock, distanceLabel, plural, workLabel } from '@/lib/format';
 import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
 import { useVoiceCommands } from '@/lib/voice-commands';
 import { saveToHealth } from '@/lib/health';
 import { usePlayer } from '@/lib/use-player';
-import type { Workout } from '@/lib/types';
+import type { Exercise, Workout } from '@/lib/types';
 import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
 
 export default function PlayScreen() {
@@ -162,7 +162,9 @@ function Player() {
   const progress = p.steps.length ? p.index / p.steps.length : 0;
 
   const isRest = step?.kind === 'rest';
-  const isReps = step?.kind === 'work' && step.mode === 'reps';
+  // Reps and distance both have no timer: the number shows, and a tap moves on when done.
+  const isReps = step?.kind === 'work' && (step.mode === 'reps' || step.mode === 'distance');
+  const big = step?.kind === 'work' ? discNumber(step) : { value: '', unit: '' };
   const isCountdown = p.phase === 'countdown';
 
   const meta =
@@ -211,17 +213,17 @@ function Player() {
           <View className="items-center justify-center rounded-3xl bg-default" style={{ width: size, height: size }}>
             {side ? <SidePill side={side} compact className={cn('absolute top-2', side.startsWith('Left') ? 'left-2' : 'right-2')} /> : null}
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
-              {step.reps}
+              {big.value}
             </AppText>
-            <DiscLabel size={size} text="reps" />
+            <DiscLabel size={size} text={big.unit} />
           </View>
         ) : (
           // Large: a ring like the timed moves, with a yellow sweep that goes round once a minute as you work.
           <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={120}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
-              {step.reps}
+              {big.value}
             </AppText>
-            <DiscLabel size={size} text="reps" />
+            <DiscLabel size={size} text={big.unit} />
             <AppText variant="caption" className="mt-2" style={{ fontVariant: ['tabular-nums'] }}>
               {p.paused ? `Paused · ${clock(p.repElapsed)}` : clock(p.repElapsed)}
             </AppText>
@@ -488,7 +490,7 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
   const n = Math.max(1, Math.ceil(p.remaining));
   const firstMeta =
     first?.kind === 'work'
-      ? first.mode === 'reps' ? `${first.reps} reps` : clock(first.durationSec)
+      ? first.mode === 'time' ? clock(first.durationSec) : workLabel(first)
       : '';
 
   return (
@@ -641,4 +643,11 @@ function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: 
       </Button>
     </View>
   );
+}
+
+/** The big number on the disc and the word under it: "12" reps, "400" m, "1.5" km. */
+function discNumber(step: { mode: Exercise['mode']; reps: number; distanceM: number }): { value: string; unit: string } {
+  if (step.mode !== 'distance') return { value: String(step.reps), unit: 'reps' };
+  const [value, unit] = distanceLabel(step.distanceM).split(' ');
+  return { value: value ?? '', unit: unit ?? 'm' };
 }

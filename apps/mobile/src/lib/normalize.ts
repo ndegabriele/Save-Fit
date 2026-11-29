@@ -32,7 +32,7 @@ const strs = (v: unknown, max = Infinity): string[] =>
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 export function normalizeExercise(e: Partial<Exercise>, newId: () => string): Exercise {
-  const mode = e.mode === 'reps' ? 'reps' : 'time';
+  const mode = e.mode === 'reps' || e.mode === 'distance' ? e.mode : 'time';
   const clip =
     e.clip && typeof e.clip.start === 'number' && typeof e.clip.end === 'number' && e.clip.end > e.clip.start
       ? { start: e.clip.start, end: e.clip.end }
@@ -43,8 +43,9 @@ export function normalizeExercise(e: Partial<Exercise>, newId: () => string): Ex
     mode,
     durationSec: int(e.durationSec, 40, 5, 3600),
     reps: int(e.reps, 10, 1, 500),
+    distanceM: int(e.distanceM, 400, 1, 100_000),
     sets: int(e.sets, 1, 1, 20),
-    restSec: int(e.restSec, mode === 'time' ? 20 : 45, 0, 600),
+    restSec: int(e.restSec, mode === 'time' ? 20 : mode === 'distance' ? 30 : 45, 0, 600),
     perSide: Boolean(e.perSide),
     load: text(e.load),
     tempo: text(e.tempo),

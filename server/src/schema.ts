@@ -6,12 +6,13 @@ import { z } from 'zod';
  */
 export const ExercisePlanSchema = z.object({
   name: z.string().describe('Common exercise name in Title Case, e.g. "Dumbbell Romanian Deadlift".'),
-  mode: z.enum(['time', 'reps']).describe('"time" for intervals/holds, "reps" when a rep count is the target.'),
+  mode: z.enum(['time', 'reps', 'distance']).describe('"time" for intervals/holds, "reps" when a rep count is the target, "distance" when the target is metres or km ("400m run", "50m ski").'),
   durationSec: z.number().nullish().describe('Work seconds per set (mode=time). null for reps.'),
-  reps: z.number().nullish().describe('Reps per set (mode=reps), per side if perSide. null for time.'),
+  reps: z.number().nullish().describe('Reps per set (mode=reps), per side if perSide. null for time and distance.'),
+  distanceM: z.number().nullish().describe('Metres per set (mode=distance), e.g. 400 for "400m run", 1000 for "1km row". null otherwise.'),
   sets: z.number().describe('Sets of this exercise within one round. Usually 1 in circuits.'),
   restSec: z.number().describe('Rest after each set in seconds. 0 if moving straight on.'),
-  perSide: z.boolean().describe('True when done on each side / each leg / each arm.'),
+  perSide: z.boolean().describe('True only when all reps/time are done on one side, then repeated on the other ("10 each leg"). False for alternating or side-to-side moves.'),
   load: z.string().nullish().describe('Always set, max 6 words. Weight, resistance or how to hold it, e.g. "2 × 10 kg dumbbells", "1 kettlebell held by the horns" or "Bodyweight".'),
   tempo: z.string().nullish().describe('Always set, max 4 words: a count like "2-1-1" (down-pause-up), or "Controlled" / "Explosive" / "Steady pace".'),
   equipment: z

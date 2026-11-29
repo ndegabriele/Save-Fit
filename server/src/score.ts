@@ -12,7 +12,7 @@ export interface Score {
   names: number;
   /** Of the paired exercises: */
   mode: number;
-  /** Reps equal, or seconds within 10%. */
+  /** Reps or metres equal, or seconds within 10%. */
   amount: number;
   sets: number;
   /** Rest after each set within 5 seconds. */
@@ -53,7 +53,7 @@ export function scorePlan(pred: WorkoutPlan, gold: WorkoutPlan): Score {
   const count = (ok: (p: Ex, g: Ex) => boolean) => (pairs.length ? pairs.filter(([p, g]) => ok(p, g)).length / pairs.length : 0);
   const mode = count((p, g) => p.mode === g.mode);
   const amount = count((p, g) =>
-    p.mode !== g.mode ? false : g.mode === 'reps' ? (p.reps ?? 0) === (g.reps ?? 0) : Math.abs((p.durationSec ?? 0) - (g.durationSec ?? 0)) <= Math.max(1, (g.durationSec ?? 0) * 0.1),
+    p.mode !== g.mode ? false : g.mode === 'reps' ? (p.reps ?? 0) === (g.reps ?? 0) : g.mode === 'distance' ? (p.distanceM ?? 0) === (g.distanceM ?? 0) : Math.abs((p.durationSec ?? 0) - (g.durationSec ?? 0)) <= Math.max(1, (g.durationSec ?? 0) * 0.1),
   );
   const sets = count((p, g) => p.sets === g.sets);
   const rest = count((p, g) => Math.abs(p.restSec - g.restSec) <= 5);

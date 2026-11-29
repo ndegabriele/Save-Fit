@@ -156,3 +156,22 @@ test('colour themes resolve to the right Uniwind theme', async () => {
   assert.equal(playerTheme('default'), 'dark');
   assert.equal(playerTheme('bone'), 'bone-dark');
 });
+
+test('distance exercises keep their metres, play as tap-to-finish steps and count towards duration', () => {
+  const w = normalizeDraft(
+    { blocks: [{ kind: 'main', rounds: 1, exercises: [{ name: 'Ski Erg', mode: 'distance', distanceM: 50, sets: 1, restSec: 0 }, { name: 'Run', mode: 'distance', distanceM: 400, restSec: 0 }] }] },
+    { id: 'w', createdAt: 0 },
+    id,
+    0,
+  );
+  const [ski, run] = w.blocks[0].exercises;
+  assert.equal(ski.mode, 'distance');
+  assert.equal(ski.distanceM, 50);
+  assert.equal(run.distanceM, 400);
+  const steps = buildSequence(w);
+  assert.equal(steps[0].kind, 'work');
+  assert.equal(steps[0].mode, 'distance');
+  assert.equal(steps[0].distanceM, 50);
+  // 450 m at ~0.3 s per metre
+  assert.equal(workoutSeconds(w), 15 + 120);
+});

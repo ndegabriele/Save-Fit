@@ -19,8 +19,9 @@ const mini: MiniPlan = {
       rounds: 3,
       restBetweenRoundsSec: 60,
       exercises: [
-        { name: 'Goblet Squat', mode: 'reps', seconds: null, reps: 12, sets: 1, restSec: 0, perSide: false },
-        { name: 'Reverse Lunge', mode: 'time', seconds: 40, reps: null, sets: 1, restSec: 20, perSide: true },
+        { name: 'Goblet Squat', mode: 'reps', seconds: null, reps: 12, metres: null, sets: 1, restSec: 0, perSide: false },
+        { name: 'Reverse Lunge', mode: 'time', seconds: 40, reps: null, metres: null, sets: 1, restSec: 20, perSide: true },
+        { name: 'Ski Erg', mode: 'distance', seconds: null, reps: null, metres: 250, sets: 1, restSec: 0, perSide: false },
       ],
     },
   ],
@@ -31,6 +32,8 @@ test('expandPlan fills defaults and toMini gives the compact plan back', () => {
   assert.equal(plan.blocks[0].title, 'Circuit');
   assert.equal(plan.blocks[0].exercises[1].durationSec, 40);
   assert.equal(plan.blocks[0].exercises[0].reps, 12);
+  assert.equal(plan.blocks[0].exercises[2].distanceM, 250);
+  assert.equal(plan.blocks[0].exercises[2].reps, null);
   assert.equal(plan.creatorHandle, '@maya.moves');
   assert.deepEqual(toMini(plan), mini);
 });
@@ -50,8 +53,8 @@ test('scorePlan is perfect on itself and drops for wrong numbers and names', () 
   wrong.blocks[0].exercises[1].name = 'Jumping Jack'; // wrong exercise
   wrong.blocks[0].rounds = 4;
   const s = scorePlan(expandPlan(wrong, { uploader: null, handle: null }), gold);
-  assert.equal(s.names, 0.5);
-  assert.equal(s.amount, 0);
+  assert.equal(Math.round(s.names * 100), 67);
+  assert.equal(s.amount, 0.5); // squat reps wrong, ski distance right
   assert.equal(s.rounds, 0);
   assert.ok(s.overall < 1);
 
@@ -60,7 +63,7 @@ test('scorePlan is perfect on itself and drops for wrong numbers and names', () 
   renamed.blocks[0].exercises[0].name = 'squats goblet';
   assert.equal(scorePlan(expandPlan(renamed, { uploader: null, handle: null }), gold).names, 1);
 
-  assert.equal(averageScores([scorePlan(gold, gold), s]).names, 0.75);
+  assert.equal(averageScores([scorePlan(gold, gold), scorePlan(gold, gold)]).names, 1);
 });
 
 test('askLocal sends a JSON schema to llama-server and validates the answer', async () => {

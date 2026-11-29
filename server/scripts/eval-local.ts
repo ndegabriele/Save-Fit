@@ -11,8 +11,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadExamples } from '../src/dataset.ts';
-import { askLocal, expandPlan, LOCAL_URL } from '../src/local.ts';
+import { loadExamples, splitOf } from '../src/dataset.ts';
+import { askLocal, expandPlan, LOCAL_URL, toMini } from '../src/local.ts';
 import { averageScores, SCORE_FIELDS, scorePlan, type Score } from '../src/score.ts';
 
 const { values } = parseArgs({
@@ -20,26 +20,30 @@ const { values } = parseArgs({
     label: { type: 'string', default: process.env.LOCAL_LLM_MODEL || 'local' },
     url: { type: 'string', default: LOCAL_URL },
     limit: { type: 'string' },
+    // all (default) for an untrained model; test for a fine-tuned one, so it's scored on workouts it never saw.
+    split: { type: 'string', default: 'all' },
     data: { type: 'string', default: process.env.DATA_DIR || './data' },
   },
 });
 
 const dataDir = path.resolve(values.data!);
-const examples = (await loadExamples(dataDir)).slice(0, values.limit ? Number(values.limit) : undefined);
+const examples = (await loadExamples(dataDir))
+  .filter((ex) => values.split === 'all' || splitOf(ex.id) === values.split)
+  .slice(0, values.limit ? Number(values.limit) : undefined);
 if (!examples.length) {
   console.error(`No examples in ${path.join(dataDir, 'dataset')}. Import some workouts with the Claude engine first: each one is saved as an example.`);
   process.exit(1);
 }
 
 console.log(`Scoring "${values.label}" at ${values.url} on ${examples.length} example${examples.length === 1 ? '' : 's'}...`);
-const rows: { id: string; sourceUrl: string | null; ms: number; outputTokens: number | null; error?: string; score: Score }[] = [];
+const rows: { id: string; sourceUrl: string | null; ms: number; outputTokens: number | null; error?: string; score: Score; answer?: unknown; expected?: unknown }[] = [];
 const zero: Score = { isWorkout: false, names: 0, mode: 0, amount: 0, sets: 0, rest: 0, perSide: 0, rounds: 0, overall: 0 };
 
 for (const [i, ex] of examples.entries()) {
   try {
     const r = await askLocal(ex.input, { url: values.url });
     const score = scorePlan(expandPlan(r.plan, { uploader: null, handle: null }), ex.label);
-    rows.push({ id: ex.id, sourceUrl: ex.sourceUrl, ms: r.ms, outputTokens: r.outputTokens, score });
+    rows.push({ id: ex.id, sourceUrl: ex.sourceUrl, ms: r.ms, outputTokens: r.outputTokens, score, answer: r.plan, expected: toMini(ex.label) });
     console.log(`  ${i + 1}/${examples.length} overall ${pct(score.overall)}  names ${pct(score.names)}  ${(r.ms / 1000).toFixed(1)}s`);
   } catch (e) {
     const error = (e as Error).message;

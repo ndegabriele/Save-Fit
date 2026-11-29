@@ -16,7 +16,7 @@ export interface TappableProps {
   /** Scale on press (0.95-0.98). */
   scale?: number;
   accessibilityLabel?: string;
-  accessibilityState?: { selected?: boolean; disabled?: boolean };
+  accessibilityState?: { selected?: boolean; disabled?: boolean; checked?: boolean; expanded?: boolean };
   highlight?: boolean;
   /** Extra touch area around a small visible control. */
   hitSlop?: number;

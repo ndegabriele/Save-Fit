@@ -33,9 +33,10 @@ export const MiniPlanSchema = z.object({
       exercises: z.array(
         z.object({
           name: z.string(),
-          mode: z.enum(['time', 'reps']),
+          mode: z.enum(['time', 'reps', 'distance']),
           seconds: z.number().int().nullable(),
           reps: z.number().int().nullable(),
+          metres: z.number().int().nullable(),
           sets: z.number().int(),
           restSec: z.number().int(),
           perSide: z.boolean(),
@@ -70,14 +71,15 @@ export const MINI_JSON_SCHEMA = {
               type: 'object',
               properties: {
                 name: { type: 'string', maxLength: 60 },
-                mode: { type: 'string', enum: ['time', 'reps'] },
+                mode: { type: 'string', enum: ['time', 'reps', 'distance'] },
                 seconds: { type: ['integer', 'null'], minimum: 1, maximum: 3600 },
                 reps: { type: ['integer', 'null'], minimum: 1, maximum: 500 },
+                metres: { type: ['integer', 'null'], minimum: 1, maximum: 100000 },
                 sets: { type: 'integer', minimum: 1, maximum: 20 },
                 restSec: { type: 'integer', minimum: 0, maximum: 600 },
                 perSide: { type: 'boolean' },
               },
-              required: ['name', 'mode', 'seconds', 'reps', 'sets', 'restSec', 'perSide'],
+              required: ['name', 'mode', 'seconds', 'reps', 'metres', 'sets', 'restSec', 'perSide'],
               additionalProperties: false,
             },
           },
@@ -99,7 +101,8 @@ Rules:
 - "3x10" or "3 sets of 10" means sets = 3, reps = 10, mode = reps.
 - Anything in seconds or minutes is mode = time with seconds set and reps null.
 - A rep target is mode = reps with reps set and seconds null.
-- perSide is true for "each side", "each leg", "per arm" and similar.
+- A distance ("400m run", "50m ski", "1km row") is mode = distance with metres set. Never reps.
+- perSide is true only for "each side", "each leg", "per arm" and similar. Alternating or side-to-side moves are perSide false.
 - Use the numbers in the post. If none are given use 40 seconds work and 20 seconds rest.
 - Exercise names in Title Case with equipment, e.g. "Dumbbell Romanian Deadlift".
 - If the post is not a workout, set isWorkout to false and blocks to [].`;
@@ -116,8 +119,9 @@ export interface LocalResult {
 export async function askLocal(input: string, opts: { url?: string; model?: string; timeoutMs?: number } = {}): Promise<LocalResult> {
   const url = (opts.url ?? LOCAL_URL).replace(/\/+$/, '');
   let lastError = '';
+  // Timed from the first attempt, so a retry counts towards the model's real speed.
+  const started = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const started = Date.now();
     const res = await fetch(`${url}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -145,9 +149,9 @@ export async function askLocal(input: string, opts: { url?: string; model?: stri
     if (parsed.ok) {
       return { plan: parsed.plan, ms: Date.now() - started, promptTokens: body.usage?.prompt_tokens ?? null, outputTokens: body.usage?.completion_tokens ?? null, model: body.model ?? null };
     }
-    lastError = parsed.error;
+    lastError = `${parsed.error}; it wrote: ${text.slice(0, 160).replace(/\s+/g, ' ')}`;
   }
-  throw new Error(`The local model returned an unreadable answer (${lastError.slice(0, 200)}).`);
+  throw new Error(`The local model returned an unreadable answer (${lastError.slice(0, 400)}).`);
 }
 
 export function parseMini(text: string): { ok: true; plan: MiniPlan } | { ok: false; error: string } {
@@ -174,12 +178,12 @@ export function expandPlan(mini: MiniPlan, media: Pick<Media, 'uploader' | 'hand
       rounds: Math.max(1, b.rounds),
       restBetweenRoundsSec: Math.max(0, b.restBetweenRoundsSec),
       exercises: b.exercises.map((e) => {
-        const timed = e.mode === 'time';
         return {
           name: e.name.trim(),
           mode: e.mode,
-          durationSec: timed ? (e.seconds ?? 40) : null,
-          reps: timed ? null : (e.reps ?? 10),
+          durationSec: e.mode === 'time' ? (e.seconds ?? 40) : null,
+          reps: e.mode === 'reps' ? (e.reps ?? 10) : null,
+          distanceM: e.mode === 'distance' ? (e.metres ?? 400) : null,
           sets: Math.max(1, e.sets),
           restSec: Math.max(0, e.restSec),
           perSide: e.perSide,
@@ -243,6 +247,7 @@ export function toMini(plan: WorkoutPlan): MiniPlan {
         mode: e.mode,
         seconds: e.mode === 'time' ? Math.round(e.durationSec ?? 40) : null,
         reps: e.mode === 'reps' ? Math.round(e.reps ?? 10) : null,
+        metres: e.mode === 'distance' ? Math.round(e.distanceM ?? 400) : null,
         sets: e.sets,
         restSec: e.restSec,
         perSide: e.perSide,

@@ -9,7 +9,8 @@
 export type Category = 'strength' | 'hiit' | 'cardio' | 'mobility' | 'core' | 'mixed';
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type BlockKind = 'warmup' | 'main' | 'circuit' | 'finisher' | 'cooldown';
-export type ExerciseMode = 'time' | 'reps';
+/** time: a timer runs. reps: a count, tap when done. distance: metres ("400 m run", "50 m ski"), tap when done. */
+export type ExerciseMode = 'time' | 'reps' | 'distance';
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
 
 export interface Creator {
@@ -40,6 +41,8 @@ export interface Exercise {
   durationSec: number;
   /** Reps per set when mode === 'reps'. */
   reps: number;
+  /** Metres per set when mode === 'distance'. */
+  distanceM?: number;
   sets: number;
   /** Rest after each set, seconds. */
   restSec: number;
@@ -92,6 +95,8 @@ export interface Workout {
   assumptions: string[];
   source?: Source | null;
   status: WorkoutStatus;
+  /** Imported but not looked over yet: opening it shows the review screen first. */
+  needsReview?: boolean;
   /** Server import job id while processing. */
   jobId?: string | null;
   jobStage?: string | null;
