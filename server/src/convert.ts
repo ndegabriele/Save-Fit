@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Media } from './media.ts';
 import { z } from 'zod';
+import { recordExample } from './dataset.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
@@ -176,12 +177,13 @@ const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: 
  * the small model (the main model if that fails) and saved for next time. Never fails the import:
  * an exercise without a how-to still plays.
  */
-async function coach(client: Client, plan: WorkoutPlan, dataDir: string, calls: Call[]): Promise<Map<string, ExerciseCoaching>> {
+export async function coach(client: Client | null, plan: WorkoutPlan, dataDir: string, calls: Call[]): Promise<Map<string, ExerciseCoaching>> {
   const exercises = plan.blocks.flatMap((b) => b.exercises);
   const byKey = new Map(exercises.map((e) => [exerciseKey(e.name), e] as const));
   const known: Map<string, ExerciseCoaching> = await lookup(dataDir, [...byKey.values()].map((e) => e.name));
   const missing = [...byKey.entries()].filter(([k]) => !known.has(k)).map(([, e]) => e);
-  if (!missing.length) return known;
+  // No client (local engine): only what the library already has; the rest plays without a how-to.
+  if (!missing.length || !client) return known;
 
   const list = missing.map((e) => `- ${e.name}${e.equipment.length ? ` (equipment: ${e.equipment.join(', ')})` : ''}`).join('\n');
   const content: Anthropic.Beta.BetaContentBlockParam[] = [{ type: 'text', text: `Exercises:\n${list}` }];
@@ -206,11 +208,13 @@ async function coach(client: Client, plan: WorkoutPlan, dataDir: string, calls: 
   return known;
 }
 
-export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
-  const client = claudeClient(apiKey);
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-
-  const meta = [
+/**
+ * Everything about the post that is text: link, creator, caption, scene cuts, subtitles.
+ * Claude gets this plus frames; the small local model gets only this, and the dataset stores it
+ * as the input a small model has to learn from.
+ */
+export function describePost(media: Media, extraText: string | null, sourceUrl: string | null): string {
+  return [
     sourceUrl ? `Link: ${sourceUrl}` : null,
     `Platform: ${media.platform}`,
     media.uploader ? `Creator: ${media.uploader}${media.handle ? ` (@${media.handle.replace(/^@/, '')})` : ''}` : null,
@@ -223,6 +227,13 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
+  const client = claudeClient(apiKey);
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+
+  const meta = describePost(media, extraText, sourceUrl);
   content.push({ type: 'text', text: meta || 'No caption available.' });
 
   for (const frame of media.frames) {
@@ -236,6 +247,7 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').slice(0, 60) : 'text import';
   try {
     const plan = await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls);
+    await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl });
     if (!plan.isWorkout) return { ...plan, blocks: [] };
     const howTo = await coach(client, plan, dataDir, calls);
     return WorkoutSchema.parse({

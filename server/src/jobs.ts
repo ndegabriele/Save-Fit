@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { convertToWorkout } from './convert.ts';
+import { convertLocally } from './local.ts';
 import { detectPlatform, fetchAvatar, fetchMedia, type Media } from './media.ts';
 import type { ClaudeWorkout } from './schema.ts';
 
@@ -19,6 +20,10 @@ export interface Job {
 }
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
+
+/** Who turns posts into workouts: Claude (default) or the small local test model (IMPORT_ENGINE=local). */
+export type Engine = 'claude' | 'local';
+export const ENGINE: Engine = process.env.IMPORT_ENGINE === 'local' ? 'local' : 'claude';
 const jobs = new Map<string, Job>();
 const queue: string[] = [];
 const CONCURRENCY = Number(process.env.CONCURRENCY || 2);
@@ -82,7 +87,9 @@ async function runJob(id: string) {
       media = { platform: 'other', title: null, caption: null, uploader: null, handle: null, duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [] };
     }
     await setStage('structuring');
-    const result = await convertToWorkout(media, dir, job.text, job.url, keys.get(id), DATA_DIR);
+    const result = ENGINE === 'local'
+      ? await convertLocally(media, job.text, job.url, DATA_DIR)
+      : await convertToWorkout(media, dir, job.text, job.url, keys.get(id), DATA_DIR);
     if (!result.isWorkout) throw new Error(result.notWorkoutReason || "This post doesn't look like a workout.");
     const avatarFile = job.url ? await fetchAvatar(detectPlatform(job.url), media.handle ?? result.creatorHandle ?? null, dir) : null;
     await save({ ...(jobs.get(id) as Job), status: 'done', stage: 'done', workout: toDraft(result, media, job, avatarFile) });

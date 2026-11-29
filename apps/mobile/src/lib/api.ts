@@ -63,10 +63,11 @@ async function json<T>(res: Response): Promise<T> {
 export async function startImport(input: { url?: string | null; text?: string | null }): Promise<ImportJob> {
   const base = apiUrl();
   if (!base) throw new Error('No server configured. Add the server address in Settings.');
+  // No key is fine when the server runs the local test model; a Claude server answers with
+  // "Add your Claude API key in Settings → AI account." and that message is shown as is.
   const key = await loadAiKey();
-  if (!key) throw new Error('Add your Claude API key in Settings → AI account first.');
   return json<ImportJob>(
-    await request(`${base}/v1/imports`, { method: 'POST', headers: { ...headers(), 'X-Anthropic-Key': key }, body: JSON.stringify(input) }, 30_000),
+    await request(`${base}/v1/imports`, { method: 'POST', headers: { ...headers(), ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: JSON.stringify(input) }, 30_000),
   );
 }
 

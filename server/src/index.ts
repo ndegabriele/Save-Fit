@@ -7,14 +7,15 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { createJob, DATA_DIR, getJob } from './jobs.ts';
+import { createJob, DATA_DIR, ENGINE, getJob } from './jobs.ts';
+import { LOCAL_URL } from './local.ts';
 
 const app = new Hono();
 const TOKEN = process.env.APP_TOKEN;
 
 app.use('*', cors());
 
-app.get('/health', (c) => c.json({ ok: true }));
+app.get('/health', (c) => c.json({ ok: true, engine: ENGINE }));
 
 // Optional shared-secret auth for the API (media stays public so the video player can stream it).
 app.use('/v1/*', async (c, next) => {
@@ -34,7 +35,7 @@ app.post('/v1/imports', async (c) => {
   if (!url && !text?.trim()) return c.json({ error: 'Send a link or some text.' }, 400);
   if (url && !/^https?:/i.test(url)) return c.json({ error: 'Only http(s) links are supported.' }, 400);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
-  if (!apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
   const job = await createJob(url ?? null, text?.trim() || null, apiKey);
   return c.json(publicJob(job), 202);
 });
@@ -91,6 +92,6 @@ function publicJob(job: Awaited<ReturnType<typeof getJob>> & object) {
 }
 
 const port = Number(process.env.PORT || 8787);
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (model ${MODEL})`));
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
 
 export default app;

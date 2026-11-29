@@ -1,0 +1,100 @@
+# Small local model
+
+This is the test bench for the AI that will later run inside the app. Instead of Claude, a tiny
+open model running in [llama.cpp](https://github.com/ggml-org/llama.cpp) on your Mac turns the
+post into a workout. It is the same engine (llama.cpp) the app will use on the phone through
+llama.rn, so a model that scores well here will score the same on the phone. Only the speed
+differs.
+
+Plan: test the **smallest** models first and only move up if they miss.
+
+| Model | Parameters | File (approx.) | llama-server flag |
+| --- | --- | --- | --- |
+| Gemma 3 270M | 0.27B | ~0.3 GB at Q8 | `-hf ggml-org/gemma-3-270m-it-GGUF` |
+| SmolLM2 360M | 0.36B | ~0.4 GB at Q8 | `-hf HuggingFaceTB/SmolLM2-360M-Instruct-GGUF` |
+| Qwen3 0.6B | 0.6B | ~0.6 GB at Q8 | `-hf Qwen/Qwen3-0.6B-GGUF:Q8_0` |
+| Qwen3 1.7B (only if needed) | 1.7B | ~1.8 GB at Q8 | `-hf Qwen/Qwen3-1.7B-GGUF:Q8_0` |
+
+The repository names could not be checked from the cloud session that wrote this. If one is
+wrong, search Hugging Face for the model name plus "GGUF". Q8 is used for testing; the phone
+will use a 4-bit file about half the size.
+
+## How the local engine works
+
+- The server still downloads the post, finds the caption, subtitles and scene cuts.
+- The small model gets that **text only** (no frames) and fills a compact workout:
+  blocks, rounds, rest, and per exercise its name, time or reps, sets, rest and each-side.
+  llama.cpp forces the answer to match a JSON schema, so it can't write broken JSON.
+- Everything else gets defaults. How-to steps come from the exercise library that Claude imports
+  already filled; new exercises play without a how-to. Clips are left out for now.
+- Code: `server/src/local.ts`.
+
+## 1. Collect examples (Claude engine)
+
+Every Claude import now also saves one example in `server/data/dataset/`: the post as text and
+Claude's answer. These are the test set (and later the training set). Import 20 to 50 varied
+workouts first: HIIT, strength, EMOM, yoga, a few with numbers only in the video. Set
+`DATASET=off` in `server/.env` to stop recording.
+
+## 2. Run a small model
+
+```bash
+brew install llama.cpp
+llama-server -hf ggml-org/gemma-3-270m-it-GGUF --port 8080 -c 8192
+```
+
+The first run downloads the model. Leave it running.
+
+## 3. Score it against Claude
+
+```bash
+cd server
+npm run eval -- --label gemma3-270m
+```
+
+You get one line per example and a summary in this shape (numbers here are placeholders):
+
+```
+gemma3-270m: overall NN% | names NN% | mode NN% | amount NN% | sets NN% | rest NN% | perSide NN% | rounds NN%
+median N.Ns per import, 0 failed of 30
+```
+
+- **names**: did it find the same exercises (plural, case and word order don't matter).
+- **mode / amount / sets / rest / perSide**: on the exercises it found, is each field right.
+  Amount means the same reps, or seconds within 10%.
+- **rounds**: same blocks with the same rounds.
+
+Every run is added to `server/data/eval/summary.csv`, so models can be compared side by side.
+Stop llama-server, start the next model, run `npm run eval` again with a new label.
+
+## 4. Try it in the app
+
+```bash
+IMPORT_ENGINE=local npm run dev     # in server/, with llama-server still running
+```
+
+Imports from the app now use the small model, free, and no Claude key is needed. The log shows
+one `[local]` line per import with its time and tokens. Remove `IMPORT_ENGINE=local` to go back
+to Claude (which also keeps collecting examples).
+
+## 5. Fine-tune the best small model (next step)
+
+```bash
+cd server
+npm run export-dataset     # writes data/training/{train,valid,test}.jsonl
+```
+
+These files are in the chat format MLX-LM, Unsloth and Hugging Face TRL all read. Each example
+always falls in the same split, so the test set never leaks into training. On a Mac with Apple
+silicon:
+
+```bash
+pip install mlx-lm
+mlx_lm.lora --model Qwen/Qwen3-0.6B --train --data data/training --iters 600
+mlx_lm.fuse --model Qwen/Qwen3-0.6B --adapter-path adapters --save-path fused
+# then convert "fused" to GGUF with llama.cpp's convert_hf_to_gguf.py and score it with npm run eval
+```
+
+A few hundred examples is enough for a first try; aim for 1,000 to 2,000 before trusting it.
+Check the training-data wording in Anthropic's commercial terms before training on Claude's
+answers.
