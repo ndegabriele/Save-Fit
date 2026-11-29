@@ -11,7 +11,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { framesDir, loadExamples, splitOf, type Example } from '../src/dataset.ts';
+import { framesDir, loadExamples, pickFrames, splitOf, type Example } from '../src/dataset.ts';
 import { askLocal, expandPlan, LOCAL_URL, toMini } from '../src/local.ts';
 import { averageScores, SCORE_FIELDS, scorePlan, type Score } from '../src/score.ts';
 
@@ -44,8 +44,19 @@ if (!examples.length) {
   process.exit(1);
 }
 
-console.log(`Scoring "${values.label}"${maxFrames ? ` with up to ${maxFrames} frames each` : ''} at ${values.url} on ${examples.length} example${examples.length === 1 ? '' : 's'}...`);
-const rows: { id: string; sourceUrl: string | null; ms: number; outputTokens: number | null; error?: string; score: Score; answer?: unknown; expected?: unknown }[] = [];
+console.log(
+  `Scoring "${values.label}"${maxFrames ? ` with up to ${maxFrames} frames each` : ''} at ${values.url} on ${examples.length} example${examples.length === 1 ? '' : 's'}...`,
+);
+const rows: {
+  id: string;
+  sourceUrl: string | null;
+  ms: number;
+  outputTokens: number | null;
+  error?: string;
+  score: Score;
+  answer?: unknown;
+  expected?: unknown;
+}[] = [];
 const zero: Score = { isWorkout: false, names: 0, mode: 0, amount: 0, sets: 0, rest: 0, perSide: 0, rounds: 0, overall: 0 };
 
 for (const [i, ex] of examples.entries()) {
@@ -63,17 +74,27 @@ for (const [i, ex] of examples.entries()) {
 }
 
 const avg = averageScores(rows.map((r) => r.score));
-const times = rows.filter((r) => !r.error).map((r) => r.ms).sort((a, b) => a - b);
+const times = rows
+  .filter((r) => !r.error)
+  .map((r) => r.ms)
+  .sort((a, b) => a - b);
 const median = times.length ? times[Math.floor(times.length / 2)] : 0;
 const failed = rows.filter((r) => r.error).length;
 
-console.log(`\n${values.label}: overall ${pct(avg.overall)} | ${SCORE_FIELDS.filter((k) => k !== 'overall').map((k) => `${k} ${pct(avg[k])}`).join(' | ')}`);
+console.log(
+  `\n${values.label}: overall ${pct(avg.overall)} | ${SCORE_FIELDS.filter((k) => k !== 'overall')
+    .map((k) => `${k} ${pct(avg[k])}`)
+    .join(' | ')}`,
+);
 console.log(`median ${(median / 1000).toFixed(1)}s per import, ${failed} failed of ${rows.length}`);
 
 const outDir = path.join(dataDir, 'eval');
 await mkdir(outDir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-await writeFile(path.join(outDir, `${values.label.replace(/[^\w.-]+/g, '_')}-${stamp}.json`), JSON.stringify({ label: values.label, url: values.url, average: avg, medianMs: median, rows }, null, 2));
+await writeFile(
+  path.join(outDir, `${values.label.replace(/[^\w.-]+/g, '_')}-${stamp}.json`),
+  JSON.stringify({ label: values.label, url: values.url, average: avg, medianMs: median, rows }, null, 2),
+);
 const csv = path.join(outDir, 'summary.csv');
 const header = ['time', 'label', 'examples', 'failed', 'medianSec', ...SCORE_FIELDS].join(',');
 const line = [new Date().toISOString(), values.label, rows.length, failed, (median / 1000).toFixed(2), ...SCORE_FIELDS.map((k) => avg[k].toFixed(3))].join(',');
@@ -87,8 +108,5 @@ function pct(n: number) {
 
 /** Up to n saved frames, spread evenly over the video. */
 async function loadFrames(ex: Example, n: number) {
-  const all = ex.frameFiles ?? [];
-  const step = all.length / Math.min(n, all.length);
-  const picked = Array.from({ length: Math.min(n, all.length) }, (_, i) => all[Math.floor(i * step)]!);
-  return Promise.all(picked.map(async (f) => ({ t: f.t, data: await readFile(path.join(framesDir(dataDir, ex.id), f.file)) })));
+  return Promise.all(pickFrames(ex, n).map(async (f) => ({ t: f.t, data: await readFile(path.join(framesDir(dataDir, ex.id), f.file)) })));
 }

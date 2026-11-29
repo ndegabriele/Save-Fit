@@ -26,6 +26,14 @@ export interface Example {
 
 export type Split = 'train' | 'valid' | 'test';
 
+/** Up to n of an example's saved frames, spread evenly over the video. */
+export function pickFrames(ex: Example, n: number): { file: string; t: number }[] {
+  const all = ex.frameFiles ?? [];
+  const count = Math.min(n, all.length);
+  const step = all.length / Math.max(1, count);
+  return Array.from({ length: count }, (_, i) => all[Math.floor(i * step)]!);
+}
+
 /** Each example always lands in the same split (by id), so test examples never leak into training. */
 export function splitOf(id: string): Split {
   const n = (createHash('sha256').update(id).digest()[0] ?? 0) / 256;

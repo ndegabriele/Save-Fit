@@ -120,7 +120,12 @@ export interface LocalResult {
 /** One call to the local model. Retries once if the answer doesn't validate. */
 export async function askLocal(
   input: string,
-  opts: { url?: string; model?: string; timeoutMs?: number; /** JPEG frames for a vision model, with their times. */ images?: { data: Buffer; t: number }[] } = {},
+  opts: {
+    url?: string;
+    model?: string;
+    timeoutMs?: number;
+    /** JPEG frames for a vision model, with their times. */ images?: { data: Buffer; t: number }[];
+  } = {},
 ): Promise<LocalResult> {
   const url = (opts.url ?? LOCAL_URL).replace(/\/+$/, '');
   let lastError = '';
@@ -152,7 +157,13 @@ export async function askLocal(
     const text = (body.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     const parsed = parseMini(text);
     if (parsed.ok) {
-      return { plan: parsed.plan, ms: Date.now() - started, promptTokens: body.usage?.prompt_tokens ?? null, outputTokens: body.usage?.completion_tokens ?? null, model: body.model ?? null };
+      return {
+        plan: parsed.plan,
+        ms: Date.now() - started,
+        promptTokens: body.usage?.prompt_tokens ?? null,
+        outputTokens: body.usage?.completion_tokens ?? null,
+        model: body.model ?? null,
+      };
     }
     lastError = `${parsed.error}; it wrote: ${text.slice(0, 160).replace(/\s+/g, ' ')}`;
   }
@@ -171,7 +182,13 @@ export function parseMini(text: string): { ok: true; plan: MiniPlan } | { ok: fa
   }
 }
 
-const BLOCK_TITLES: Record<(typeof KINDS)[number], string> = { warmup: 'Warm-up', main: 'Main set', circuit: 'Circuit', finisher: 'Finisher', cooldown: 'Cool-down' };
+const BLOCK_TITLES: Record<(typeof KINDS)[number], string> = {
+  warmup: 'Warm-up',
+  main: 'Main set',
+  circuit: 'Circuit',
+  finisher: 'Finisher',
+  cooldown: 'Cool-down',
+};
 
 /** Fills the full plan from the compact one, with defaults for what the small model doesn't write. */
 export function expandPlan(mini: MiniPlan, media: Pick<Media, 'uploader' | 'handle'>): WorkoutPlan {
@@ -269,20 +286,45 @@ export function chatFor(input: string): { role: 'system' | 'user'; content: stri
   ];
 }
 
-/** The same chat with frames for a vision model (OpenAI image parts, which llama-server reads). */
+/** The user text a vision model gets after its frames: when each frame was taken, then the post. */
+function visionText(input: string, times: number[]) {
+  return `The images are frames from the video, at ${times.map((t) => `${t}s`).join(', ')}.\n\n${input}\n\nWrite the workout as JSON.`;
+}
+
+/**
+ * The same chat with frames for a vision model (OpenAI image parts, which llama-server and
+ * mlx_vlm.server read). Frames come first, then the text, which is where mlx_vlm.train puts the
+ * images when it trains, so training and use match.
+ */
 export function visionChatFor(input: string, images: { data: Buffer; t: number }[]) {
   return [
     { role: 'system' as const, content: LOCAL_PROMPT },
     {
       role: 'user' as const,
       content: [
-        { type: 'text', text: input },
-        ...images.flatMap((im) => [
-          { type: 'text', text: `Frame at ${im.t}s` },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${im.data.toString('base64')}` } },
-        ]),
-        { type: 'text', text: 'Write the workout as JSON.' },
+        ...images.map((im) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${im.data.toString('base64')}` } })),
+        {
+          type: 'text',
+          text: visionText(
+            input,
+            images.map((im) => im.t),
+          ),
+        },
       ],
+    },
+  ];
+}
+
+/** The training form of visionChatFor: plain text, with the image files listed beside it in the row. */
+export function visionTrainingChat(input: string, frames: { t: number }[]): { role: 'system' | 'user'; content: string }[] {
+  return [
+    { role: 'system', content: LOCAL_PROMPT },
+    {
+      role: 'user',
+      content: visionText(
+        input,
+        frames.map((f) => f.t),
+      ),
     },
   ];
 }

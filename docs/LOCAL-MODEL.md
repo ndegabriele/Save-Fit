@@ -95,6 +95,36 @@ model on the same examples (`npm run eval -- --label gemma3-270m`). The next siz
 `ggml-org/SmolVLM-500M-Instruct-GGUF`. Like the text models, these are open models we would
 bundle in the app.
 
+### Train the vision model (on the Mac, with MLX-VLM)
+
+The untrained model is the baseline. Training teaches it our JSON, like Gemma, but with the
+frames in front of it. `--frames 8` makes export also write `data/training-vision/`: the same
+chats plus the paths of 8 frames per example, the way `mlx_vlm.train` reads them. The prompt
+is the same one the eval sends (frames first, then their times and the post), so training and
+use match.
+
+```bash
+npm run export-dataset -- --frames 8
+source .venv/bin/activate
+pip install mlx-vlm
+mlx_vlm.train --model HuggingFaceTB/SmolVLM-256M-Instruct --data data/training-vision \
+  --iters 300 --batch-size 1 --output-path data/adapters/smolvlm-256m
+```
+
+Note `--output-path` (where the trained weights go). In mlx_vlm, `--adapter-path` means
+"resume from", not "save to".
+
+Score it with frames. Stop llama-server first, then:
+
+```bash
+mlx_vlm.server --model HuggingFaceTB/SmolVLM-256M-Instruct --adapter-path data/adapters/smolvlm-256m --port 8080
+LOCAL_LLM_MODEL=HuggingFaceTB/SmolVLM-256M-Instruct npm run eval -- --label smolvlm-256m-trained --frames 8 --split test
+```
+
+If 256M can't read the frames well enough, the next sizes up are
+`HuggingFaceTB/SmolVLM-500M-Instruct` and then `HuggingFaceTB/SmolVLM2-2.2B-Instruct`, trained
+and scored the same way.
+
 ## 4. Try it in the app
 
 ```bash
