@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COUNTDOWN_SEC, countdown, haptic, play, preloadAudio } from './feedback';
+import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio } from './feedback';
 import { buildSequence, type Step } from './sequence';
 import type { Workout } from './types';
 
@@ -190,6 +190,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   // phone took to start the sound. Without audio (sound off) the wall clock runs it as before.
   useEffect(() => {
     if (!timed || paused) return;
+    // Coming out of a rest into a move: "ready" on 2, "set" on 1, and the start beep is the go.
+    const kind: CountdownKind = phase === 'running' && step?.kind === 'rest' && steps[index + 1]?.kind === 'work' ? 'readySet' : 'count';
     const t0 = Date.now();
     const wallEnd = endsAt.current;
     const ids: ReturnType<typeof setTimeout>[] = [];
@@ -229,7 +231,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     };
 
     const begin = () => {
-      countdown.start(Math.max(0, (endsAt.current - Date.now()) / 1000));
+      countdown.start(Math.max(0, (endsAt.current - Date.now()) / 1000), kind);
       if (lastBeep.current !== COUNTDOWN_SEC && endsAt.current - Date.now() > (COUNTDOWN_SEC - 1) * 1000) {
         lastBeep.current = COUNTDOWN_SEC;
         haptic.tap();

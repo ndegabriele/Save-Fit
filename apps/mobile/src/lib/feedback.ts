@@ -28,9 +28,37 @@ const SFX: Record<Sfx, number> = {
   done: require('../../assets/sounds/done.wav'),
 };
 
-const TRACK = {
-  voice: require('../../assets/sounds/countdown-voice.wav'),
-  tick: require('../../assets/sounds/countdown-tick.wav'),
+/** The coaches the user can pick in Settings (ElevenLabs voices "Douglas" and "Laurel"). */
+export type Coach = 'noah' | 'samantha';
+export const COACHES: { id: Coach; name: string }[] = [
+  { id: 'noah', name: 'Noah' },
+  { id: 'samantha', name: 'Samantha' },
+];
+
+/**
+ * What the last 5 seconds sound like.
+ *  - count: the coach says 5, 4, 3, 2, 1 over the ticks.
+ *  - readySet: coming out of a rest, ticks on 5, 4, 3, then "ready" on 2 and "set" on 1;
+ *    the start beep at zero is the "go".
+ */
+export type CountdownKind = 'count' | 'readySet';
+
+const VOICE_TRACKS: Record<Coach, Record<CountdownKind, number>> = {
+  noah: {
+    count: require('../../assets/sounds/voices/noah-count.wav'),
+    readySet: require('../../assets/sounds/voices/noah-readyset.wav'),
+  },
+  samantha: {
+    count: require('../../assets/sounds/voices/samantha-count.wav'),
+    readySet: require('../../assets/sounds/voices/samantha-readyset.wav'),
+  },
+};
+
+const TICK_TRACKS: Record<CountdownKind | 'readySetSolo', number> = {
+  count: require('../../assets/sounds/countdown-tick.wav'),
+  // Same ticks, the last two already softened to sit under "ready, set".
+  readySet: require('../../assets/sounds/readyset-tick.wav'),
+  readySetSolo: require('../../assets/sounds/countdown-tick.wav'),
 };
 
 /** Length of the countdown tracks: they cover the last this-many seconds of a timer. */
@@ -78,12 +106,11 @@ const settings = () => useStore.getState().settings;
 
 const sfxPlayers: Partial<Record<Sfx, AudioPlayer>> = {};
 const sfxPlayer = (k: Sfx) => (sfxPlayers[k] ??= load(SFX[k]));
-let voiceTrack: AudioPlayer | null = null;
-let tickTrack: AudioPlayer | null = null;
-const tracks = () => {
-  voiceTrack ??= load(TRACK.voice);
-  tickTrack ??= load(TRACK.tick);
-  return [voiceTrack, tickTrack] as const;
+const trackPlayers = new Map<number, AudioPlayer>();
+const trackPlayer = (source: number) => {
+  let p = trackPlayers.get(source);
+  if (!p) trackPlayers.set(source, (p = load(source)));
+  return p;
 };
 
 /** Create every player up front (and fetch its file) so the first cue of a workout is on time. */
@@ -91,7 +118,9 @@ export function preloadAudio() {
   void ensureAudio();
   try {
     (Object.keys(SFX) as Sfx[]).forEach(sfxPlayer);
-    tracks();
+    const coach = settings().coach;
+    Object.values(VOICE_TRACKS[coach] ?? VOICE_TRACKS.noah).forEach(trackPlayer);
+    Object.values(TICK_TRACKS).forEach(trackPlayer);
   } catch {}
 }
 
@@ -107,6 +136,7 @@ export function play(sound: Sfx) {
 
 /** The last-5-seconds countdown (voice and ticks). */
 let active: AudioPlayer | null = null;
+let playing: AudioPlayer[] = [];
 
 export const countdown = {
   /** Whether a countdown track will play at all (voice or ticks switched on). */
@@ -126,7 +156,7 @@ export const countdown = {
     }
   },
   /** Start with `secondsLeft` on the timer (5 = from the top; less = joins part way through). */
-  start(secondsLeft: number) {
+  start(secondsLeft: number, kind: CountdownKind = 'count') {
     const s = settings();
     const voiceOn = s.voice && s.voiceVolume > 0;
     const tickOn = s.sfx && s.sfxVolume > 0;
@@ -134,15 +164,22 @@ export const countdown = {
     void ensureAudio();
     const at = Math.max(0, COUNTDOWN_SEC - secondsLeft);
     try {
-      const [voice, tick] = tracks();
+      const voice = trackPlayer((VOICE_TRACKS[s.coach] ?? VOICE_TRACKS.noah)[kind]);
+      // "count": the whole tick track is ducked under the voice. "readySet": only the last two
+      // ticks sit under speech, and that's baked into the track.
+      const tickSource = kind === 'count' ? TICK_TRACKS.count : voiceOn ? TICK_TRACKS.readySet : TICK_TRACKS.readySetSolo;
+      const tick = trackPlayer(tickSource);
       if (voiceOn) startAt(voice, s.voiceVolume, at);
-      if (tickOn) startAt(tick, s.sfxVolume * (voiceOn ? DUCK : 1), at);
+      if (tickOn) startAt(tick, s.sfxVolume * (voiceOn && kind === 'count' ? DUCK : 1), at);
       active = voiceOn ? voice : tick;
+      playing = voiceOn && tickOn ? [voice, tick] : [active];
     } catch {}
   },
   stop() {
     active = null;
-    for (const p of [voiceTrack, tickTrack]) {
+    const was = playing;
+    playing = [];
+    for (const p of was) {
       try {
         // Rewind now, so the next countdown starts without waiting on a seek.
         if (p?.playing) {
@@ -159,15 +196,20 @@ export const preview = {
   sfx() {
     play('tick');
   },
-  /** The coach saying "three". */
+  /** The chosen coach saying "three, two, one". */
   voice() {
     const s = settings();
     if (!s.voice || s.voiceVolume <= 0) return;
     void ensureAudio();
     try {
-      const [voice] = tracks();
+      const voice = trackPlayer((VOICE_TRACKS[s.coach] ?? VOICE_TRACKS.noah).count);
       startAt(voice, s.voiceVolume, 2);
-      setTimeout(() => voice.playing && voice.pause(), 900);
+      setTimeout(() => {
+        if (voice.playing) {
+          voice.pause();
+          void voice.seekTo(0);
+        }
+      }, 2800);
     } catch {}
   },
 };
