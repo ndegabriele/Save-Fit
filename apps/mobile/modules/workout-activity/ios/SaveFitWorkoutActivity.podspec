@@ -1,5 +1,6 @@
 Pod::Spec.new do |s|
-  s.name           = 'WorkoutActivity'
+  s.name           = 'SaveFitWorkoutActivity'
+  # Not 'WorkoutActivity': that's the widget extension's module name, and the app would import the widget's module instead (iOS 17-only), which fails to build.
   s.version        = '1.0.0'
   s.summary        = 'Live Activity (Lock Screen + Dynamic Island) for a Save Fit workout in progress'
   s.description    = s.summary
