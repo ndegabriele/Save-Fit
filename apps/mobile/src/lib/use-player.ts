@@ -190,8 +190,10 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   // phone took to start the sound. Without audio (sound off) the wall clock runs it as before.
   useEffect(() => {
     if (!timed || paused) return;
-    // Coming out of a rest into a move: "ready" on 2, "set" on 1, and the start beep is the go.
-    const kind: CountdownKind = phase === 'running' && step?.kind === 'rest' && steps[index + 1]?.kind === 'work' ? 'readySet' : 'count';
+    // Before a move starts (the start countdown, a get-ready countdown, a rest): beeps from 5,
+    // "ready" on 2, "set" on 1, and the start beep is the go. A move running out counts 5 to 1.
+    const leadsIntoMove = phase === 'intro' || phase === 'countdown' || (step?.kind === 'rest' && steps[index + 1]?.kind === 'work');
+    const kind: CountdownKind = leadsIntoMove ? 'readySet' : 'count';
     const t0 = Date.now();
     const wallEnd = endsAt.current;
     const ids: ReturnType<typeof setTimeout>[] = [];

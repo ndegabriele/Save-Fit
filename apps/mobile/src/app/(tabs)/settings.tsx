@@ -82,7 +82,7 @@ export default function SettingsScreen() {
           <AudioControl
             icon={UserSound}
             title="Coach voice"
-            description="Counts 5 to 1. After a rest: ready, set, then the beep is go."
+            description="Before a move: ready, set, then the beep is go. As a move ends: 5 to 1."
             enabled={settings.voice}
             volume={settings.voiceVolume}
             onEnabled={(voice) => {
