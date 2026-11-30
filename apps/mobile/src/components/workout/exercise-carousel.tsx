@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
-import { Info, Pause, Play, Scissors } from '@/components/ui/icons';
+import { Pause, Play, Plus, Scissors } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
@@ -19,7 +19,7 @@ import type { Block, Category, Exercise, Workout } from '@/lib/types';
 
 const GAP = 12;
 const SIDE = 20;
-/** The round buttons on a card: play, how-to and trim are all the same size. */
+/** The round buttons on a card: play and trim are the same size. */
 const BTN = 48;
 
 /** The coach video a block's clips come from. */
@@ -31,7 +31,7 @@ export const exKey = (block: Block, ex: Exercise) => `${block.id}:${ex.id}`;
 /**
  * One block's exercises as a horizontal row of 3:4 cards (a peek of the next shows it scrolls).
  * A card shows a still of its clip; tap plays it (one at a time across the page, stops when
- * scrolled away). "i" opens the how-to card, the scissors open the trimmer. A move with no clip
+ * scrolled away). The + beside the name opens the how-to card, the scissors open the trimmer. A move with no clip
  * is a plain tile with its name. Lives on the workout page under each block's title.
  */
 export function ExerciseCarousel({
@@ -131,7 +131,6 @@ function MoveCard({
 }) {
   const work = `${ex.sets > 1 ? `${ex.sets} × ` : ''}${workLabel(ex)}${ex.perSide ? ' each side' : ''}`;
   const playable = Boolean(video && ex.clip);
-  const info = <RoundButton icon={Info} label={`How to do ${ex.name}`} tone="glass" size={BTN} onPress={onInfo} className="absolute right-3 top-3" />;
   // Trim is there whenever there's a coach video, so a move with no clip yet can be given one.
   const trim = video ? <RoundButton icon={Scissors} label={`Trim the clip for ${ex.name}`} tone="glass" size={BTN} onPress={onTrim} className="absolute bottom-3 right-3" /> : null;
 
@@ -158,7 +157,6 @@ function MoveCard({
           </View>
         </View>
       </Tappable>
-      {info}
       {trim}
     </View>
   ) : (
@@ -167,7 +165,6 @@ function MoveCard({
       <AppText variant="title" numberOfLines={4} className={cn('text-center', CATEGORY_INK[category])}>
         {ex.name}
       </AppText>
-      {info}
       {trim}
     </View>
   );
@@ -175,14 +172,18 @@ function MoveCard({
   return (
     <View style={{ width }} className="gap-3">
       {media}
-      <View className="gap-1 px-1">
-        <AppText variant="headline" numberOfLines={2}>
-          {ex.name}
-        </AppText>
-        <AppText variant="caption" className="text-[14px] leading-[20px]">
-          {work}
-          {ex.restSec ? ` · ${shortDuration(ex.restSec)} rest` : ''}
-        </AppText>
+      <View className="flex-row items-start gap-2 pl-1">
+        <View className="flex-1 gap-1">
+          <AppText variant="headline" numberOfLines={2}>
+            {ex.name}
+          </AppText>
+          <AppText variant="caption" className="text-[14px] leading-[20px]">
+            {work}
+            {ex.restSec ? ` · ${shortDuration(ex.restSec)} rest` : ''}
+          </AppText>
+        </View>
+        {/* Opens the how-to card for this move. */}
+        <RoundButton icon={Plus} label={`How to do ${ex.name}`} tone="ghost" size={32} onPress={onInfo} />
       </View>
     </View>
   );
