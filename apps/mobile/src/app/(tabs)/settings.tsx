@@ -9,7 +9,7 @@ import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
 import { maskKey, setAiKey, useAiKey } from '@/lib/ai-key';
 import { apiUrl, checkAiKey, ping } from '@/lib/api';
-import { play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
+import { COACHES, play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
 import { IS_EXPO_GO } from '@/lib/share-intent';
 import { PALETTES, type Palette as PaletteId } from '@/lib/palettes';
 import { useStore, type Settings } from '@/lib/store';
@@ -69,7 +69,7 @@ export default function SettingsScreen() {
           <AudioControl
             icon={Volume2}
             title="Sound effects"
-            description="Soft beeps for the last 5 seconds, a chime on each move"
+            description="Short bleeps for the last 5 seconds, a boop on each move"
             enabled={settings.sfx}
             volume={settings.sfxVolume}
             onEnabled={(sfx) => {
@@ -82,7 +82,7 @@ export default function SettingsScreen() {
           <AudioControl
             icon={UserSound}
             title="Coach voice"
-            description="A calm 5 to 1 on the last seconds. Beeps soften under it."
+            description="Counts 5 to 1. After a rest: ready, set, then the beep is go."
             enabled={settings.voice}
             volume={settings.voiceVolume}
             onEnabled={(voice) => {
@@ -91,7 +91,25 @@ export default function SettingsScreen() {
             }}
             onVolume={(voiceVolume) => setSettings({ voiceVolume })}
             preview={previewAudio.voice}
-          />
+          >
+            <Tabs
+              value={settings.coach}
+              onValueChange={(coach) => {
+                setSettings({ coach: coach as Settings['coach'] });
+                preloadAudio();
+                previewAudio.voice();
+              }}
+            >
+              <Tabs.List className="w-full">
+                <Tabs.Indicator />
+                {COACHES.map((c) => (
+                  <Tabs.Trigger key={c.id} value={c.id} className="flex-1">
+                    <Tabs.Label>{c.name}</Tabs.Label>
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+            </Tabs>
+          </AudioControl>
           <ListGroup>
             {toggle('haptics', Vibrate, 'Haptics', 'Taps you feel on each transition')}
             {toggle('showVideo', Video, 'Coach video', 'Loop the coach’s clip for each move when available')}
@@ -260,6 +278,7 @@ function AudioControl({
   onEnabled,
   onVolume,
   preview,
+  children,
 }: {
   icon: typeof Volume2;
   title: string;
@@ -269,6 +288,8 @@ function AudioControl({
   onEnabled: (v: boolean) => void;
   onVolume: (v: number) => void;
   preview: () => void;
+  /** Extra controls shown under the slider while the layer is on. */
+  children?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState(Math.round(volume * 100));
   useEffect(() => setDraft(Math.round(volume * 100)), [volume]);
@@ -288,6 +309,7 @@ function AudioControl({
           <Switch isSelected={enabled} onSelectedChange={onEnabled} />
         </ListGroup.ItemSuffix>
       </ListGroup.Item>
+      {enabled && children ? <View className="px-4 pb-3">{children}</View> : null}
       {enabled ? (
         <View className="flex-row items-center gap-3 px-4 pb-4">
           <Slider
