@@ -1,12 +1,13 @@
 import { Tabs } from 'heroui-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
-import { ChevronRight } from '@/components/ui/icons';
+import { ChevronRight, Scissors } from '@/components/ui/icons';
 import { Stepper } from '@/components/ui/stepper';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
+import { ClipTrimmer } from '@/components/workout/clip-trimmer';
 import { SideToggle } from '@/components/workout/side-toggle';
 import { VideoClip } from '@/components/workout/video-clip';
 import { WorkStepper } from '@/components/workout/work-stepper';
@@ -47,6 +48,7 @@ export function ExerciseCard({
   onMore: () => void;
 }) {
   const video = (block.source ?? workout.source)?.videoUrl ?? null;
+  const [trimming, setTrimming] = useState(false);
   const meta = [ex.sets > 1 ? `${ex.sets} × ${workLabel(ex)}` : workLabel(ex), ex.restSec ? `${shortDuration(ex.restSec)} rest` : null].filter(Boolean).join(' · ');
 
   return (
@@ -92,7 +94,16 @@ export function ExerciseCard({
             </Tabs.List>
           </Tabs>
           <View className="flex-row gap-3">
-            {video && ex.clip ? <VideoClip uri={video} clip={ex.clip} paused={false} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" /> : null}
+            {video && ex.clip ? (
+              <View>
+                <VideoClip uri={video} clip={ex.clip} paused={trimming} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" />
+                <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Trim the clip for ${ex.name}`} className="absolute bottom-2 right-2" hitSlop={6}>
+                  <View className="size-9 items-center justify-center rounded-full bg-black/55">
+                    <Icon icon={Scissors} size={18} color="#FFFFFF" />
+                  </View>
+                </Tappable>
+              </View>
+            ) : null}
             <View className="min-w-0 flex-1 justify-between gap-2">
               <WorkStepper ex={ex} onChange={onChange} />
               <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => onChange({ sets })} />
@@ -100,7 +111,29 @@ export function ExerciseCard({
             </View>
           </View>
           {!ex.clip ? (
-            <AppText variant="caption">No clip for this one: the video didn’t show it on its own.</AppText>
+            <View className="flex-row items-center gap-3">
+              <AppText variant="caption" className="flex-1">No clip for this one: the video didn’t show it on its own.</AppText>
+              {video ? (
+                <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Pick a clip for ${ex.name} from the video`}>
+                  <View className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface-secondary px-3">
+                    <Icon icon={Scissors} size={16} color="foreground" />
+                    <AppText variant="label">Pick clip</AppText>
+                  </View>
+                </Tappable>
+              ) : null}
+            </View>
+          ) : null}
+          {video ? (
+            <ClipTrimmer
+              uri={video}
+              clip={ex.clip}
+              visible={trimming}
+              onClose={() => setTrimming(false)}
+              onSave={(clip) => {
+                onChange({ clip });
+                setTrimming(false);
+              }}
+            />
           ) : null}
           <View className="flex-row items-center gap-2">
             <Tappable onPress={onMore} accessibilityLabel="More settings: name, weight, steps" className="flex-1">

@@ -61,6 +61,7 @@ export {
   Lightning as Zap,
   UserSound,
   MagnifyingGlass as Search,
+  Scissors,
   Rows as ListView,
   SquaresFour as GridView,
 } from 'phosphor-react-native';

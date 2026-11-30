@@ -14,7 +14,8 @@ export function VideoClip({ uri, clip, paused, height, width, className }: { uri
   const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
     p.muted = true;
     p.loop = !clip;
-    p.timeUpdateEventInterval = 0.25;
+    // Checked often so the loop jumps back before the next move's first frames show.
+    p.timeUpdateEventInterval = 0.05;
   });
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function VideoClip({ uri, clip, paused, height, width, className }: { uri
   }, [player, paused]);
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    if (clip && (currentTime >= clip.end || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
+    if (clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
   });
 
   useEventListener(player, 'playToEnd', () => {
