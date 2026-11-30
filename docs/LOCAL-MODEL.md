@@ -40,6 +40,17 @@ Claude's answer. These are the test set (and later the training set). Import 20 
 workouts first: HIIT, strength, EMOM, yoga, a few with numbers only in the video. Set
 `DATASET=off` in `server/.env` to stop recording.
 
+To collect many at once, put the links in a text file (one per line) and run:
+
+```bash
+echo "ANTHROPIC_API_KEY=sk-ant-..." >> .env   # once; .env is never committed
+npm run bulk-import -- links.txt
+```
+
+It imports them one after another with Claude (about 3 cents each), saves each as an example,
+skips links already in the dataset and stops if the key or credit fails. Run it again with
+the same file after adding links. The workouts don't go into the app's library.
+
 Examples saved before the text reader existed can get it afterwards. This downloads each post
 again (posts that were deleted are skipped):
 
