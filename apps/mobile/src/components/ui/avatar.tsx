@@ -54,7 +54,7 @@ export function handleOf(c: Creator): string | null {
 /**
  * Avatar(s) + name(s): who a workout or a part is from, the same everywhere.
  * Merged workouts show up to three overlapping avatars. `inline` puts the handle beside the
- * name on one line (above each part in the preview) instead of underneath.
+ * name on one line instead of underneath.
  */
 export function CreatorRow({ creators, size = 32, className, inline }: { creators: Creator[]; size?: number; className?: string; inline?: boolean }) {
   if (!creators.length) return null;

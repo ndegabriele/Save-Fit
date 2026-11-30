@@ -130,7 +130,7 @@ export default function Library() {
     },
     [router],
   );
-  const playWorkout = useCallback((id: string) => router.push({ pathname: '/workout/[id]/preview', params: { id } }), [router]);
+  const playWorkout = useCallback((id: string) => router.push({ pathname: '/workout/[id]/play', params: { id } }), [router]);
   const retry = useCallback((id: string) => void retryImport(id), []);
   const removeWorkout = useCallback((id: string) => useStore.getState().remove(id), []);
 
@@ -278,7 +278,7 @@ export default function Library() {
         }}
         onStart={(workoutId) => {
           setDraft(null);
-          router.push({ pathname: '/workout/[id]/preview', params: { id: workoutId } });
+          router.push({ pathname: '/workout/[id]/play', params: { id: workoutId } });
         }}
       />
     </Screen>

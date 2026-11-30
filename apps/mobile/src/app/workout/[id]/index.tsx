@@ -1,12 +1,11 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Accordion, cn, useToast } from 'heroui-native';
+import { cn, useToast } from 'heroui-native';
 import { Sheet } from '@/components/ui/sheet';
 import { ActionRow } from '@/components/ui/action-row';
 import { useState } from 'react';
 import {
   AlertTriangle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -27,7 +26,6 @@ import { Icon } from '@/components/ui/icon';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { IndexBadge } from '@/components/ui/index-badge';
 import { Section } from '@/components/ui/section';
 import { RoundButton } from '@/components/ui/round-button';
 import { FavoriteButton } from '@/components/workout/favorite-button';
@@ -35,12 +33,14 @@ import { Stat } from '@/components/ui/stat';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
-import { ExerciseDetails } from '@/components/workout/exercise-details';
+import { ClipTrimmer } from '@/components/workout/clip-trimmer';
+import { blockVideo, ExerciseCarousel, exKey } from '@/components/workout/exercise-carousel';
+import { ExerciseInfoSheet } from '@/components/workout/exercise-info-sheet';
 import { WorkoutHistory } from '@/components/workout/history';
 import { CreatorAvatar, CreatorRow } from '@/components/ui/avatar';
 import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
 import { EquipmentTags } from '@/components/workout/equipment-tag';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, exerciseMeta, plural, shortDuration } from '@/lib/format';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } from '@/lib/format';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
 import { CATEGORY_BG } from '@/lib/theme';
@@ -55,11 +55,21 @@ export default function WorkoutDetail() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tray, setTray] = useState<'tips' | 'check' | null>(null);
+  // Carousel: which clip plays, which how-to card is open, which clip is being trimmed.
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [infoKey, setInfoKey] = useState<string | null>(null);
+  const [trimKey, setTrimKey] = useState<string | null>(null);
+  const openInfo = (key: string) => {
+    setPlaying(null);
+    setInfoKey(key);
+  };
 
   if (!workout) return <View className="flex-1 bg-background" />;
 
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
+  const trimming = trimKey ? workout.blocks.flatMap((b) => b.exercises.map((ex) => ({ b, ex }))).find(({ b, ex }) => exKey(b, ex) === trimKey) : undefined;
+  const trimVideo = trimming ? blockVideo(trimming.b, workout) : null;
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
 
   return (
@@ -116,28 +126,7 @@ export default function WorkoutDetail() {
           {workout.blocks.map((block) => (
             <View key={block.id} className="gap-3">
               <BlockHeader block={block} showSource={multiSource || Boolean(workout.mergedFrom)} />
-              <Accordion selectionMode="multiple" variant="surface" className="rounded-[22px]" classNames={{ separator: 'bg-separator/40' }}>
-                {block.exercises.map((ex, i) => (
-                  <Accordion.Item key={ex.id} value={ex.id}>
-                    <Accordion.Trigger>
-                      <View className="flex-1 flex-row items-center gap-3 py-1">
-                        <IndexBadge n={i + 1} />
-                        <View className="flex-1">
-                          <AppText variant="headline">{ex.name}</AppText>
-                          <AppText variant="caption">{exerciseMeta(ex)}</AppText>
-                          <EquipmentTags items={ex.equipment} max={2} className="mt-1" />
-                        </View>
-                      </View>
-                      <Accordion.Indicator>
-                        <Icon icon={ChevronDown} size={20} color="muted" />
-                      </Accordion.Indicator>
-                    </Accordion.Trigger>
-                    <Accordion.Content>
-                      <ExerciseDetails exercise={ex} />
-                    </Accordion.Content>
-                  </Accordion.Item>
-                ))}
-              </Accordion>
+              <ExerciseCarousel workout={workout} block={block} playing={playing} onPlaying={setPlaying} onInfo={openInfo} onTrim={setTrimKey} />
             </View>
           ))}
 
@@ -163,7 +152,7 @@ export default function WorkoutDetail() {
           label="Start workout"
           className="flex-1"
           isDisabled={workout.status !== 'ready' || moves === 0}
-          onPress={() => router.push({ pathname: '/workout/[id]/preview', params: { id: workout.id } })}
+          onPress={() => router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } })}
         />
       </BottomBar>
 
@@ -210,6 +199,26 @@ export default function WorkoutDetail() {
               />
             </View>
       </Sheet>
+
+      <ExerciseInfoSheet workout={workout} openKey={infoKey} onClose={() => setInfoKey(null)} />
+
+      {trimming && trimVideo ? (
+        <ClipTrimmer
+          uri={trimVideo}
+          clip={trimming.ex.clip}
+          visible
+          onClose={() => setTrimKey(null)}
+          onSave={(clip) => {
+            const { b, ex } = trimming;
+            useStore.getState().update(workout.id, (w) => ({
+              ...w,
+              updatedAt: Date.now(),
+              blocks: w.blocks.map((bl) => (bl.id !== b.id ? bl : { ...bl, exercises: bl.exercises.map((e) => (e.id === ex.id ? { ...e, clip } : e)) })),
+            }));
+            setTrimKey(null);
+          }}
+        />
+      ) : null}
 
       {/* Deleting can't be undone, so it asks first (HIG: confirm destructive actions). */}
       <ConfirmDialog

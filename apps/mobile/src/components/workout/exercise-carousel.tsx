@@ -1,0 +1,189 @@
+import { Image } from 'expo-image';
+import type { VideoThumbnail } from 'expo-video';
+import { cn } from 'heroui-native';
+import { useMemo } from 'react';
+import { ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { Icon } from '@/components/ui/icon';
+import { Info, Pause, Play, Scissors } from '@/components/ui/icons';
+import { RoundButton } from '@/components/ui/round-button';
+import { Tappable } from '@/components/ui/tappable';
+import { AppText } from '@/components/ui/text';
+import { useClipPosters } from '@/components/workout/clip-posters';
+import { VideoClip } from '@/components/workout/video-clip';
+import { shortDuration, workLabel } from '@/lib/format';
+import { grid } from '@/lib/grid';
+import { DURATION, EASE_OUT } from '@/lib/motion';
+import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
+import type { Block, Category, Exercise, Workout } from '@/lib/types';
+
+const GAP = 12;
+const SIDE = 20;
+/** The round buttons on a card: play, how-to and trim are all the same size. */
+const BTN = 48;
+
+/** The coach video a block's clips come from. */
+export const blockVideo = (block: Block, workout: Workout): string | null => (block.source ?? workout.source)?.videoUrl ?? null;
+
+/** Key for one exercise on the page; also what `playing` holds. */
+export const exKey = (block: Block, ex: Exercise) => `${block.id}:${ex.id}`;
+
+/**
+ * One block's exercises as a horizontal row of 3:4 cards (a peek of the next shows it scrolls).
+ * A card shows a still of its clip; tap plays it (one at a time across the page, stops when
+ * scrolled away). "i" opens the how-to card, the scissors open the trimmer. A move with no clip
+ * is a plain tile with its name. Lives on the workout page under each block's title.
+ */
+export function ExerciseCarousel({
+  workout,
+  block,
+  playing,
+  onPlaying,
+  onInfo,
+  onTrim,
+}: {
+  workout: Workout;
+  block: Block;
+  playing: string | null;
+  onPlaying: (key: string | null) => void;
+  onInfo: (key: string) => void;
+  onTrim: (key: string) => void;
+}) {
+  const { width } = useWindowDimensions();
+  const cardW = grid(Math.min(width * 0.52, 260));
+  const cardH = grid((cardW * 4) / 3);
+  const video = blockVideo(block, workout);
+  const posters = useClipPosters(
+    video,
+    block.exercises.map((e) => e.clip),
+  );
+  const offsets = useMemo(() => block.exercises.map((_, i) => i * (cardW + GAP)), [block.exercises, cardW]);
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!playing) return;
+    const i = block.exercises.findIndex((ex) => exKey(block, ex) === playing);
+    if (i < 0) return;
+    const x = e.nativeEvent.contentOffset.x;
+    const left = i * (cardW + GAP);
+    // Stop once less than half the card is still on screen.
+    if (left + cardW / 2 < x || left + cardW / 2 > x + width - SIDE) onPlaying(null);
+  };
+
+  return (
+    <ScrollView
+      horizontal
+      className="-mx-5"
+      showsHorizontalScrollIndicator={false}
+      decelerationRate="fast"
+      snapToOffsets={offsets}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
+      contentContainerStyle={{ paddingHorizontal: SIDE, gap: GAP }}
+    >
+      {block.exercises.map((ex, i) => {
+        const key = exKey(block, ex);
+        return (
+          <MoveCard
+            key={key}
+            n={i + 1}
+            ex={ex}
+            category={workout.category}
+            video={video}
+            poster={posters[i] ?? null}
+            playing={playing === key}
+            onToggle={() => onPlaying(playing === key ? null : key)}
+            onInfo={() => onInfo(key)}
+            onTrim={() => onTrim(key)}
+            width={cardW}
+            height={cardH}
+          />
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function MoveCard({
+  n,
+  ex,
+  category,
+  video,
+  poster,
+  playing,
+  onToggle,
+  onInfo,
+  onTrim,
+  width,
+  height,
+}: {
+  n: number;
+  ex: Exercise;
+  category: Category;
+  /** The block's coach video; the card only plays when the move also has a clip. */
+  video: string | null;
+  poster: VideoThumbnail | null;
+  playing: boolean;
+  onToggle: () => void;
+  onInfo: () => void;
+  onTrim: () => void;
+  width: number;
+  height: number;
+}) {
+  const work = `${ex.sets > 1 ? `${ex.sets} × ` : ''}${workLabel(ex)}${ex.perSide ? ' each side' : ''}`;
+  const playable = Boolean(video && ex.clip);
+  const info = <RoundButton icon={Info} label={`How to do ${ex.name}`} tone="glass" size={BTN} onPress={onInfo} className="absolute right-3 top-3" />;
+  // Trim is there whenever there's a coach video, so a move with no clip yet can be given one.
+  const trim = video ? <RoundButton icon={Scissors} label={`Trim the clip for ${ex.name}`} tone="glass" size={BTN} onPress={onTrim} className="absolute bottom-3 right-3" /> : null;
+
+  const media = playable ? (
+    <View style={{ width, height }}>
+      <Tappable onPress={onToggle} scale={0.98} accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${ex.name}`}>
+        <View className="overflow-hidden rounded-[28px] bg-surface-secondary" style={{ width, height }}>
+          {playing ? (
+            <Animated.View entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ width, height }}>
+              <VideoClip uri={video as string} clip={ex.clip} paused={false} width={width} height={height} className="rounded-[28px]" />
+            </Animated.View>
+          ) : poster ? (
+            <Image source={poster} style={{ width, height }} contentFit="cover" transition={160} />
+          ) : (
+            <View className={cn('flex-1', CATEGORY_BG[category])} />
+          )}
+          <View className="absolute left-3 top-3 size-8 items-center justify-center rounded-full bg-black/50">
+            <AppText variant="label" className="text-white">
+              {n}
+            </AppText>
+          </View>
+          <View className="absolute bottom-3 left-3 items-center justify-center rounded-full bg-black/35" style={{ width: BTN, height: BTN }}>
+            <Icon icon={playing ? Pause : Play} size={20} color="#FFFFFF" />
+          </View>
+        </View>
+      </Tappable>
+      {info}
+      {trim}
+    </View>
+  ) : (
+    // No clip: just the move's name on a tile in the workout's colour.
+    <View className={cn('items-center justify-center overflow-hidden rounded-[28px] p-5', CATEGORY_BG[category])} style={{ width, height }}>
+      <AppText variant="title" numberOfLines={4} className={cn('text-center', CATEGORY_INK[category])}>
+        {ex.name}
+      </AppText>
+      {info}
+      {trim}
+    </View>
+  );
+
+  return (
+    <View style={{ width }} className="gap-3">
+      {media}
+      <View className="gap-1 px-1">
+        <AppText variant="headline" numberOfLines={2}>
+          {ex.name}
+        </AppText>
+        <AppText variant="caption" className="text-[14px] leading-[20px]">
+          {work}
+          {ex.restSec ? ` · ${shortDuration(ex.restSec)} rest` : ''}
+        </AppText>
+      </View>
+    </View>
+  );
+}

@@ -15,7 +15,7 @@ import { Section } from '@/components/ui/section';
  *   4. Easier/harder  two cards side by side
  *   5. Notes          only when the creator said something extra
  * A section (or row) with nothing in it is left out; the rest keep their order.
- * Used in the workout page's accordion and the player's "how to".
+ * Used in the workout page's how-to card and the player's "how to".
  */
 export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
   const equipment = exercise.equipment;
