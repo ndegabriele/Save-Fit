@@ -18,7 +18,7 @@ Pod::Spec.new do |s|
   }
 
   s.source_files = '**/*.{h,m,swift}'
-  s.frameworks = 'AVFoundation'
+  s.frameworks = 'AVFoundation', 'CallKit'
   # Weak: the module also loads on iOS versions without Live Activities (it checks before using them).
   s.weak_frameworks = 'ActivityKit'
 end

@@ -236,7 +236,8 @@ export const keepAlive = {
       silence ??= createAudioPlayer(require('../../assets/sounds/silence.wav'), { keepAudioSessionActive: true });
       silence.loop = true;
       silence.volume = 1;
-      if (!silence.playing) silence.play();
+      // Always play(): after a call iOS has stopped it, even if `playing` still says true.
+      silence.play();
     } catch {}
   },
   stop() {

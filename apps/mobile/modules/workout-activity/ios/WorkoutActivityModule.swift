@@ -1,5 +1,6 @@
 import ActivityKit
 import AVFoundation
+import CallKit
 import ExpoModulesCore
 import UIKit
 
@@ -35,6 +36,10 @@ private let actionNotification = Notification.Name("SaveFitWorkoutActivityAction
 /// Starts, updates and ends the workout Live Activity, and passes its button taps to JavaScript.
 public class WorkoutActivityModule: Module {
   private var observer: NSObjectProtocol?
+  private var interruptionObserver: NSObjectProtocol?
+  private let calls = CXCallObserver()
+  private lazy var callDelegate = CallDelegate { [weak self] inCall in self?.callChanged(inCall) }
+  private var inCall = false
 
   public func definition() -> ModuleDefinition {
     Name("WorkoutActivity")
@@ -46,11 +51,19 @@ public class WorkoutActivityModule: Module {
         guard let action = note.userInfo?["action"] as? String else { return }
         self?.sendEvent("onAction", ["action": action])
       }
+      // A phone or FaceTime call pauses the workout. The Live Activity is frozen here, natively,
+      // because iOS may suspend the app (and its JavaScript) as soon as the call takes the audio.
+      self.calls.setDelegate(self.callDelegate, queue: .main)
+      // When iOS hands the audio back (call over, Siri done ...), the player restarts its background audio.
+      self.interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        self?.sendEvent("onAction", ["action": "audioBack"])
+      }
     }
 
     OnDestroy {
-      if let observer = self.observer {
-        NotificationCenter.default.removeObserver(observer)
+      for o in [self.observer, self.interruptionObserver].compactMap({ $0 }) {
+        NotificationCenter.default.removeObserver(o)
       }
     }
 
@@ -78,6 +91,32 @@ public class WorkoutActivityModule: Module {
         await WorkoutActivityController.shared.end(state.map(Snapshot.init), dismissAfterSec: dismissAfterSec)
       }
     }
+  }
+
+  private func callChanged(_ nowInCall: Bool) {
+    guard nowInCall != inCall else { return }
+    inCall = nowInCall
+    if nowInCall {
+      if #available(iOS 17.0, *) {
+        Task { @MainActor in await WorkoutActivityController.shared.freeze() }
+      }
+      sendEvent("onAction", ["action": "callStarted"])
+    } else {
+      sendEvent("onAction", ["action": "callEnded"])
+    }
+  }
+}
+
+/// Reports whether any call (ringing, dialling or connected) is going on.
+final class CallDelegate: NSObject, CXCallObserverDelegate {
+  private let onChange: (Bool) -> Void
+
+  init(_ onChange: @escaping (Bool) -> Void) {
+    self.onChange = onChange
+  }
+
+  func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+    onChange(callObserver.calls.contains { !$0.hasEnded })
   }
 }
 
@@ -121,6 +160,8 @@ struct Snapshot: Sendable {
   }
 }
 
+private let maxThumbBytes = 1200
+
 @available(iOS 17.0, *)
 @MainActor
 final class WorkoutActivityController {
@@ -130,6 +171,7 @@ final class WorkoutActivityController {
   private var thumbs: [String: Data] = [:]
   private var loading: Set<String> = []
   private var latest: Snapshot?
+  private var starting = false
 
   private var activity: Activity<WorkoutActivityAttributes>? {
     Activity<WorkoutActivityAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
@@ -137,25 +179,43 @@ final class WorkoutActivityController {
 
   func start(workoutTitle: String, coach: String, input: Snapshot) async {
     // One workout at a time: anything left over (a crash, an old session) goes first.
+    latest = input
+    starting = true
+    defer { starting = false }
     for old in Activity<WorkoutActivityAttributes>.activities {
       await old.end(nil, dismissalPolicy: .immediate)
     }
-    guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-    latest = input
+    guard ActivityAuthorizationInfo().areActivitiesEnabled, let now = latest else { return }
     let attributes = WorkoutActivityAttributes(workoutTitle: workoutTitle, coach: coach)
     do {
-      _ = try Activity.request(attributes: attributes, content: ActivityContent(state: content(input), staleDate: nil), pushType: nil)
+      // Whatever the player sent while the old ones were closing (latest), not the first snapshot.
+      _ = try Activity.request(attributes: attributes, content: ActivityContent(state: content(now), staleDate: nil), pushType: nil)
     } catch {
       return
     }
-    loadThumb(for: input)
+    loadThumb(for: now)
   }
 
   func update(_ input: Snapshot) async {
     latest = input
-    guard let activity else { return }
+    // Still starting: start() sends the latest snapshot when it's ready.
+    guard !starting, let activity else { return }
     await activity.update(ActivityContent(state: content(input), staleDate: nil))
     loadThumb(for: input)
+  }
+
+  /// Shows the current timer as paused right away (a call came in); the player confirms it when it runs.
+  func freeze() async {
+    guard var s = latest, !s.paused else { return }
+    s.paused = true
+    if let end = s.timerEnd {
+      let start = s.timerStart ?? end
+      s.remaining = max(0, end / 1000 - Date().timeIntervalSince1970)
+      s.duration = max(0, (end - start) / 1000)
+      s.timerStart = nil
+      s.timerEnd = nil
+    }
+    await update(s)
   }
 
   func end(_ input: Snapshot?, dismissAfterSec: Double) async {
@@ -169,7 +229,7 @@ final class WorkoutActivityController {
 
   private func content(_ s: Snapshot) -> WorkoutActivityAttributes.ContentState {
     let thumb = s.thumbKey.flatMap { thumbs[$0] }.flatMap { $0.isEmpty ? nil : $0 }
-    return WorkoutActivityAttributes.ContentState(
+    var state = WorkoutActivityAttributes.ContentState(
       title: s.title,
       detail: s.detail,
       phase: s.phase,
@@ -184,6 +244,12 @@ final class WorkoutActivityController {
       total: s.total,
       thumb: thumb
     )
+    // ActivityKit drops an update over 4 KB without a word, which would freeze the island.
+    // Long names plus the still can get close, so the still goes first.
+    if state.thumb != nil, ((try? JSONEncoder().encode(state))?.count ?? 0) > 3600 {
+      state.thumb = nil
+    }
+    return state
   }
 
   /// Makes the still for this move in the background, then refreshes the activity if it's still on that move.
@@ -200,7 +266,9 @@ final class WorkoutActivityController {
     }
   }
 
-  /// A square JPEG small enough for ActivityKit (its whole update must stay under 4 KB).
+  /// A square JPEG small enough for ActivityKit. Its whole update must stay under 4 KB *after*
+  /// base64 encoding, and an oversized update is silently dropped (the island then stops changing),
+  /// so the still is kept to about 1.2 KB.
   nonisolated private static func makeThumb(uri: String, at: Double?) async -> Data? {
     guard let url = URL(string: uri) else { return nil }
     var image: CGImage?
@@ -215,10 +283,10 @@ final class WorkoutActivityController {
       image = UIImage(data: loaded.0)?.cgImage
     }
     guard let image else { return nil }
-    for side in [96.0, 80.0, 64.0] {
+    for side in [72.0, 60.0, 48.0] {
       let small = squared(image, side: side)
-      for quality in [0.7, 0.5, 0.35, 0.2] {
-        if let data = small.jpegData(compressionQuality: quality), data.count <= 2200 {
+      for quality in [0.6, 0.45, 0.3, 0.2] {
+        if let data = small.jpegData(compressionQuality: quality), data.count <= maxThumbBytes {
           return data
         }
       }

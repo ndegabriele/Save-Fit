@@ -24,6 +24,12 @@ private extension State {
   var tint: Color { phase == "rest" ? rest : lime }
   var timed: Bool { timerEnd != nil || remaining != nil }
   var progressText: String { total > 0 ? "\(min(max(position, 1), total)) of \(total)" : "" }
+  /// The second line: "Paused" first when it is, then the detail (or `fallback` when there's none).
+  func subtitle(_ fallback: String) -> String {
+    let base = detail.isEmpty ? fallback : detail
+    guard paused else { return base }
+    return base.isEmpty ? "Paused" : "Paused · \(base)"
+  }
 }
 
 struct WorkoutLiveActivity: Widget {
@@ -48,7 +54,7 @@ struct WorkoutLiveActivity: Widget {
             Text(s.title)
               .font(.system(size: 16, weight: .semibold))
               .lineLimit(1)
-            Text(s.detail.isEmpty ? s.progressText : s.detail)
+            Text(s.subtitle(s.progressText))
               .font(.system(size: 13))
               .foregroundStyle(.secondary)
               .lineLimit(1)
@@ -90,7 +96,7 @@ private struct LockScreenView: View {
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
             .lineLimit(1)
-          Text(state.detail.isEmpty ? attributes.workoutTitle : state.detail)
+          Text(state.subtitle(attributes.workoutTitle))
             .font(.system(size: 13))
             .foregroundStyle(.white.opacity(0.65))
             .lineLimit(1)
@@ -174,7 +180,9 @@ private struct TimerText: View {
 
   var body: some View {
     if !state.paused, let end = state.timerEnd, end > .now {
-      Text(timerInterval: Date.now...end, countsDown: true)
+      // showsHours: false keeps it to "0:45"; with hours it reserves room for "0:00:45", which
+      // the compact island has no space for (the rest timer came out blank there).
+      Text(timerInterval: Date.now...end, countsDown: true, showsHours: false)
     } else {
       Text(clock(state.paused ? (state.remaining ?? 0) : 0))
     }
@@ -191,8 +199,10 @@ private struct CompactValue: View {
       } else if state.timed {
         TimerText(state: state)
           .monospacedDigit()
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
           .multilineTextAlignment(.trailing)
-          .frame(maxWidth: 44)
+          .frame(width: 42, alignment: .trailing)
       } else {
         Text(state.amount ?? "")
           .monospacedDigit()

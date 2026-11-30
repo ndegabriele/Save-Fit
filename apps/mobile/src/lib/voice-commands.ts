@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 import { IS_EXPO_GO } from './share-intent';
 import { COMMAND_WORDS, createCommandTracker, parseCommand, type VoiceCommand } from './voice-words';
 
@@ -48,13 +48,25 @@ export async function requestVoicePermission(): Promise<boolean> {
 export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) => void) {
   const handler = useRef(onCommand);
   handler.current = onCommand;
+  // Only listen while Save Fit is on screen. The workout keeps running in the background now
+  // (Lock Screen / Dynamic Island), and a recogniser restarting there would fight a phone call
+  // for the microphone.
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  const listening = enabled && foreground;
 
   useEffect(() => {
     const m = speech();
-    if (!enabled || !m) return;
+    if (!listening || !m) return;
     const S = m.ExpoSpeechRecognitionModule;
     let active = true;
     let restart: ReturnType<typeof setTimeout> | undefined;
+    // Errors in a row: each one waits longer before trying again (up to 10 s), so a busy
+    // microphone isn't hammered with restarts.
+    let failures = 0;
     // Each spoken command fires once, however many times the recogniser resends it.
     const tracker = createCommandTracker();
 
@@ -81,16 +93,20 @@ export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) 
 
     const subs = [
       S.addListener('start', () => tracker.reset()),
+      S.addListener('speechstart', () => {
+        failures = 0;
+      }),
       S.addListener('result', (e) => {
         const cmd = tracker.feed(e.results[0]?.transcript ?? '', e.isFinal, Date.now());
         if (cmd) handler.current(cmd);
       }),
       S.addListener('end', () => {
-        if (active) restart = setTimeout(begin, 300);
+        if (active) restart = setTimeout(begin, Math.min(10_000, 300 * 2 ** failures));
       }),
       S.addListener('error', (e) => {
         // Permission refused or no recogniser: stop trying. Anything else (no speech, timeout): keep listening.
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'language-not-supported') active = false;
+        else if (e.error !== 'no-speech') failures++;
       }),
     ];
 
@@ -109,5 +125,5 @@ export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) 
         // not running
       }
     };
-  }, [enabled]);
+  }, [listening]);
 }

@@ -2,6 +2,7 @@ import { requireOptionalNativeModule, type NativeModule } from 'expo';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { mediaUrl } from './api';
+import { keepAlive } from './feedback';
 import { distanceLabel, clock } from './format';
 import type { Step } from './sequence';
 import type { Workout } from './types';
@@ -14,7 +15,10 @@ import type { usePlayer } from './use-player';
  * Expo Go, on Android and on the web the native module is missing and all of this does nothing.
  */
 
-export type LiveActivityAction = 'toggle' | 'next' | 'prev';
+/** What the player is asked to do: the Live Activity's buttons, or 'pause' when a call comes in. */
+export type LiveActivityAction = 'toggle' | 'next' | 'prev' | 'pause';
+/** Everything the native side reports: button taps, calls, and iOS handing the audio back. */
+type NativeAction = 'toggle' | 'next' | 'prev' | 'callStarted' | 'callEnded' | 'audioBack';
 
 interface Thumb {
   uri: string;
@@ -38,7 +42,7 @@ interface Snapshot {
   thumb?: Thumb;
 }
 
-type Events = { onAction: (e: { action: LiveActivityAction }) => void };
+type Events = { onAction: (e: { action: NativeAction }) => void };
 
 declare class WorkoutActivityModule extends NativeModule<Events> {
   isSupported(): boolean;
@@ -66,10 +70,21 @@ export function useWorkoutLiveActivity(workout: Workout | undefined, p: Player, 
   const ended = useRef(false);
   const handler = useRef(onAction);
   handler.current = onAction;
+  const running = useRef(false);
+  running.current = !p.paused && p.phase !== 'ready' && p.phase !== 'done';
 
   useEffect(() => {
     if (!native) return;
-    const sub = native.addListener('onAction', ({ action }) => handler.current(action));
+    const sub = native.addListener('onAction', ({ action }) => {
+      if (action === 'callStarted') return handler.current('pause');
+      if (action === 'callEnded' || action === 'audioBack') {
+        // The call (or Siri, an alarm ...) stopped the background audio; start it again so a
+        // running workout keeps ticking. A paused one waits for play, which starts it too.
+        if (running.current) keepAlive.start();
+        return;
+      }
+      handler.current(action);
+    });
     return () => sub.remove();
   }, []);
 
