@@ -54,6 +54,12 @@ const VOICE_TRACKS: Record<Coach, Record<CountdownKind, number>> = {
   },
 };
 
+/** The coach's "go", said with the start beep when a countdown hands over to a move. */
+const VOICE_GO: Record<Coach, number> = {
+  noah: require('../../assets/sounds/coach-noah-go.wav'),
+  samantha: require('../../assets/sounds/coach-samantha-go.wav'),
+};
+
 const TICK_TRACKS: Record<CountdownKind | 'readySetSolo', number> = {
   count: require('../../assets/sounds/countdown-tick.wav'),
   // Same ticks, the last two already softened to sit under "ready, set".
@@ -157,6 +163,7 @@ export function preloadAudio() {
     (Object.keys(SFX) as Sfx[]).forEach(sfxPlayer);
     const coach = settings().coach;
     Object.values(VOICE_TRACKS[coach] ?? VOICE_TRACKS.noah).forEach(trackPlayer);
+    trackPlayer(VOICE_GO[coach] ?? VOICE_GO.noah);
     Object.values(TICK_TRACKS).forEach(trackPlayer);
   } catch {}
 }
@@ -168,6 +175,16 @@ export function play(sound: Sfx) {
   void ensureAudio();
   try {
     startAt(sfxPlayer(sound), s.sfxVolume);
+  } catch {}
+}
+
+/** The coach says "go" (when the coach voice is on). */
+export function sayGo() {
+  const s = settings();
+  if (!s.voice || s.voiceVolume <= 0) return;
+  void ensureAudio();
+  try {
+    startAt(trackPlayer(VOICE_GO[s.coach] ?? VOICE_GO.noah), s.voiceVolume);
   } catch {}
 }
 
