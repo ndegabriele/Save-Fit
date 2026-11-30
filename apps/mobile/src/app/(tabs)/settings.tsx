@@ -1,9 +1,12 @@
 import Constants from 'expo-constants';
-import { Button, Input, ListGroup, Slider, Switch, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
+import { Button, cn, Input, ListGroup, Slider, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
 import { Check, Heart, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
+import type { AppIcon } from '@/components/ui/icons';
+import { Section } from '@/components/ui/section';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
@@ -36,19 +39,8 @@ export default function SettingsScreen() {
     });
   };
 
-  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo'>, icon: typeof Volume2, title: string, description: string) => (
-    <ListGroup.Item onPress={() => setSettings({ [key]: !settings[key] })}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={icon} size={20} />
-          <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={settings[key]} onSelectedChange={(v) => setSettings({ [key]: v })} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
+  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo'>, icon: AppIcon, title: string, description: string) => (
+    <SwitchRow icon={icon} title={title} description={description} value={settings[key]} onChange={(v) => setSettings({ [key]: v })} />
   );
 
   return (
@@ -58,12 +50,7 @@ export default function SettingsScreen() {
 
         <Section title="During workouts">
           <View className="gap-3">
-            <View className="flex-row items-center gap-2 px-1">
-              <Icon icon={Timer} size={20} color="muted" />
-              <AppText variant="label" className="text-muted">
-                Get-ready countdown before timed moves
-              </AppText>
-            </View>
+            <FieldLabel icon={Timer} label="Get-ready countdown before timed moves" />
             <Stepper label="seconds" value={settings.countdownSec} min={0} max={15} onChange={(v) => setSettings({ countdownSec: v })} />
           </View>
           <AudioControl
@@ -119,19 +106,9 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Appearance">
-          <View className="flex-row items-center gap-2 px-1">
-            <Icon icon={Palette} size={20} color="muted" />
-            <AppText variant="label" className="text-muted">
-              Colour theme
-            </AppText>
-          </View>
+          <FieldLabel icon={Palette} label="Colour theme" />
           <ThemePicker value={settings.palette ?? 'default'} onChange={(palette) => setSettings({ palette })} />
-          <View className="flex-row items-center gap-2 px-1 pt-2">
-            <Icon icon={Moon} size={20} color="muted" />
-            <AppText variant="label" className="text-muted">
-              Light or dark
-            </AppText>
-          </View>
+          <FieldLabel icon={Moon} label="Light or dark" className="pt-2" />
           <Tabs value={settings.theme} onValueChange={(v) => setSettings({ theme: v as Settings['theme'] })}>
             <Tabs.List className="w-full">
               <Tabs.Indicator />
@@ -162,9 +139,8 @@ export default function SettingsScreen() {
           <Button
             variant="tertiary"
             onPress={() => {
-              useStore.setState({ seeded: false });
-              useStore.getState().seedSamples();
-              toast.show({ variant: 'success', label: 'Sample workouts added' });
+              const added = useStore.getState().addMissingSamples();
+              toast.show({ variant: added ? 'success' : 'default', label: added ? `${added === 1 ? 'Sample workout' : 'Sample workouts'} added` : 'The samples are already in your library' });
             }}
           >
             <Icon icon={RefreshCw} size={20} />
@@ -280,7 +256,7 @@ function AudioControl({
   preview,
   children,
 }: {
-  icon: typeof Volume2;
+  icon: AppIcon;
   title: string;
   description: string;
   enabled: boolean;
@@ -297,18 +273,7 @@ function AudioControl({
 
   return (
     <ListGroup>
-      <ListGroup.Item onPress={() => onEnabled(!enabled)}>
-        <ListGroup.ItemContent>
-          <View className="flex-row items-center gap-2">
-            <Icon icon={icon} size={20} />
-            <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
-          </View>
-          <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-        </ListGroup.ItemContent>
-        <ListGroup.ItemSuffix>
-          <Switch isSelected={enabled} onSelectedChange={onEnabled} />
-        </ListGroup.ItemSuffix>
-      </ListGroup.Item>
+      <SwitchRow icon={icon} title={title} description={description} value={enabled} onChange={onEnabled} />
       {enabled && children ? <View className="px-4 pb-3">{children}</View> : null}
       {enabled ? (
         <View className="flex-row items-center gap-3 px-4 pb-4">
@@ -339,13 +304,14 @@ function AudioControl({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A muted icon and label above a control that isn't a list row (stepper, theme picker, tabs). */
+function FieldLabel({ icon, label, className }: { icon: AppIcon; label: string; className?: string }) {
   return (
-    <View className="gap-3">
-      <AppText variant="overline" className="px-1">
-        {title}
+    <View className={cn('flex-row items-center gap-2', className)}>
+      <Icon icon={icon} size={20} color="muted" />
+      <AppText variant="label" className="text-muted">
+        {label}
       </AppText>
-      {children}
     </View>
   );
 }
@@ -365,20 +331,7 @@ function VoiceCommandsRow({ on, onChange }: { on: boolean; onChange: (v: boolean
     : denied
       ? 'Allow the microphone and speech recognition for Save Fit in your phone’s settings.'
       : 'Say “play”, “pause”, “next” or “previous” during a workout';
-  return (
-    <ListGroup.Item onPress={available ? () => void set(!on) : undefined}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={Microphone} size={20} color={available ? 'foreground' : 'muted'} />
-          <ListGroup.ItemTitle className={available ? undefined : 'text-muted'}>Voice commands</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={available && on} isDisabled={!available} onSelectedChange={(v) => void set(v)} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
-  );
+  return <SwitchRow icon={Microphone} title="Voice commands" description={description} value={on} disabled={!available} onChange={(v) => void set(v)} />;
 }
 
 /** Save finished workouts to Apple Health / Health Connect; asks for permission the first time it's turned on. */
@@ -399,20 +352,7 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
     : denied
       ? `Allow Save Fit to write workouts in ${name}.`
       : 'Each finished workout is saved with its start time and length';
-  return (
-    <ListGroup.Item onPress={app ? () => void set(!on) : undefined}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={Heart} size={20} color={app ? 'foreground' : 'muted'} />
-          <ListGroup.ItemTitle className={app ? undefined : 'text-muted'}>Save to {name}</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={Boolean(app) && on} isDisabled={!app} onSelectedChange={(v) => void set(v)} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
-  );
+  return <SwitchRow icon={Heart} title={`Save to ${name}`} description={description} value={on} disabled={!app} onChange={(v) => void set(v)} />;
 }
 
 /** Colour themes as small previews: page, card, and the lime button every theme keeps. */

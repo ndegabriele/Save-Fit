@@ -3,15 +3,10 @@ import { Dumbbell } from '@/components/ui/icons';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
-import type { Exercise } from '@/lib/types';
-
-/** What a move needs, as plain equipment ("Kettlebell"). Load and grip details live in "How to do it". */
-export function exerciseEquipment(e: Pick<Exercise, 'equipment'>): string[] {
-  return e.equipment;
-}
-
-/** The one equipment tag used everywhere: a dumbbell, a short label, on a soft lime tint. "md" is for the workout page. */
-/** `muted` is the grey "No equipment" tag. */
+/**
+ * The one equipment tag used everywhere: a dumbbell, a short label, on a soft lime tint. "md" is for the workout page.
+ * `muted` is the grey "No equipment" tag. Load and grip details live in "How to do it".
+ */
 export function EquipmentTag({ label, size = 'sm', muted }: { label: string; size?: 'sm' | 'md'; muted?: boolean }) {
   const md = size === 'md';
   return (

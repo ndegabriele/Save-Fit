@@ -7,11 +7,6 @@ export function useColor(token: string): string {
   return typeof v === 'string' ? v : '#888888';
 }
 
-export function useColors<const T extends readonly string[]>(tokens: T): { [K in keyof T]: string } {
-  const values = useCSSVariable(tokens.map((t) => `--color-${t}`));
-  return (values as unknown[]).map((v) => (typeof v === 'string' ? v : '#888888')) as { [K in keyof T]: string };
-}
-
 export const CATEGORY_BG: Record<Category, string> = {
   strength: 'bg-cat-strength',
   hiit: 'bg-cat-hiit',

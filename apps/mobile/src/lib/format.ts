@@ -7,6 +7,11 @@ export function clock(totalSec: number): string {
   return `${m}:${r.toString().padStart(2, '0')}`;
 }
 
+/** "0:07" for time counted up (workout clock, rep stopwatch): whole seconds done, so it reads 0:00 until a second has passed. */
+export function stopwatch(totalSec: number): string {
+  return clock(Math.floor(Math.max(0, totalSec)));
+}
+
 /** "45s", "1 min", "1 min 30s" */
 export function shortDuration(sec: number): string {
   if (sec < 60) return `${sec}s`;

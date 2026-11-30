@@ -16,11 +16,16 @@ export async function beginImport(input: { url?: string | null; text?: string | 
   return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id });
 }
 
+/** Starts a failed import again. Never throws: a server that can't be reached shows on the card instead. */
 export async function retryImport(workoutId: string): Promise<void> {
   const w = useStore.getState().workouts.find((x) => x.id === workoutId);
   if (!w) return;
-  const job = await startImport({ url: w.source?.url, text: w.summary });
-  useStore.getState().update(workoutId, (x) => ({ ...x, status: 'processing', jobId: job.id, jobStage: 'queued', error: null, updatedAt: Date.now() }));
+  try {
+    const job = await startImport({ url: w.source?.url, text: w.summary });
+    useStore.getState().update(workoutId, (x) => ({ ...x, status: 'processing', jobId: job.id, jobStage: 'queued', error: null, updatedAt: Date.now() }));
+  } catch (e) {
+    useStore.getState().failImport(workoutId, e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.');
+  }
 }
 
 /** Mounted once at the root. Polls every processing workout until it is ready or failed. */
@@ -34,6 +39,8 @@ export function ImportRunner() {
       if (!pending.length) return;
       busy.current = true;
       const { completeImport, failImport, setStage } = useStore.getState();
+      // finally: one unexpected error must not leave `busy` set and stop polling for good.
+      try {
       await Promise.all(
         pending.map(async (w) => {
           if (Date.now() - w.updatedAt > GIVE_UP_MS) {
@@ -63,7 +70,9 @@ export function ImportRunner() {
           }
         }),
       );
-      busy.current = false;
+      } finally {
+        busy.current = false;
+      }
     };
     const id = setInterval(tick, POLL_MS);
     void tick();

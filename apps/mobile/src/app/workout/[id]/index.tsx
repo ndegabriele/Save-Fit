@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Accordion, Button, cn, Dialog, useToast } from 'heroui-native';
+import { Accordion, cn, useToast } from 'heroui-native';
 import { Sheet } from '@/components/ui/sheet';
 import { ActionRow } from '@/components/ui/action-row';
 import { useState } from 'react';
@@ -24,6 +24,11 @@ import {
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { IndexBadge } from '@/components/ui/index-badge';
+import { Section } from '@/components/ui/section';
 import { RoundButton } from '@/components/ui/round-button';
 import { FavoriteButton } from '@/components/workout/favorite-button';
 import { Stat } from '@/components/ui/stat';
@@ -33,13 +38,12 @@ import { Pill } from '@/components/workout/category-pill';
 import { ExerciseDetails } from '@/components/workout/exercise-details';
 import { WorkoutHistory } from '@/components/workout/history';
 import { CreatorAvatar, CreatorRow } from '@/components/ui/avatar';
-import { Thumb } from '@/components/workout/thumb';
-import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, exerciseMeta, plural, shortDuration } from '@/lib/format';
+import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
+import { EquipmentTags } from '@/components/workout/equipment-tag';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, exerciseMeta, plural, shortDuration } from '@/lib/format';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
-import { CATEGORY_BG, toHex, useColor } from '@/lib/theme';
-import { LinearGradient } from 'expo-linear-gradient';
+import { CATEGORY_BG } from '@/lib/theme';
 import type { Block } from '@/lib/types';
 
 export default function WorkoutDetail() {
@@ -51,10 +55,11 @@ export default function WorkoutDetail() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tray, setTray] = useState<'tips' | 'check' | null>(null);
-  const bg = toHex(useColor('background'));
 
   if (!workout) return <View className="flex-1 bg-background" />;
 
+  const moves = exerciseCount(workout);
+  const thumb = workoutThumbnail(workout);
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
 
   return (
@@ -80,22 +85,21 @@ export default function WorkoutDetail() {
               <CreatorRow creators={workout.creators} size={36} className="mt-1" />
             </View>
             {/* Only a real thumbnail earns this spot; the category glyph said nothing the pills don't. */}
-            {workout.source?.thumbnailUrl ? <Thumb uri={workout.source.thumbnailUrl} category={workout.category} size={84} /> : null}
+            {thumb ? <Thumb uri={thumb} category={workout.category} size={84} /> : null}
           </View>
         </View>
 
         <View className="gap-6 px-5 pt-5">
           <View className="flex-row gap-3">
             <Stat icon={Timer} value={`${workoutMinutes(workout)} min`} label="Duration" />
-            <Stat icon={Dumbbell} value={String(exerciseCount(workout))} label={exerciseCount(workout) === 1 ? 'Exercise' : 'Exercises'} />
+            <Stat icon={Dumbbell} value={String(moves)} label={moves === 1 ? 'Exercise' : 'Exercises'} />
             <Stat icon={ListOrdered} value={String(workout.blocks.length)} label={workout.blocks.length === 1 ? 'Part' : 'Parts'} />
           </View>
 
           {workout.equipment.length ? (
-            <View className="gap-3">
-              <AppText variant="overline">You’ll need</AppText>
+            <Section title="You’ll need">
               <EquipmentTags items={workout.equipment} size="md" />
-            </View>
+            </Section>
           ) : null}
 
           {workout.summary || workout.targetMuscles.length ? (
@@ -117,13 +121,11 @@ export default function WorkoutDetail() {
                   <Accordion.Item key={ex.id} value={ex.id}>
                     <Accordion.Trigger>
                       <View className="flex-1 flex-row items-center gap-3 py-1">
-                        <View className="size-10 items-center justify-center rounded-[12px] bg-default">
-                          <AppText variant="headline">{i + 1}</AppText>
-                        </View>
+                        <IndexBadge n={i + 1} />
                         <View className="flex-1">
                           <AppText variant="headline">{ex.name}</AppText>
                           <AppText variant="caption">{exerciseMeta(ex)}</AppText>
-                          <EquipmentTags items={exerciseEquipment(ex)} max={2} className="mt-1" />
+                          <EquipmentTags items={ex.equipment} max={2} className="mt-1" />
                         </View>
                       </View>
                       <Accordion.Indicator>
@@ -154,25 +156,16 @@ export default function WorkoutDetail() {
         </View>
       </ScrollView>
 
-      {/* Sticky actions, on a soft fade so the list scrolls away underneath instead of colliding with the buttons. */}
-      <View className="absolute inset-x-0 bottom-0 flex-row items-center gap-3 px-5 pt-8" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[`${bg}00`, bg, bg]}
-          locations={[0, 0.45, 1]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
-        />
+      <BottomBar className="flex-row items-center">
         <RoundButton icon={Pencil} label="Edit workout" size={64} onPress={() => router.push({ pathname: '/workout/[id]/edit', params: { id: workout.id } })} />
-        <Button
-          size="lg"
-          className="h-16 flex-1 rounded-full"
-          isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0}
+        <ActionButton
+          icon={Play}
+          label="Start workout"
+          className="flex-1"
+          isDisabled={workout.status !== 'ready' || moves === 0}
           onPress={() => router.push({ pathname: '/workout/[id]/preview', params: { id: workout.id } })}
-        >
-          <Icon icon={Play} size={24} color="accent-foreground" />
-          <Button.Label className="text-[18px] leading-[24px]">Start workout</Button.Label>
-        </Button>
-      </View>
+        />
+      </BottomBar>
 
       <Sheet isOpen={tray !== null} onClose={() => setTray(null)} title={tray === 'check' ? 'Worth a quick check' : 'Coach tips'} heightRatio={0.56}>
         <View className="gap-3">
@@ -219,31 +212,18 @@ export default function WorkoutDetail() {
       </Sheet>
 
       {/* Deleting can't be undone, so it asks first (HIG: confirm destructive actions). */}
-      <Dialog isOpen={confirmDelete} onOpenChange={setConfirmDelete}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <Dialog.Title>Delete this workout?</Dialog.Title>
-            <Dialog.Description>It’s also taken off your calendar. This can’t be undone.</Dialog.Description>
-            <View className="mt-5 gap-3">
-              <Button
-                size="lg"
-                variant="danger"
-                onPress={() => {
-                  setConfirmDelete(false);
-                  router.back();
-                  useStore.getState().remove(workout.id);
-                }}
-              >
-                Delete workout
-              </Button>
-              <Button size="lg" variant="secondary" onPress={() => setConfirmDelete(false)}>
-                Cancel
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this workout?"
+        body="It’s also taken off your calendar. This can’t be undone."
+        confirmLabel="Delete workout"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          router.back();
+          useStore.getState().remove(workout.id);
+        }}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </View>
   );
 }
@@ -297,8 +277,7 @@ function InfoButton({ icon, tone, label, count, onPress }: { icon: typeof Timer;
 
 function ChipRow({ title, items }: { title: string; items: string[] }) {
   return (
-    <View className="gap-2">
-      <AppText variant="overline">{title}</AppText>
+    <Section title={title}>
       <View className="flex-row flex-wrap gap-2">
         {items.map((t) => (
           <View key={t} className="h-10 justify-center rounded-full border border-border bg-surface px-4">
@@ -306,6 +285,6 @@ function ChipRow({ title, items }: { title: string; items: string[] }) {
           </View>
         ))}
       </View>
-    </View>
+    </Section>
   );
 }

@@ -1,10 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button } from 'heroui-native';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
-import { Info, Minus, Play, Plus, Trash2, X } from '@/components/ui/icons';
+import { Info, Play, Trash2, X } from '@/components/ui/icons';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ModalHeader } from '@/components/ui/modal-header';
+import { Stepper } from '@/components/ui/stepper';
 import { RoundButton } from '@/components/ui/round-button';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { AppText } from '@/components/ui/text';
@@ -48,11 +52,7 @@ export default function ReviewWorkout() {
   };
 
   const discard = () => {
-    if (!discarding) {
-      setDiscarding(true);
-      haptic.select();
-      return;
-    }
+    setDiscarding(false);
     router.dismissAll();
     remove(workout.id);
   };
@@ -62,18 +62,12 @@ export default function ReviewWorkout() {
 
   return (
     <View className="flex-1 bg-background pt-8">
-      <View className="flex-row items-start justify-between gap-3 px-5 pb-3">
-        <View className="min-w-0 flex-1 gap-1">
-          <AppText variant="overline">Check before saving</AppText>
-          <AppText variant="title" numberOfLines={2}>
-            {workout.title}
-          </AppText>
-          <AppText variant="caption" numberOfLines={1}>
-            {[creator, plural(exerciseCount(workout), 'exercise'), `about ${workoutMinutes(workout)} min`].filter(Boolean).join(' · ')}
-          </AppText>
-        </View>
-        <RoundButton icon={X} label="Close, review later" tone="ghost" size={40} onPress={() => router.back()} />
-      </View>
+      <ModalHeader
+        overline="Check before saving"
+        title={workout.title}
+        caption={[creator, plural(exerciseCount(workout), 'exercise'), `about ${workoutMinutes(workout)} min`].filter(Boolean).join(' · ')}
+        action={<RoundButton icon={X} label="Close, review later" tone="ghost" size={40} onPress={() => router.back()} />}
+      />
 
       <ScrollView contentContainerClassName="gap-5 px-5 pt-1" contentContainerStyle={{ paddingBottom: insets.bottom + 200 }} showsVerticalScrollIndicator={false}>
         <View className="flex-row gap-3 rounded-[22px] bg-surface-secondary p-4">
@@ -87,7 +81,7 @@ export default function ReviewWorkout() {
           <View key={block.id} className="gap-3">
             <View className="flex-row items-center justify-between gap-3">
               <AppText variant="headline">{block.title || BLOCK_LABEL[block.kind]}</AppText>
-              <RoundsControl block={block} onChange={(rounds) => patchBlock(block.id, { rounds })} />
+              <Stepper compact label="rounds" value={block.rounds} min={1} max={20} format={(n) => plural(n, 'round')} onChange={(rounds) => patchBlock(block.id, { rounds })} />
             </View>
             {block.exercises.map((ex) => {
               const i = index++;
@@ -111,33 +105,23 @@ export default function ReviewWorkout() {
           </View>
         ))}
 
-        <Button variant="danger-soft" onPress={discard} className="mt-2">
-          <Icon icon={Trash2} size={20} color="danger" />
-          <Button.Label>{discarding ? 'Tap again to discard' : 'Discard this workout'}</Button.Label>
-        </Button>
+        <ActionButton variant="danger-soft" size="lg" icon={Trash2} label="Discard this workout" onPress={() => setDiscarding(true)} className="mt-2" />
       </ScrollView>
 
-      <View className="absolute inset-x-0 bottom-0 gap-3 bg-background px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-        <Button size="lg" className="h-16" onPress={() => finish('play')}>
-          <Icon icon={Play} size={20} color="accent-foreground" />
-          <Button.Label className="text-[16px] leading-[24px]">Save and start workout</Button.Label>
-        </Button>
-        <Button size="lg" variant="tertiary" className="h-14" onPress={() => finish('library')}>
-          <Button.Label className="text-foreground">Save to library</Button.Label>
-        </Button>
-      </View>
-    </View>
-  );
-}
+      <BottomBar>
+        <ActionButton icon={Play} label="Save and start workout" onPress={() => finish('play')} />
+        <ActionButton variant="tertiary" size="lg" label="Save to library" onPress={() => finish('library')} />
+      </BottomBar>
 
-function RoundsControl({ block, onChange }: { block: Block; onChange: (n: number) => void }) {
-  return (
-    <View className="flex-row items-center gap-1 rounded-full bg-surface-secondary p-1">
-      <RoundButton icon={Minus} label="Fewer rounds" tone="surface" size={32} feedback="select" disabled={block.rounds <= 1} onPress={() => onChange(Math.max(1, block.rounds - 1))} />
-      <AppText variant="label" className="min-w-[76px] text-center" style={{ fontVariant: ['tabular-nums'] }}>
-        {plural(block.rounds, 'round')}
-      </AppText>
-      <RoundButton icon={Plus} label="More rounds" tone="surface" size={32} feedback="select" disabled={block.rounds >= 20} onPress={() => onChange(Math.min(20, block.rounds + 1))} />
+      <ConfirmDialog
+        open={discarding}
+        title="Discard this workout?"
+        body="It comes out of your library. You can import the link again later."
+        confirmLabel="Discard"
+        cancelLabel="Keep it"
+        onConfirm={discard}
+        onCancel={() => setDiscarding(false)}
+      />
     </View>
   );
 }

@@ -1,8 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Dialog } from 'heroui-native';
 import { useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ChevronLeft, History } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
@@ -97,32 +97,18 @@ export default function HistoryScreen() {
         }}
       />
 
-      <Dialog isOpen={Boolean(toDelete)} onOpenChange={(open) => !open && setToDelete(null)}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <Dialog.Title>Delete this session?</Dialog.Title>
-            <Dialog.Description>
-              {toDelete ? `${toDelete.title}, ${dayLabel(toDelete.startedAt)} at ${timeOfDay(toDelete.startedAt)}. It comes off your history and the workout’s times.` : ''}
-            </Dialog.Description>
-            <View className="mt-5 gap-3">
-              <Button
-                size="lg"
-                variant="danger"
-                onPress={() => {
-                  if (toDelete) useStore.getState().removeSession(toDelete.id);
-                  setToDelete(null);
-                }}
-              >
-                Delete
-              </Button>
-              <Button size="lg" variant="secondary" onPress={() => setToDelete(null)}>
-                Keep it
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this session?"
+        body={toDelete ? `${toDelete.title}, ${dayLabel(toDelete.startedAt)} at ${timeOfDay(toDelete.startedAt)}. It comes off your history and the workout’s times.` : ''}
+        confirmLabel="Delete"
+        cancelLabel="Keep it"
+        onConfirm={() => {
+          if (toDelete) useStore.getState().removeSession(toDelete.id);
+          setToDelete(null);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
     </View>
   );
 }

@@ -164,16 +164,26 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     haptic.firm();
   }, [phase, step, startTimer, enterStep]);
 
-  // Clock
+  // Clock. Ticks often enough to catch each second on time, but only re-renders the player when
+  // a number on screen changes (the timer, the rep stopwatch or the workout clock): the rings
+  // animate on their own to the timer's end (see ProgressRing), so ten renders a second were waste.
+  // Nothing on screen moves while paused, so the clock stops too.
   useEffect(() => {
-    if (phase === 'ready' || phase === 'done') return;
+    if (phase === 'ready' || phase === 'done' || paused) return;
     lastTick.current = Date.now();
+    let shown = '';
     const id = setInterval(() => {
       const t = Date.now();
       // The start countdown isn't workout time.
-      if (!paused && phase !== 'intro') activeMs.current += t - lastTick.current;
+      if (phase !== 'intro') activeMs.current += t - lastTick.current;
       lastTick.current = t;
-      setNow(t);
+      const key = `${Math.ceil((endsAt.current - t) / 1000)}|${Math.floor((t - stepStartedAt.current) / 1000)}|${Math.floor(activeMs.current / 1000)}`;
+      // The start countdown still renders every tick: it may hold on 5 waiting for the coach's voice
+      // (see below), which moves the timer's end, so its ring follows the clock instead.
+      if (key !== shown || phase === 'intro') {
+        shown = key;
+        setNow(t);
+      }
     }, TICK_MS);
     return () => clearInterval(id);
   }, [phase, paused]);

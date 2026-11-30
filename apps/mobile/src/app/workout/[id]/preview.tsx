@@ -1,13 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import type { VideoThumbnail } from 'expo-video';
-import { Button, cn } from 'heroui-native';
+import { cn } from 'heroui-native';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CreatorAvatar } from '@/components/ui/avatar';
+import { ActionButton } from '@/components/ui/action-button';
+import { CreatorRow } from '@/components/ui/avatar';
+import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
 import { Dumbbell, Layers, Pause, Play, Timer, X, Zap, type AppIcon } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
@@ -21,7 +22,7 @@ import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useWorkout } from '@/lib/store';
-import { CATEGORY_BG, CATEGORY_INK, toHex, useColor } from '@/lib/theme';
+import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
 import type { Block, Category, Creator, Exercise, Workout } from '@/lib/types';
 
 const GAP = 12;
@@ -77,7 +78,6 @@ export default function WorkoutPreview() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const workout = useWorkout(id);
-  const bg = toHex(useColor('background'));
   const [playing, setPlaying] = useState<string | null>(null);
   const groups = useMemo(() => (workout ? groupsOf(workout) : []), [workout]);
 
@@ -163,18 +163,9 @@ export default function WorkoutPreview() {
         </View>
       </ScrollView>
 
-      <View className="absolute inset-x-0 bottom-0 px-5 pt-8" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[`${bg}00`, bg, bg]}
-          locations={[0, 0.45, 1]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
-        />
-        <Button size="lg" className="h-16 rounded-full" onPress={() => router.replace({ pathname: '/workout/[id]/play', params: { id: workout.id } })}>
-          <Icon icon={Play} size={24} color="accent-foreground" />
-          <Button.Label className="text-[18px] leading-[24px]">Start</Button.Label>
-        </Button>
-      </View>
+      <BottomBar>
+        <ActionButton icon={Play} label="Start" onPress={() => router.replace({ pathname: '/workout/[id]/play', params: { id: workout.id } })} />
+      </BottomBar>
     </View>
   );
 }
@@ -201,7 +192,7 @@ function GroupRow({
   return (
     // Each coach's part: their name and handle on top, then their moves. A merged workout has one per source.
     <View className="gap-3" style={{ marginLeft: index > 0 ? GROUP_GAP : 0 }}>
-      <CoachLine creator={group.creator} />
+      {group.creator ? <CreatorRow creators={[group.creator]} size={28} inline className="px-1" /> : null}
       <View className="flex-row" style={{ gap: GAP }}>
       {group.items.map((it, i) => (
         <MoveCard
@@ -218,26 +209,6 @@ function GroupRow({
         />
       ))}
       </View>
-    </View>
-  );
-}
-
-/** Who a part is from, inline above its moves: avatar, name, handle. */
-function CoachLine({ creator: c }: { creator: Creator | null }) {
-  if (!c) return null;
-  const name = c.name || c.handle?.replace(/^@/, '') || 'Coach';
-  const handle = c.handle && c.handle.replace(/^@/, '') !== c.name ? (c.handle.startsWith('@') ? c.handle : `@${c.handle}`) : null;
-  return (
-    <View className="flex-row items-center gap-2 px-1" accessible accessibilityLabel={`From ${name}`}>
-      <CreatorAvatar creator={c} size={28} className="border-0" />
-      <AppText variant="label" numberOfLines={1}>
-        {name}
-      </AppText>
-      {handle ? (
-        <AppText variant="label" numberOfLines={1} className="shrink text-muted">
-          {handle}
-        </AppText>
-      ) : null}
     </View>
   );
 }

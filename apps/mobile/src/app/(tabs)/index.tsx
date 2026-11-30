@@ -2,6 +2,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
 import { GridView, History, Layers, Link2, ListView, MoreHorizontal, Plus, Search, X } from '@/components/ui/icons';
 import { ActionRow } from '@/components/ui/action-row';
+import { ChoicePill } from '@/components/ui/choice';
 import { Sheet } from '@/components/ui/sheet';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
@@ -14,7 +15,6 @@ import Animated from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
-import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { InboxCard } from '@/components/workout/inbox-card';
 import { WorkoutCard } from '@/components/workout/workout-card';
@@ -122,6 +122,18 @@ export default function Library() {
   useEffect(recompute, [visible, recompute]);
   const readyCount = workouts.filter((w) => w.status === 'ready').length;
 
+  // The same handlers for every card, so a card only re-renders when its own workout changes.
+  const openWorkout = useCallback(
+    (id: string) => {
+      const w = useStore.getState().workouts.find((x) => x.id === id);
+      router.push({ pathname: w?.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id } });
+    },
+    [router],
+  );
+  const playWorkout = useCallback((id: string) => router.push({ pathname: '/workout/[id]/preview', params: { id } }), [router]);
+  const retry = useCallback((id: string) => void retryImport(id), []);
+  const removeWorkout = useCallback((id: string) => useStore.getState().remove(id), []);
+
   return (
     <Screen>
       {/* Calendar strip: the Workouts tab, then the coming days inline. */}
@@ -172,7 +184,8 @@ export default function Library() {
             </View>
             {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
             <View className="flex-row items-center gap-2">
-              <View className="flex-1">{readyCount > 1 ? <SearchField value={query} onChange={setQuery} /> : null}</View>
+              {/* Stays while a search is typed, even if deleting left one workout, so it can be cleared. */}
+              <View className="flex-1">{readyCount > 1 || query ? <SearchField value={query} onChange={setQuery} /> : null}</View>
               <RoundButton
                 icon={layout === 'list' ? GridView : ListView}
                 label={layout === 'list' ? 'Show as cards' : 'Show as list'}
@@ -185,7 +198,13 @@ export default function Library() {
             {filters.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
                 {filters.map((c) => (
-                  <FilterPill key={c} label={c === 'all' ? 'All' : c === 'favorites' ? 'Favourites' : CATEGORY_LABEL[c]} active={activeFilter === c} onPress={() => setFilter(c)} />
+                  <ChoicePill
+                    key={c}
+                    label={c === 'all' ? 'All' : c === 'favorites' ? 'Favourites' : CATEGORY_LABEL[c]}
+                    accessibilityLabel={`Show ${c === 'all' ? 'all' : c === 'favorites' ? 'favourites' : CATEGORY_LABEL[c]}`}
+                    selected={activeFilter === c}
+                    onPress={() => setFilter(c)}
+                  />
                 ))}
               </ScrollView>
             ) : null}
@@ -202,13 +221,7 @@ export default function Library() {
               recompute();
             }}
           >
-            <Item
-              workout={item}
-              active={focused && onScreen.has(item.id)}
-              onPress={() => router.push({ pathname: item.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id: item.id } })}
-              onPlay={() => router.push({ pathname: '/workout/[id]/preview', params: { id: item.id } })}
-              onRetry={() => void retryImport(item.id)}
-            />
+            <Item workout={item} active={focused && onScreen.has(item.id)} onPress={openWorkout} onPlay={playWorkout} onRetry={retry} onRemove={removeWorkout} />
           </Animated.View>
           );
         }}
@@ -336,17 +349,5 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
       />
       {value ? <RoundButton icon={X} label="Clear search" tone="ghost" size={40} feedback="select" onPress={() => onChange('')} /> : null}
     </View>
-  );
-}
-
-function FilterPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} feedback="select" accessibilityLabel={`Show ${label}`}>
-      <View className={cn('h-11 justify-center rounded-full px-5', active ? 'bg-accent' : 'border border-border bg-surface')}>
-        <AppText variant="label" className={cn(active ? 'text-accent-foreground' : 'text-foreground')}>
-          {label}
-        </AppText>
-      </View>
-    </Tappable>
   );
 }

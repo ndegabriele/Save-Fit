@@ -43,8 +43,12 @@ function ThemeSync() {
 }
 
 export default function RootLayout() {
-  // Fetch the workout sounds early so the first countdown starts on time.
-  useEffect(() => preloadAudio(), []);
+  // Fetch the workout sounds early so the first countdown starts on time, but after the first
+  // screen is up: a dozen audio players don't need to compete with launch (the player loads them too).
+  useEffect(() => {
+    const t = setTimeout(preloadAudio, 1500);
+    return () => clearTimeout(t);
+  }, []);
   // A workout's Live Activity left on the Lock Screen when the app was quit mid-workout.
   useEffect(() => endStaleLiveActivity(), []);
 

@@ -1,15 +1,19 @@
 import { useRouter } from 'expo-router';
-import { Button, cn } from 'heroui-native';
+import { cn } from 'heroui-native';
 import { ArrowRight, Check, X } from '@/components/ui/icons';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { LinearTransition, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
+import { IndexBadge } from '@/components/ui/index-badge';
+import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { Thumb } from '@/components/workout/thumb';
+import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
 import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
 import { haptic } from '@/lib/feedback';
 import { DURATION, EASE_IN_OUT, EASE_OUT, enterItem } from '@/lib/motion';
@@ -24,7 +28,8 @@ import { CATEGORY_BG, CATEGORY_BORDER } from '@/lib/theme';
 export default function MergeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workouts = useStore((s) => s.workouts).filter((w) => w.status === 'ready');
+  const all = useStore((s) => s.workouts);
+  const workouts = useMemo(() => all.filter((w) => w.status === 'ready'), [all]);
   const [order, setOrder] = useState<string[]>([]);
 
   const picked = useMemo(() => order.map((id) => workouts.find((w) => w.id === id)).filter((w) => w !== undefined), [order, workouts]);
@@ -42,10 +47,7 @@ export default function MergeScreen() {
 
   return (
     <View className="flex-1 bg-background pt-8">
-      <View className="flex-row items-center justify-between px-5 pb-2">
-        <AppText variant="title">Merge workouts</AppText>
-        <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
-      </View>
+      <ModalHeader title="Merge workouts" action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
 
       <ScrollView
         contentContainerClassName="gap-3 px-5 pt-2"
@@ -65,11 +67,7 @@ export default function MergeScreen() {
                 <View key={w.id} className="flex-row items-center gap-2">
                   {i > 0 ? <Icon icon={ArrowRight} size={16} color="muted" /> : null}
                   <View className="flex-row items-center gap-2 rounded-full bg-default py-2 pl-2 pr-3">
-                    <View className="size-6 items-center justify-center rounded-full bg-foreground">
-                      <AppText variant="label" className="text-[12px] text-background">
-                        {i + 1}
-                      </AppText>
-                    </View>
+                    <IndexBadge n={i + 1} size={24} inverse />
                     <AppText variant="label" className="text-[12px] leading-[16px]" numberOfLines={1}>
                       {w.title.length > 22 ? `${w.title.slice(0, 21)}…` : w.title}
                     </AppText>
@@ -92,7 +90,7 @@ export default function MergeScreen() {
                     pos >= 0 && cn('border-2', CATEGORY_BORDER[w.category]),
                   )}
                 >
-                  <Thumb uri={w.source?.thumbnailUrl} category={w.category} size={64} />
+                  <Thumb uri={workoutThumbnail(w)} category={w.category} size={64} />
                   <View className="flex-1 gap-1">
                     <AppText variant="headline" numberOfLines={2}>
                       {w.title}
@@ -127,14 +125,9 @@ export default function MergeScreen() {
         })}
       </ScrollView>
 
-      <View className="absolute inset-x-0 bottom-0 bg-background px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
-        <Button size="lg" className="h-16 rounded-full" isDisabled={order.length < 2} onPress={create}>
-          <Icon icon={Check} size={20} color="accent-foreground" />
-          <Button.Label className="text-[16px] leading-[24px]">
-            {order.length < 2 ? 'Pick at least 2' : `Merge ${order.length} workouts · ${total} min`}
-          </Button.Label>
-        </Button>
-      </View>
+      <BottomBar>
+        <ActionButton icon={Check} label={order.length < 2 ? 'Pick at least 2' : `Merge ${order.length} workouts · ${total} min`} isDisabled={order.length < 2} onPress={create} />
+      </BottomBar>
     </View>
   );
 }

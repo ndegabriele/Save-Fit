@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
 import { View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedProps } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useColor } from '@/lib/theme';
+import { useTimerProgress } from './progress-ring';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -18,13 +18,15 @@ export interface ProgressSquareProps {
   fill?: string;
   children?: React.ReactNode;
   stepMs?: number;
+  /** See ProgressRing. */
+  endsAt?: number | null;
 }
 
 /**
  * The compact timer: the same rounded-square tile as the compact reps, with the time running
- * round its edge clockwise from the top centre. Progress animates linearly, like ProgressRing.
+ * round its edge clockwise from the top centre. Progress animates like ProgressRing (useTimerProgress).
  */
-export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250 }: ProgressSquareProps) {
+export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250, endsAt }: ProgressSquareProps) {
   const c = useColor(color);
   const bg = useColor(fill);
   const i = stroke / 2;
@@ -46,12 +48,7 @@ export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color 
     'Z',
   ].join(' ');
   const length = 4 * (size - 2 * i - 2 * r) + 2 * Math.PI * r;
-  const p = useSharedValue(progress);
-
-  useEffect(() => {
-    if (progress < p.value - 0.02) p.value = progress;
-    else p.value = withTiming(progress, { duration: stepMs, easing: Easing.linear });
-  }, [progress, stepMs, p]);
+  const p = useTimerProgress(progress, endsAt, stepMs);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: length * (1 - Math.min(1, Math.max(0, p.value))),

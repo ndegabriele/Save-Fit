@@ -44,15 +44,37 @@ export function CreatorAvatar({ creator, size = 32, className }: { creator: Crea
   );
 }
 
+/** "@maya.moves" for a coach whose handle says something their name doesn't; null otherwise. */
+export function handleOf(c: Creator): string | null {
+  const h = c.handle?.trim();
+  if (!h || h.replace(/^@/, '') === c.name) return null;
+  return h.startsWith('@') ? h : `@${h}`;
+}
+
 /**
- * Avatar(s) + name(s). Merged workouts show up to three overlapping avatars.
- * `tone="onColor"` is for pastel cards (dimmed foreground).
+ * Avatar(s) + name(s): who a workout or a part is from, the same everywhere.
+ * Merged workouts show up to three overlapping avatars. `inline` puts the handle beside the
+ * name on one line (above each part in the preview) instead of underneath.
  */
-export function CreatorRow({ creators, size = 32, className }: { creators: Creator[]; size?: number; className?: string }) {
+export function CreatorRow({ creators, size = 32, className, inline }: { creators: Creator[]; size?: number; className?: string; inline?: boolean }) {
   if (!creators.length) return null;
   const shown = creators.slice(0, 3);
-  const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
-  const handle = creators.length === 1 ? creators[0]!.handle : null;
+  const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle?.replace(/^@/, '') || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
+  const handle = creators.length === 1 ? handleOf(creators[0]!) : null;
+  if (inline)
+    return (
+      <View className={cn('flex-row items-center gap-2', className)} accessible accessibilityLabel={`From ${name}`}>
+        <CreatorAvatar creator={shown[0]!} size={size} className="border-0" />
+        <AppText variant="label" numberOfLines={1}>
+          {name}
+        </AppText>
+        {handle ? (
+          <AppText variant="label" numberOfLines={1} className="shrink text-muted">
+            {handle}
+          </AppText>
+        ) : null}
+      </View>
+    );
   return (
     <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={`By ${name}`}>
       <View className="flex-row">
@@ -64,40 +86,12 @@ export function CreatorRow({ creators, size = 32, className }: { creators: Creat
         <AppText variant="label" numberOfLines={1}>
           {name}
         </AppText>
-        {handle && handle !== name ? (
-          <AppText variant="caption" numberOfLines={1} className="text-foreground/80 text-[12px] leading-[16px]">
-            {handle.startsWith('@') ? handle : `@${handle}`}
+        {handle ? (
+          <AppText variant="caption" numberOfLines={1} className="text-foreground/80">
+            {handle}
           </AppText>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-/**
- * Compact coach badge for the top-right of a workout tile: avatar(s) + first name.
- * `onMedia` switches to a frosted dark style for tiles with a photo/video background.
- */
-export function CreatorChip({ creators, onMedia, className }: { creators: Creator[]; onMedia?: boolean; className?: string }) {
-  if (!creators.length) return null;
-  const first = creators[0]!;
-  const name = first.name || first.handle?.replace(/^@/, '') || 'Coach';
-  const extra = creators.length - 1;
-  return (
-    <View
-      className={cn('max-w-[176px] flex-row items-center gap-2 rounded-full py-1 pl-1 pr-3', onMedia ? 'bg-black/35' : 'bg-veil', className)}
-      accessible
-      accessibilityLabel={`By ${creators.map((c) => c.name || c.handle).join(', ')}`}
-    >
-      <View className="flex-row">
-        {creators.slice(0, 3).map((c, i) => (
-          <CreatorAvatar key={(c.handle || c.name) + i} creator={c} size={32} className={cn(onMedia && 'border-black/20', i > 0 && '-ml-3')} />
-        ))}
-      </View>
-      <AppText variant="label" numberOfLines={1} className={cn('shrink', onMedia ? 'text-white' : 'text-foreground')}>
-        {name}
-        {extra > 0 ? ` +${extra}` : ''}
-      </AppText>
     </View>
   );
 }

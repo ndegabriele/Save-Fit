@@ -44,7 +44,23 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 
 ## Custom components (`src/components/ui`)
 
-`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper`, `Stat`, `ProgressRing`, `Choice`, `EmptyState`, `Confetti`, `Screen`.
+`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper` (full width, or `compact` for a heading row), `Stat`, `ProgressRing` / `ProgressSquare`, `Choice` / `ChoicePill`, `EmptyState`, `Confetti`, `Screen`, `Sheet`, `ActionRow`.
+
+**One component per job.** When two screens show the same kind of thing, they use the same component, never a copy:
+
+| Job | Component |
+| --- | --- |
+| A screen's main call to action (Start, Save, Merge…) | `ActionButton` (`xl` main, `lg` secondary / in sheets) |
+| Actions pinned to the bottom of a screen, on a fade | `BottomBar` |
+| Header of a sheet-style screen (title + close/done) | `ModalHeader` |
+| "Are you sure?" before anything that can't be undone | `ConfirmDialog` |
+| Small-caps heading over a group | `Section` |
+| A number in a circle (exercise, step, merge pick) | `IndexBadge` |
+| Settings row with a switch | `SwitchRow` |
+| Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
+| A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
+| Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |
+| An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
 
 ## Motion (`src/lib/motion.ts`)
 

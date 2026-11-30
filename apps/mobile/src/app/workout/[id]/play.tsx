@@ -1,7 +1,7 @@
 import { grid } from '@/lib/grid';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, cn, Dialog } from 'heroui-native';
+import { cn } from 'heroui-native';
 import { Check, ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, Trophy, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Appearance, Platform, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
@@ -9,7 +9,9 @@ import Animated, { FadeIn, FadeOut, Keyframe, ReduceMotion, ZoomIn } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
+import { ActionButton } from '@/components/ui/action-button';
 import { Confetti } from '@/components/ui/confetti';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
 import { ProgressSquare } from '@/components/ui/progress-square';
 import { ProgressRing } from '@/components/ui/progress-ring';
@@ -21,7 +23,7 @@ import { RoundsBar } from '@/components/workout/rounds-bar';
 import { Sheet } from '@/components/ui/sheet';
 import { VideoClip } from '@/components/workout/video-clip';
 import { PhaseGlow } from '@/components/workout/phase-glow';
-import { BLOCK_LABEL, clock, distanceLabel, plural, workLabel } from '@/lib/format';
+import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from '@/lib/format';
 import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
@@ -31,7 +33,7 @@ import { usePlayer } from '@/lib/use-player';
 import { keepAlive } from '@/lib/feedback';
 import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-activity';
 import type { Exercise, Workout } from '@/lib/types';
-import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
+import { EquipmentTags } from '@/components/workout/equipment-tag';
 
 /** A paused workout keeps running in the background this long before iOS may freeze it. */
 const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
@@ -165,9 +167,7 @@ function Player() {
         <AppText variant="body" className="text-center text-muted">
           Add some in Edit workout, then start again.
         </AppText>
-        <Button size="lg" className="h-14 w-full rounded-full" onPress={() => router.back()}>
-          <Button.Label>Back</Button.Label>
-        </Button>
+        <ActionButton label="Back" onPress={() => router.back()} className="w-full" />
       </View>
     );
   }
@@ -191,7 +191,6 @@ function Player() {
   const paneW = wide && video ? Math.min(560, Math.round(width * 0.45)) : width;
   const ringSize = grid(Math.max(144, Math.min(paneW - 96, wide ? 360 : 280, (pageH || height * 0.5) - 248)));
   const workSteps = p.steps.filter((s) => s.kind === 'work').length;
-  const progress = p.steps.length ? p.index / p.steps.length : 0;
 
   const isRest = step?.kind === 'rest';
   // Reps and distance both have no timer: the number shows, and a tap moves on when done.
@@ -201,7 +200,7 @@ function Player() {
 
   const meta = step?.kind === 'work' ? [step.sets > 1 ? `Set ${step.set} of ${step.sets}` : null].filter(Boolean).join('  ·  ') : '';
 
-  const gear = exercise ? exerciseEquipment(exercise) : [];
+  const gear = exercise?.equipment ?? [];
   const side = step?.kind === 'work' && step.side ? (step.side === 'left' ? 'Left side' : 'Right side') : null;
   const title = isRest ? `Next: ${exercise?.name ?? 'Finish'}` : (exercise?.name ?? '');
   // Long names drop to a smaller size so the header keeps its fixed height and the timer never moves.
@@ -250,13 +249,13 @@ function Player() {
           </View>
         ) : (
           // Large: a ring like the timed moves, with a yellow sweep that goes round once a minute as you work.
-          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={120}>
+          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
             <DiscLabel size={size} text={big.unit} />
             <AppText variant="caption" className="mt-2" style={{ fontVariant: ['tabular-nums'] }}>
-              {p.paused ? `Paused · ${clock(p.repElapsed)}` : clock(p.repElapsed)}
+              {p.paused ? `Paused · ${stopwatch(p.repElapsed)}` : stopwatch(p.repElapsed)}
             </AppText>
           </ProgressRing>
         )}
@@ -277,6 +276,7 @@ function Player() {
             progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
+            endsAt={p.timerEndsAt}
           >
             {timerText(size)}
           </ProgressSquare>
@@ -287,6 +287,7 @@ function Player() {
             progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
+            endsAt={p.timerEndsAt}
           >
             {timerText(size)}
           </ProgressRing>
@@ -395,7 +396,7 @@ function Player() {
         </View>
         <View className="h-12 min-w-12 items-center justify-center rounded-full bg-default px-4">
           <AppText variant="label" className="text-accent" style={{ fontVariant: ['tabular-nums'] }}>
-            {clock(p.elapsed)}
+            {stopwatch(p.elapsed)}
           </AppText>
         </View>
       </View>
@@ -487,33 +488,19 @@ function Player() {
         {exercise ? <ExerciseDetails exercise={exercise} /> : null}
       </Sheet>
 
-      <Dialog isOpen={confirmExit} onOpenChange={setConfirmExit}>
-        <Dialog.Portal>
-          <Dialog.Overlay />
-          <Dialog.Content>
-            <Dialog.Title>End this workout?</Dialog.Title>
-            <Dialog.Description>
-              You’ve done {plural(p.workDone, 'move')} in {clock(p.elapsed)}.
-            </Dialog.Description>
-            <View className="mt-5 gap-3">
-              <Button
-                size="lg"
-                variant="danger"
-                onPress={() => {
-                  setConfirmExit(false);
-                  record(false);
-                  router.back();
-                }}
-              >
-                End workout
-              </Button>
-              <Button size="lg" variant="secondary" onPress={() => setConfirmExit(false)}>
-                Keep going
-              </Button>
-            </View>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmExit}
+        title="End this workout?"
+        body={`You’ve done ${plural(p.workDone, 'move')} in ${stopwatch(p.elapsed)}.`}
+        confirmLabel="End workout"
+        cancelLabel="Keep going"
+        onConfirm={() => {
+          setConfirmExit(false);
+          record(false);
+          router.back();
+        }}
+        onCancel={() => setConfirmExit(false)}
+      />
     </View>
   );
 }
@@ -586,7 +573,7 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
               </AppText>
               {firstMeta ? ` · ${firstMeta}` : ''}
             </AppText>
-            <EquipmentTags items={exerciseEquipment(first.exercise)} className="mt-2" />
+            <EquipmentTags items={first.exercise.equipment} className="mt-2" />
           </View>
         ) : null}
       </View>
@@ -705,7 +692,7 @@ function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: 
       </Animated.View>
       <View className="mt-8 w-full flex-row gap-3">
         <View className="flex-1 items-center gap-1 rounded-3xl bg-surface py-5">
-          <AppText variant="display">{clock(elapsed)}</AppText>
+          <AppText variant="display">{stopwatch(elapsed)}</AppText>
           <AppText variant="caption">Time</AppText>
         </View>
         <View className="flex-1 items-center gap-1 rounded-3xl bg-surface py-5">
@@ -713,9 +700,7 @@ function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: 
           <AppText variant="caption">Moves done</AppText>
         </View>
       </View>
-      <Button size="lg" className="mt-8 h-16 w-full rounded-full" onPress={onClose}>
-        <Button.Label className="text-[18px] leading-[24px]">Done</Button.Label>
-      </Button>
+      <ActionButton label="Done" onPress={onClose} className="mt-8 w-full" />
     </View>
   );
 }

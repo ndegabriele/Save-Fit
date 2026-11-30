@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, cn, Input, Label, TextArea, TextField, Description } from 'heroui-native';
+import { cn, Input, Label, TextArea, TextField, Description } from 'heroui-native';
 import { Check, ClipboardPaste, Info, Link2, Sparkles, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
@@ -17,7 +17,9 @@ import Animated, {
   withTiming,
   ZoomIn,
 } from 'react-native-reanimated';
+import { ActionButton } from '@/components/ui/action-button';
 import { Icon } from '@/components/ui/icon';
+import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
 import { AppText } from '@/components/ui/text';
@@ -25,7 +27,7 @@ import { hasServer, STAGE_COPY, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { DURATION, EASE_OUT } from '@/lib/motion';
-import { useStore, useWorkout } from '@/lib/store';
+import { useWorkout } from '@/lib/store';
 import { useColor } from '@/lib/theme';
 
 // iOS builds from a free Apple ID leave out the share extension (see app.config.ts).
@@ -91,10 +93,7 @@ export default function ImportScreen() {
 
   return (
     <Screen top={false} className="pt-8">
-      <View className="flex-row items-center justify-between px-5 pb-2">
-        <AppText variant="title">Save a workout</AppText>
-        <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
-      </View>
+      <ModalHeader title="Save a workout" action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
 
       {workoutId ? (
         <Progress
@@ -156,10 +155,7 @@ export default function ImportScreen() {
           ) : null}
           {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
 
-          <Button size="lg" onPress={submit} isDisabled={busy || !hasServer()} className="h-16">
-            <Icon icon={Link2} size={20} color="accent-foreground" />
-            <Button.Label className="text-[16px] leading-[24px]">{busy ? 'Sending…' : 'Save workout'}</Button.Label>
-          </Button>
+          <ActionButton icon={Link2} label={busy ? 'Sending…' : 'Save workout'} onPress={submit} isDisabled={busy || !hasServer()} />
         </ScrollView>
       )}
     </Screen>
@@ -210,14 +206,8 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
         ))}
       </View>
       <View className="mt-auto gap-3 pt-4">
-        {stage === 'done' ? (
-          <Button size="lg" className="h-16" onPress={onDone}>
-            <Button.Label className="text-[16px] leading-[24px]">Open workout</Button.Label>
-          </Button>
-        ) : null}
-        <Button size="lg" variant="tertiary" className="h-14" onPress={onLibrary}>
-          <Button.Label className="text-foreground">Back to library</Button.Label>
-        </Button>
+        {stage === 'done' ? <ActionButton label="Open workout" onPress={onDone} /> : null}
+        <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
       </View>
     </ScrollView>
   );

@@ -1,10 +1,10 @@
 import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
-import { Button } from 'heroui-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActionButton } from '@/components/ui/action-button';
 import { Icon } from '@/components/ui/icon';
 import { ChevronLeft, ChevronRight, RotateCcw, X } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
@@ -21,9 +21,11 @@ const FRAME_COUNT = 10;
 /** Shortest clip the handles allow. */
 const MIN_LEN = 0.5;
 
+/** "0:07.4". Rounded to tenths first, so 59.96 s reads 1:00.0, not 0:60.0. */
 const fmt = (t: number) => {
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
+  const tenths = Math.round(t * 10);
+  const m = Math.floor(tenths / 600);
+  const s = (tenths - m * 600) / 10;
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 };
 
@@ -172,7 +174,7 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
 
       {/* Filmstrip of the whole video, the kept part framed, the rest dimmed. */}
       <View className="mx-4" style={{ height: STRIP_H + 8 }}>
-        <View className="absolute flex-row overflow-hidden rounded-[10px] bg-white/10" style={{ left: HANDLE_W, right: HANDLE_W, top: 4, height: STRIP_H }}>
+        <View className="absolute flex-row overflow-hidden rounded-[12px] bg-white/10" style={{ left: HANDLE_W, right: HANDLE_W, top: 4, height: STRIP_H }}>
           {thumbs.map((t, i) => (
             <Image key={i} source={t} style={{ width: trackW / FRAME_COUNT, height: STRIP_H }} contentFit="cover" />
           ))}
@@ -189,7 +191,7 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
             />
             {/* Playhead while it loops. */}
             {!dragging ? (
-              <View pointerEvents="none" className="absolute rounded-full bg-white" style={{ left: HANDLE_W + toX(Math.min(Math.max(now, range.start), range.end)) - 1.5, width: 3, top: 0, height: STRIP_H + 8 }} />
+              <View pointerEvents="none" className="absolute rounded-full bg-white" style={{ left: HANDLE_W + toX(Math.min(Math.max(now, range.start), range.end)) - 2, width: 4, top: 0, height: STRIP_H + 8 }} />
             ) : null}
             <Handle side="start" x={toX(range.start)} color={accent} handlers={startPan.panHandlers} />
             <Handle side="end" x={HANDLE_W + toX(range.end)} color={accent} handlers={endPan.panHandlers} />
@@ -198,9 +200,7 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
       </View>
 
       <View className="px-4 pt-6">
-        <Button size="lg" className="h-14 rounded-full" isDisabled={!range} onPress={() => range && (haptic.success(), onSave(range))}>
-          <Button.Label>Save clip</Button.Label>
-        </Button>
+        <ActionButton size="lg" label="Save clip" isDisabled={!range} onPress={() => range && (haptic.success(), onSave(range))} />
       </View>
     </View>
   );
@@ -219,7 +219,7 @@ function Handle({ side, x, color, handlers }: { side: 'start' | 'end'; x: number
       style={{ left: x - (TOUCH_W - HANDLE_W) / 2, top: -8, width: TOUCH_W, height: STRIP_H + 24 }}
     >
       <View className="items-center justify-center" style={{ width: HANDLE_W, height: STRIP_H + 8, backgroundColor: color, ...r }}>
-        <Icon icon={side === 'start' ? ChevronLeft : ChevronRight} size={14} color="accent-foreground" weight="bold" />
+        <Icon icon={side === 'start' ? ChevronLeft : ChevronRight} size={12} color="accent-foreground" weight="bold" />
       </View>
     </View>
   );

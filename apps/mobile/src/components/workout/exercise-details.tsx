@@ -4,7 +4,8 @@ import { Icon } from '@/components/ui/icon';
 import { Check, X } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import type { Exercise } from '@/lib/types';
-import { exerciseEquipment } from './equipment-tag';
+import { IndexBadge } from '@/components/ui/index-badge';
+import { Section } from '@/components/ui/section';
 
 /**
  * How to do an exercise, always in the same order so every exercise reads the same way:
@@ -17,7 +18,7 @@ import { exerciseEquipment } from './equipment-tag';
  * Used in the workout page's accordion and the player's "how to".
  */
 export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
-  const equipment = exerciseEquipment(exercise);
+  const equipment = exercise.equipment;
   const details: [string, string | null | undefined][] = [
     ['Load', exercise.load],
     ['Tempo', exercise.tempo],
@@ -35,11 +36,7 @@ export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
           <View className="gap-3">
             {exercise.steps.map((step, i) => (
               <View key={i} className="flex-row gap-3">
-                <View className="size-6 items-center justify-center rounded-full bg-foreground">
-                  <AppText variant="label" className="text-[12px] leading-[16px] text-background">
-                    {i + 1}
-                  </AppText>
-                </View>
+                <IndexBadge n={i + 1} size={24} inverse />
                 <AppText variant="body" className="flex-1">
                   {step}
                 </AppText>
@@ -90,15 +87,6 @@ export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
           <AppText variant="body">{exercise.notes}</AppText>
         </Section>
       ) : null}
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-3">
-      <AppText variant="overline">{title}</AppText>
-      {children}
     </View>
   );
 }

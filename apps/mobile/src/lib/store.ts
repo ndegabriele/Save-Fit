@@ -1,7 +1,8 @@
 import type { Mode, Palette } from './palettes';
 import { kv } from './kv';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
+import { debouncedJSONStorage } from './persist';
 import { uid } from './id';
 import { mergeWorkouts } from './merge';
 import { mergeSides, normalizeDraft, type WorkoutDraft } from './normalize';
@@ -48,6 +49,8 @@ interface State {
   inbox: string[];
   dismissLink: (url: string) => void;
   seedSamples: () => void;
+  /** Adds back any sample workout that isn't in the library; returns how many. */
+  addMissingSamples: () => number;
   addProcessing: (input: { url?: string | null; text?: string | null; jobId: string }) => string;
   completeImport: (id: string, draft: WorkoutDraft) => void;
   failImport: (id: string, error: string) => void;
@@ -104,6 +107,16 @@ export const useStore = create<State>()(
           normalizeDraft(draft, { id: uid(), createdAt: now - i * 60_000, timesCompleted: 0 }, uid, now - i * 60_000),
         );
         set({ workouts: [...get().workouts, ...samples], seeded: true });
+      },
+
+      addMissingSamples: () => {
+        const have = new Set(get().workouts.map((w) => w.title));
+        const now = Date.now();
+        const missing = SAMPLE_WORKOUTS.filter((d) => d.title && !have.has(d.title)).map((draft, i) =>
+          normalizeDraft(draft, { id: uid(), createdAt: now - i * 60_000, timesCompleted: 0 }, uid, now - i * 60_000),
+        );
+        if (missing.length) set({ workouts: [...get().workouts, ...missing], seeded: true });
+        return missing.length;
       },
 
       addProcessing: ({ url, text, jobId }) => {
@@ -181,6 +194,9 @@ export const useStore = create<State>()(
           updatedAt: now,
           timesCompleted: 0,
           lastPlayedAt: null,
+          // A copy starts fresh: not a favourite, nothing left to review.
+          favorite: false,
+          needsReview: false,
         };
         set({ workouts: [copy, ...get().workouts] });
         return copy.id;
@@ -207,7 +223,7 @@ export const useStore = create<State>()(
     {
       name: 'save-fit',
       version: 3,
-      storage: createJSONStorage(() => kv),
+      storage: debouncedJSONStorage(kv),
       // v1 had a single `sound` switch: it now drives the sound effects.
       migrate: (persisted, version) => {
         const p = persisted as { settings?: Partial<Settings> & { sound?: boolean } };

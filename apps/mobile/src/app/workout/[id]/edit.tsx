@@ -1,14 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Input, Label, TextField, useToast } from 'heroui-native';
+import { Input, Label, TextField, useToast } from 'heroui-native';
 import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from '@/components/ui/icons';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '@/components/ui/icon';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
-import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Choice } from '@/components/ui/choice';
 import { ExerciseCard } from '@/components/workout/exercise-card';
@@ -19,6 +19,9 @@ import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
 import { useStore, useWorkout } from '@/lib/store';
 import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
+
+/** One-tap rests between exercises, beside the stepper. */
+const REST_PRESETS = [0, 10, 15, 20, 30, 45] as const;
 
 const reorder = LinearTransition.duration(DURATION.base).easing(EASE_IN_OUT);
 
@@ -42,6 +45,15 @@ export default function EditWorkout() {
   // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.
   const original = useRef(workout);
   const [open, setOpen] = useState<string | null>(null);
+  // Edits save as you go, so leaving (swipe back, Save) with the title cleared would keep a blank
+  // name in the library: put the old one back.
+  useEffect(
+    () => () => {
+      const w = useStore.getState().workouts.find((x) => x.id === id);
+      if (w && !w.title.trim()) useStore.getState().update(w.id, (x) => ({ ...x, title: original.current?.title || 'Saved workout' }));
+    },
+    [id],
+  );
   if (!workout) return <View className="flex-1 bg-background" />;
 
   const cancel = () => {
@@ -170,31 +182,13 @@ export default function EditWorkout() {
                   format={(v) => (v ? shortDuration(v) : 'None')}
                   onChange={(restSec) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec })) }))}
                 />
-                <View className="flex-row gap-2">
-                  {[0, 10, 15, 20, 30, 45].map((sec) => {
-                    const on = block.exercises.every((e) => e.restSec === sec);
-                    return (
-                      <Tappable
-                        key={sec}
-                        className="flex-1"
-                        feedback="select"
-                        accessibilityLabel={sec ? `${sec} seconds rest` : 'No rest'}
-                        accessibilityState={{ selected: on }}
-                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec: sec })) }))}
-                      >
-                        <View
-                          className={
-                            on ? 'h-10 items-center justify-center rounded-full bg-foreground' : 'h-10 items-center justify-center rounded-full bg-default'
-                          }
-                        >
-                          <AppText variant="label" className={on ? 'text-[12px] leading-[16px] text-background' : 'text-[12px] leading-[16px]'}>
-                            {sec ? `${sec}s` : 'None'}
-                          </AppText>
-                        </View>
-                      </Tappable>
-                    );
-                  })}
-                </View>
+                <Choice<number>
+                  fill
+                  value={block.exercises.every((e) => e.restSec === exerciseRest(block)) ? exerciseRest(block) : null}
+                  options={REST_PRESETS}
+                  format={(sec) => (sec ? `${sec}s` : 'None')}
+                  onChange={(restSec) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec })) }))}
+                />
               </View>
             ) : null}
 
@@ -238,26 +232,17 @@ export default function EditWorkout() {
                 />
               </Animated.View>
             ))}
-            <Button variant="tertiary" onPress={() => addExercise(block.id)}>
-              <Icon icon={Plus} size={20} />
-              <Button.Label className="text-foreground">Add exercise</Button.Label>
-            </Button>
+            <ActionButton variant="tertiary" size="lg" icon={Plus} label="Add exercise" onPress={() => addExercise(block.id)} />
           </Animated.View>
         ))}
 
-        <Button variant="tertiary" size="lg" onPress={addBlock}>
-          <Icon icon={Plus} size={20} />
-          <Button.Label className="text-foreground">Add a part</Button.Label>
-        </Button>
+        <ActionButton variant="tertiary" size="lg" icon={Plus} label="Add a part" onPress={addBlock} />
       </ScrollView>
 
       {/* Save, pinned like Start workout on the workout page. */}
-      <View className="absolute inset-x-0 bottom-0 bg-background px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
-        <Button size="lg" className="h-16 rounded-full" onPress={save} isDisabled={!workout.title.trim()}>
-          <Icon icon={Check} size={20} color="accent-foreground" />
-          <Button.Label className="text-[16px] leading-[24px]">{isNew ? 'Save workout' : 'Save changes'}</Button.Label>
-        </Button>
-      </View>
+      <BottomBar>
+        <ActionButton icon={Check} label={isNew ? 'Save workout' : 'Save changes'} onPress={save} isDisabled={!workout.title.trim()} />
+      </BottomBar>
     </View>
   );
 }

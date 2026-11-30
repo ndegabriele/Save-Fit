@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { mediaUrl } from './api';
 import { keepAlive, setWorkoutMuted } from './feedback';
-import { distanceLabel, clock } from './format';
+import { distanceLabel, stopwatch } from './format';
 import type { Step } from './sequence';
 import type { Workout } from './types';
 import type { usePlayer } from './use-player';
@@ -140,7 +140,7 @@ function snapshot(workout: Workout, p: Player): Omit<Snapshot, 'muted'> {
   if (p.phase === 'done') {
     return {
       title: 'Workout done',
-      detail: `${p.workDone} of ${total} moves · ${clock(p.elapsed)}`,
+      detail: `${p.workDone} of ${total} moves · ${stopwatch(p.elapsed)}`,
       phase: 'done',
       paused: false,
       position: total,

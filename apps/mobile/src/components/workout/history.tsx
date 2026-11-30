@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Check, ChevronRight, History } from '@/components/ui/icons';
+import { Section } from '@/components/ui/section';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { CATEGORY_LABEL, clock, dateLabel, spentTime, timeOfDay } from '@/lib/format';
@@ -87,17 +88,18 @@ export function WorkoutHistory({ workoutId }: { workoutId: string }) {
   const avg = finished.length ? finished.reduce((n, s) => n + s.activeSec, 0) / finished.length : null;
 
   return (
-    <View className="gap-3">
-      <View className="flex-row items-center justify-between">
-        <AppText variant="overline">History</AppText>
-        {sessions.length > 3 ? (
+    <Section
+      title="History"
+      right={
+        sessions.length > 3 ? (
           <Tappable onPress={() => router.push({ pathname: '/history', params: { workoutId } })} feedback="select" accessibilityLabel="See all sessions" hitSlop={8}>
             <AppText variant="label" className="text-muted">
               See all {sessions.length}
             </AppText>
           </Tappable>
-        ) : null}
-      </View>
+        ) : undefined
+      }
+    >
 
       {sessions.length ? (
         <>
@@ -122,7 +124,7 @@ export function WorkoutHistory({ workoutId }: { workoutId: string }) {
           </AppText>
         </View>
       )}
-    </View>
+    </Section>
   );
 }
 
