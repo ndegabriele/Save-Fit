@@ -38,7 +38,7 @@ export const COACHES: { id: Coach; name: string }[] = [
 /**
  * What the last 5 seconds sound like.
  *  - count: a move running out; the coach says 5, 4, 3, 2, 1 over the ticks.
- *  - readySet: before a move starts (start, get-ready, rest), ticks from 5, "ready" on 2 and "set" on 1;
+ *  - readySet: before a move starts (get-ready, rest), ticks from 5, "ready" on 2 and "set" on 1;
  *    the start beep at zero is the "go".
  */
 export type CountdownKind = 'count' | 'readySet';
