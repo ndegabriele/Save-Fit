@@ -15,7 +15,6 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
 import { useClipPosters } from '@/components/workout/clip-posters';
-import { CAT_ICON } from '@/components/workout/thumb';
 import { VideoClip } from '@/components/workout/video-clip';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration, workLabel } from '@/lib/format';
 import { grid } from '@/lib/grid';
@@ -85,7 +84,6 @@ export default function WorkoutPreview() {
   // Cards are 3:4 and show a bit of the next one, so it's clear the row scrolls.
   const cardW = grid(Math.min(width * 0.52, 260));
   const cardH = grid((cardW * 4) / 3);
-  const coachW = grid(Math.max(148, cardW * 0.72));
 
   // Left edge of every card, so the row can snap to them and stop a clip that scrolls away.
   const layout = useMemo(() => {
@@ -94,8 +92,6 @@ export default function WorkoutPreview() {
     let x = 0;
     groups.forEach((g, gi) => {
       if (gi > 0) x += GROUP_GAP - GAP;
-      offsets.push(x);
-      x += coachW + GAP;
       for (const it of g.items) {
         offsets.push(x);
         spans.set(it.key, [x, x + cardW]);
@@ -103,7 +99,7 @@ export default function WorkoutPreview() {
       }
     });
     return { offsets, spans };
-  }, [groups, cardW, coachW]);
+  }, [groups, cardW]);
 
   const viewW = width - SIDE;
   const scrollX = useRef(0);
@@ -132,11 +128,6 @@ export default function WorkoutPreview() {
               <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
             </View>
             <AppText variant="hero">{workout.title}</AppText>
-            {workout.summary ? (
-              <AppText variant="body" className="text-foreground/80" numberOfLines={4}>
-                {workout.summary}
-              </AppText>
-            ) : null}
           </View>
         </View>
 
@@ -156,10 +147,8 @@ export default function WorkoutPreview() {
               key={g.key + gi}
               group={g}
               index={gi}
-              total={groups.length}
               cardW={cardW}
               cardH={cardH}
-              coachW={coachW}
               playing={playing}
               onToggle={(key) => setPlaying((p) => (p === key ? null : key))}
             />
@@ -193,19 +182,15 @@ export default function WorkoutPreview() {
 function GroupRow({
   group,
   index,
-  total,
   cardW,
   cardH,
-  coachW,
   playing,
   onToggle,
 }: {
   group: Group;
   index: number;
-  total: number;
   cardW: number;
   cardH: number;
-  coachW: number;
   playing: string | null;
   onToggle: (key: string) => void;
 }) {
@@ -214,12 +199,10 @@ function GroupRow({
     group.items.map((it) => it.ex.clip),
   );
   return (
-    <View className="flex-row" style={{ gap: GAP, marginLeft: index > 0 ? GROUP_GAP : 0 }}>
-      {index > 0 ? (
-        // The break between two coaches' parts.
-        <View className="absolute w-[2px] rounded-full bg-separator" style={{ left: -GROUP_GAP / 2 - 1, top: 24, height: cardH - 48 }} />
-      ) : null}
-      <CoachCard group={group} part={total > 1 ? index + 1 : null} total={total} width={coachW} height={cardH} />
+    // Each coach's part: their name and handle on top, then their moves. A merged workout has one per source.
+    <View className="gap-3" style={{ marginLeft: index > 0 ? GROUP_GAP : 0 }}>
+      <CoachLine creator={group.creator} />
+      <View className="flex-row" style={{ gap: GAP }}>
       {group.items.map((it, i) => (
         <MoveCard
           key={it.key}
@@ -234,42 +217,27 @@ function GroupRow({
           height={cardH}
         />
       ))}
+      </View>
     </View>
   );
 }
 
-/** Opens each coach's part: who it's from, and for a merged workout which of their workouts. */
-function CoachCard({ group, part, total, width, height }: { group: Group; part: number | null; total: number; width: number; height: number }) {
-  const c = group.creator;
-  const name = c?.name || c?.handle?.replace(/^@/, '') || 'Your workout';
-  const handle = c?.handle && c.handle.replace(/^@/, '') !== c.name ? (c.handle.startsWith('@') ? c.handle : `@${c.handle}`) : null;
+/** Who a part is from, inline above its moves: avatar, name, handle. */
+function CoachLine({ creator: c }: { creator: Creator | null }) {
+  if (!c) return null;
+  const name = c.name || c.handle?.replace(/^@/, '') || 'Coach';
+  const handle = c.handle && c.handle.replace(/^@/, '') !== c.name ? (c.handle.startsWith('@') ? c.handle : `@${c.handle}`) : null;
   return (
-    <View className="justify-between rounded-[28px] bg-surface p-4 shadow-surface" style={{ width, height }} accessible accessibilityLabel={`${part ? `Part ${part} of ${total}, ` : ''}from ${name}`}>
-      <View className="gap-3">
-        {c ? <CreatorAvatar creator={c} size={48} className="border-0" /> : null}
-        <View>
-          <AppText variant="headline" numberOfLines={2}>
-            {name}
-          </AppText>
-          {handle ? (
-            <AppText variant="caption" numberOfLines={1}>
-              {handle}
-            </AppText>
-          ) : null}
-        </View>
-      </View>
-      <View className="gap-1">
-        {part ? <AppText variant="overline">Part {part} of {total}</AppText> : <AppText variant="overline">Coach</AppText>}
-        {group.title ? (
-          <AppText variant="label" numberOfLines={3}>
-            {group.title}
-          </AppText>
-        ) : null}
-        <AppText variant="caption">
-          {plural(group.items.length, 'move')}
-          {group.rounds > 1 ? ` · ${plural(group.rounds, 'round')}` : ''}
+    <View className="flex-row items-center gap-2 px-1" accessible accessibilityLabel={`From ${name}`}>
+      <CreatorAvatar creator={c} size={28} className="border-0" />
+      <AppText variant="label" numberOfLines={1}>
+        {name}
+      </AppText>
+      {handle ? (
+        <AppText variant="label" numberOfLines={1} className="shrink text-muted">
+          {handle}
         </AppText>
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -306,9 +274,7 @@ function MoveCard({
         ) : poster ? (
           <Image source={poster} style={{ width, height }} contentFit="cover" transition={160} />
         ) : (
-          <View className={cn('flex-1 items-center justify-center', CATEGORY_BG[category])}>
-            <Icon icon={CAT_ICON[category]} size={grid(width * 0.28)} color={`cat-${category}-ink`} />
-          </View>
+          <View className={cn('flex-1', CATEGORY_BG[category])} />
         )}
         <NumberBadge n={n} onMedia />
         <View className="absolute bottom-4 left-4 size-14 items-center justify-center rounded-full bg-black/50">
@@ -317,25 +283,11 @@ function MoveCard({
       </View>
     </Tappable>
   ) : (
-    // No clip: a calm tile in the workout's colour that still says what to do.
-    <View className={cn('overflow-hidden rounded-[28px] p-4', CATEGORY_BG[category])} style={{ width, height }} accessible accessibilityLabel={`${ex.name}, no video`}>
-      <NumberBadge n={n} />
-      <View className="flex-1 items-center justify-center gap-3">
-        <Icon icon={CAT_ICON[category]} size={grid(width * 0.2)} color={`cat-${category}-ink`} />
-        <AppText variant="number" className={cn('text-center text-[32px] leading-[36px]', CATEGORY_INK[category])}>
-          {ex.mode === 'reps' ? `${ex.reps}` : workLabel(ex)}
-        </AppText>
-        {ex.mode === 'reps' ? <AppText variant="label" className={cn('-mt-2', CATEGORY_INK[category])}>reps</AppText> : null}
-      </View>
-      {ex.cues[0] || ex.steps[0] ? (
-        <AppText variant="label" numberOfLines={3} className={CATEGORY_INK[category]}>
-          {ex.cues[0] ?? ex.steps[0]}
-        </AppText>
-      ) : (
-        <AppText variant="caption" className={cn('opacity-80', CATEGORY_INK[category])}>
-          No clip for this move
-        </AppText>
-      )}
+    // No clip: just the move's name on a tile in the workout's colour.
+    <View className={cn('items-center justify-center overflow-hidden rounded-[28px] p-5', CATEGORY_BG[category])} style={{ width, height }} accessible accessibilityLabel={`${ex.name}, no video`}>
+      <AppText variant="title" numberOfLines={4} className={cn('text-center', CATEGORY_INK[category])}>
+        {ex.name}
+      </AppText>
     </View>
   );
 
