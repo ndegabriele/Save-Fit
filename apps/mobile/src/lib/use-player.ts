@@ -21,6 +21,10 @@ export interface PlayerState {
   remaining: number;
   /** Seconds the current phase lasts (for the ring). */
   phaseTotal: number;
+  /** When the running timer reaches 0 (epoch ms); null while paused or untimed. */
+  timerEndsAt: number | null;
+  /** Bumps whenever the timer's end moves (start, pause, resume, +time). */
+  timerRev: number;
   /** Seconds spent on the current reps step. */
   repElapsed: number;
   /** Active workout time, excluding pauses. */
@@ -275,6 +279,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     paused,
     remaining,
     phaseTotal: phaseTotal.current,
+    timerEndsAt: timed && !paused ? endsAt.current : null,
+    timerRev,
     repElapsed: step?.kind === 'work' && step.mode !== 'time' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
     elapsed: activeMs.current / 1000,
     workDone,

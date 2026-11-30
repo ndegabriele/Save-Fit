@@ -15,6 +15,7 @@
     "verify": "expo export --platform android --output-dir dist"
   },
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@expo-google-fonts/bricolage-grotesque": "^0.4.1",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~58.0.14",

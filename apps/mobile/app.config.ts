@@ -20,6 +20,9 @@ const config: ExpoConfig = {
   ios: {
     // Free Apple IDs need a bundle id nobody else has registered; override with IOS_BUNDLE_ID if Xcode says it's taken.
     bundleIdentifier: process.env.IOS_BUNDLE_ID || 'app.savefit.mobile',
+    // Optional: your Apple team id (Xcode → Signing & Capabilities). With it, prebuild signs the
+    // Live Activity extension with the same team as the app, so there's nothing to pick in Xcode.
+    ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
     supportsTablet: true,
     infoPlist: {
       // The import server runs on your computer over plain HTTP on the local network.
@@ -39,6 +42,10 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    // Workout Live Activity (Lock Screen + Dynamic Island): the widget target in targets/workout-activity
+    // and the app side (Info.plist flag + the button intents).
+    '@bacons/apple-targets',
+    './plugins/with-workout-activity',
     'expo-sqlite',
     'expo-video',
     'expo-audio',

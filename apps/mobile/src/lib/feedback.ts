@@ -73,7 +73,9 @@ async function ensureAudio() {
   audioReady = true;
   try {
     // Play over the user's music (ducking it) and in silent mode, like every interval timer does.
-    await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers' });
+    // shouldPlayInBackground: cues keep sounding with the app closed or the phone locked mid-workout
+    // (the Live Activity shows the workout there); see keepAlive below.
+    await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers', shouldPlayInBackground: true });
   } catch {}
 }
 
@@ -216,6 +218,31 @@ export const countdown = {
     playing = [];
     // Rewind now, so the next countdown starts without waiting on a seek.
     for (const p of was) if (p) halt(p);
+  },
+};
+
+/**
+ * Keeps the workout clock running while the app is in the background (Lock Screen, another app).
+ * iOS freezes a backgrounded app within seconds unless it's playing audio, so during a workout a
+ * second of silence loops quietly. The player's timers, cues and the Live Activity then stay live,
+ * the way interval-timer apps work. It's silent, so it never affects other apps' sound beyond the
+ * workout's usual ducking.
+ */
+let silence: AudioPlayer | null = null;
+export const keepAlive = {
+  start() {
+    void ensureAudio();
+    try {
+      silence ??= createAudioPlayer(require('../../assets/sounds/silence.wav'), { keepAudioSessionActive: true });
+      silence.loop = true;
+      silence.volume = 1;
+      if (!silence.playing) silence.play();
+    } catch {}
+  },
+  stop() {
+    try {
+      if (silence?.playing) silence.pause();
+    } catch {}
   },
 };
 

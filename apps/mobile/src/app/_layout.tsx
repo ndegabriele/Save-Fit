@@ -12,6 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect } from 'react';
+import { endStaleLiveActivity } from '@/lib/live-activity';
 import { Dimensions, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
@@ -44,6 +45,8 @@ function ThemeSync() {
 export default function RootLayout() {
   // Fetch the workout sounds early so the first countdown starts on time.
   useEffect(() => preloadAudio(), []);
+  // A workout's Live Activity left on the Lock Screen when the app was quit mid-workout.
+  useEffect(() => endStaleLiveActivity(), []);
 
   const [fontsReady, fontError] = useFonts({
     'Inter-Regular': Inter_400Regular,

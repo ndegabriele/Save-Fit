@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, cn, Dialog } from 'heroui-native';
 import { Check, ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, Trophy, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Appearance, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Appearance, Platform, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -25,11 +25,16 @@ import { BLOCK_LABEL, clock, distanceLabel, plural, workLabel } from '@/lib/form
 import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
-import { useVoiceCommands } from '@/lib/voice-commands';
+import { useVoiceCommands, type VoiceCommand } from '@/lib/voice-commands';
 import { saveToHealth } from '@/lib/health';
 import { usePlayer } from '@/lib/use-player';
+import { keepAlive } from '@/lib/feedback';
+import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-activity';
 import type { Exercise, Workout } from '@/lib/types';
 import { EquipmentTags, exerciseEquipment } from '@/components/workout/equipment-tag';
+
+/** A paused workout keeps running in the background this long before iOS may freeze it. */
+const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
 
 export default function PlayScreen() {
   // The player is always dark: high contrast, calm, readable from the floor.
@@ -108,10 +113,12 @@ function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.phase]);
 
-  // Hands-free: "play", "pause", "next", "previous" (Settings → Voice commands; app build only).
-  useVoiceCommands(settings.voiceCommands && p.phase !== 'done' && p.phase !== 'ready', (cmd) => {
+  // Hands-free and off-screen controls share one meaning for play / pause / next / previous.
+  const control = (cmd: VoiceCommand | LiveActivityAction) => {
+    if (p.phase === 'done' || p.phase === 'ready') return;
     const starting = p.phase === 'intro' || p.phase === 'countdown';
-    if (cmd === 'play') {
+    if (cmd === 'toggle') p.togglePause();
+    else if (cmd === 'play') {
       if (p.paused) p.togglePause();
       else if (starting) p.goNow();
     } else if (cmd === 'pause') {
@@ -120,7 +127,31 @@ function Player() {
       if (starting) p.goNow();
       else p.next();
     } else p.prev();
-  });
+  };
+
+  // Hands-free: "play", "pause", "next", "previous" (Settings → Voice commands; app build only).
+  useVoiceCommands(settings.voiceCommands && p.phase !== 'done' && p.phase !== 'ready', control);
+
+  // Lock Screen / Dynamic Island, with previous, play-pause and next buttons (iOS app build only).
+  useWorkoutLiveActivity(workout, p, control);
+
+  // Keep the clock running when the app goes to the background or the phone locks (iOS freezes
+  // silent apps). Stops when the workout ends, and after a long pause so a forgotten workout
+  // doesn't keep the phone awake; resuming (on screen or from the Lock Screen) starts it again.
+  const live = p.phase !== 'ready' && p.phase !== 'done';
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !live) return;
+    if (!p.paused) {
+      keepAlive.start();
+      return;
+    }
+    const id = setTimeout(keepAlive.stop, PAUSE_KEEP_ALIVE_MS);
+    return () => clearTimeout(id);
+  }, [live, p.paused]);
+  useEffect(() => () => keepAlive.stop(), []);
+  useEffect(() => {
+    if (!live) keepAlive.stop();
+  }, [live]);
 
   if (!workout) return <View className="flex-1 bg-background" />;
 

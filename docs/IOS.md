@@ -9,7 +9,8 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
    ```
    This creates the `ios/` folder (it's not committed; recreate it whenever native settings change).
 2. Open `apps/mobile/ios/SaveFit.xcworkspace` in Xcode (the .xcworkspace, not the .xcodeproj).
-3. Click the **SaveFit** project → **SaveFit** target → **Signing & Capabilities**: tick *Automatically manage signing* and pick your **Personal Team**. If Xcode says the bundle identifier is taken, re-run step 1 with `IOS_BUNDLE_ID=com.yourname.savefit npx expo prebuild -p ios --clean`.
+3. Click the **SaveFit** project → **SaveFit** target → **Signing & Capabilities**: tick *Automatically manage signing* and pick your **Personal Team**. Do the same for the **WorkoutActivity** target (the Lock Screen / Dynamic Island workout). If Xcode says the bundle identifier is taken, re-run step 1 with `IOS_BUNDLE_ID=com.yourname.savefit npx expo prebuild -p ios --clean`.
+   Tip: put your team id in front of the prebuild command (`APPLE_TEAM_ID=XXXXXXXXXX npx expo prebuild -p ios --clean`; the id is shown in Xcode under Signing & Capabilities → Team) and both targets come out signed already.
 4. On the iPhone turn on **Settings → Privacy & Security → Developer Mode** (it restarts). Plug it in, pick it as the run destination in Xcode's toolbar and press **Run** (⌘R).
 5. The first launch is blocked until you trust the developer: **Settings → General → VPN & Device Management → your Apple ID → Trust**.
 
@@ -18,7 +19,19 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
 **What's different from Expo Go**
 - Voice commands work (they need this build). iOS asks for the microphone and speech recognition the first time you turn them on.
 - The share sheet ("Share → Save Fit") is off for now: it needs an App Group, which free Apple IDs can't sign. Until then, copy the link in Instagram or TikTok and use the paste button on the import screen (the app's tip says so too). See *Turning on the share sheet* below once you have a paid account.
+- During a workout, the current move shows on the Lock Screen and in the Dynamic Island once you leave the app or lock the phone (see *Workout on the Lock Screen* below).
 - The import server is reached over your local network: iOS asks for Local Network access the first time. Allow it, or imports can't reach the server.
+
+## Workout on the Lock Screen and in the Dynamic Island
+
+While a workout plays, Save Fit shows a Live Activity: the move's name, set and side (or what's next during a rest), the timer or rep count, a small still from the coach's clip, and previous / play-pause / next buttons that drive the player. It needs iOS 17 or later and works with a free Apple ID (no App Group).
+
+- It comes from the **WorkoutActivity** target, so it only exists in an Xcode build, not in Expo Go. Set your team on that target too (step 3 above).
+- It appears when you leave the app or lock the phone; while the app is open, the island stays hidden like any other app's.
+- The workout keeps running in the background: the player loops a second of silence during a workout (like interval-timer apps), so timers, sounds and auto-advance carry on. A workout paused for 15 minutes stops doing that, so a forgotten workout doesn't drain the battery.
+- Nothing showing? Check **Settings → Save Fit → Live Activities** is on.
+- The still is a single frame per move, made on the phone from the clip (Live Activities can't play video). The first time a move comes up it can take a second to appear.
+- Free Apple IDs can register 10 app ids a week; this extension uses one more (`<bundle id>.workoutactivity`).
 
 ## Turning on the share sheet (paid Apple Developer account)
 
