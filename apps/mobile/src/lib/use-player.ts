@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio } from './feedback';
+import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio, sayGo } from './feedback';
 import { buildSequence, type Step } from './sequence';
 import type { Workout } from './types';
 
@@ -258,18 +258,23 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   useEffect(() => {
     if (!timed || paused) return;
     if (remainingMs <= 0) {
+      // The coach says "go" only when a countdown hands over to a move starting:
+      // never when a move runs out, or a rest leads somewhere other than a move.
       if (phase === 'intro') {
+        if (steps[0]?.kind === 'work') sayGo();
         enterStep(0, false);
       } else if (phase === 'countdown' && step) {
         setPhase('running');
         startTimer(step.durationSec);
         play('go');
+        sayGo();
         haptic.firm();
       } else {
+        if (step?.kind === 'rest' && steps[index + 1]?.kind === 'work') sayGo();
         next();
       }
     }
-  }, [timed, paused, remaining, remainingMs, phase, step, next, startTimer, enterStep]);
+  }, [timed, paused, remaining, remainingMs, phase, step, steps, index, next, startTimer, enterStep]);
 
   const state: PlayerState = {
     steps,

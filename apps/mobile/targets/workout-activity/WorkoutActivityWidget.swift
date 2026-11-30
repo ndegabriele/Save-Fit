@@ -16,7 +16,8 @@ struct WorkoutActivityBundle: WidgetBundle {
 }
 
 private let lime = Color(red: 0xC9 / 255, green: 0xFB / 255, blue: 0x10 / 255)
-private let rest = Color(red: 0x7C / 255, green: 0xC7 / 255, blue: 0xFF / 255)
+/// Rest is violet, like the rest glow in the app's player.
+private let rest = Color(red: 0xA7 / 255, green: 0x8B / 255, blue: 0xFA / 255)
 
 private typealias State = WorkoutActivityAttributes.ContentState
 
@@ -249,11 +250,15 @@ private struct Controls: View {
       }
       .buttonStyle(.plain)
       Button(intent: WorkoutTogglePauseIntent()) {
-        ControlIcon(name: state.paused ? "play.fill" : "pause.fill", size: size, filled: true)
+        ControlIcon(name: state.paused ? "play.fill" : "pause.fill", size: size, filled: true, tint: state.tint)
       }
       .buttonStyle(.plain)
       Button(intent: WorkoutNextIntent()) {
         ControlIcon(name: "forward.fill", size: size, filled: false)
+      }
+      .buttonStyle(.plain)
+      Button(intent: WorkoutMuteIntent()) {
+        ControlIcon(name: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: size, filled: false)
       }
       .buttonStyle(.plain)
     }
@@ -264,13 +269,14 @@ private struct ControlIcon: View {
   let name: String
   let size: CGFloat
   let filled: Bool
+  var tint: Color = lime
 
   var body: some View {
     Image(systemName: name)
       .font(.system(size: size * 0.38, weight: .bold))
       .foregroundStyle(filled ? Color.black : Color.white)
       .frame(width: size, height: size)
-      .background(Circle().fill(filled ? lime : Color.white.opacity(0.16)))
+      .background(Circle().fill(filled ? tint : Color.white.opacity(0.16)))
   }
 }
 

@@ -14,7 +14,7 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
 4. On the iPhone turn on **Settings → Privacy & Security → Developer Mode** (it restarts). Plug it in, pick it as the run destination in Xcode's toolbar and press **Run** (⌘R).
 5. The first launch is blocked until you trust the developer: **Settings → General → VPN & Device Management → your Apple ID → Trust**.
 
-**Debug vs Release.** The default *Debug* build loads its JavaScript from Metro, so keep `npx expo start` running on the Mac (same Wi-Fi). For an app that works on its own, choose **Product → Scheme → Edit Scheme → Run → Build Configuration: Release** and run again.
+**Release by default.** Pressing Run installs a Release build: the app's code is built into it, so it opens straight away like any app, runs fast, and doesn't need the Mac afterwards. Release builds take a little longer in Xcode. For live reload while developing, use `npm run prebuild:ios:dev` instead of step 1's prebuild and keep `npm run start:dev` running on the Mac (same Wi-Fi). That build opens on Expo's "development servers" screen first.
 
 **What's different from Expo Go**
 - Voice commands work (they need this build). iOS asks for the microphone and speech recognition the first time you turn them on.
@@ -24,7 +24,7 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
 
 ## Workout on the Lock Screen and in the Dynamic Island
 
-While a workout plays, Save Fit shows a Live Activity: the move's name, set and side (or what's next during a rest), the timer or rep count, a small still from the coach's clip, and previous / play-pause / next buttons that drive the player. It needs iOS 17 or later and works with a free Apple ID (no App Group).
+While a workout plays, Save Fit shows a Live Activity: the move's name, set and side (or what's next during a rest), the timer or rep count, a small still from the coach's clip, and previous / play-pause / next buttons that drive the player, plus a speaker button that mutes the workout's sounds until it ends. Rests show in violet, like the app's rest glow. It needs iOS 17 or later and works with a free Apple ID (no App Group).
 
 - It comes from the **WorkoutActivity** target, so it only exists in an Xcode build, not in Expo Go. Set your team on that target too (step 3 above).
 - It appears when you leave the app or lock the phone; while the app is open, the island stays hidden like any other app's.

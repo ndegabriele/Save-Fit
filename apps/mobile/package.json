@@ -5,9 +5,11 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start --go",
+    "start:dev": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild:ios": "expo prebuild -p ios --clean",
+    "prebuild:ios:dev": "SAVEFIT_IOS_DEBUG=1 expo prebuild -p ios --clean",
     "prebuild:ios:share": "SAVEFIT_IOS_SHARE=1 expo prebuild -p ios --clean",
     "prebuild:ios:health": "SAVEFIT_IOS_HEALTH=1 expo prebuild -p ios --clean",
     "typecheck": "tsc --noEmit",

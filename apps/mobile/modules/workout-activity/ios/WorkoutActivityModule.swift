@@ -16,6 +16,7 @@ struct ActivityStateInput: Record {
   @Field var detail: String = ""
   @Field var phase: String = "work"
   @Field var paused: Bool = false
+  @Field var muted: Bool = false
   /// Epoch milliseconds.
   @Field var timerStart: Double?
   @Field var timerEnd: Double?
@@ -40,6 +41,7 @@ public class WorkoutActivityModule: Module {
   private let calls = CXCallObserver()
   private lazy var callDelegate = CallDelegate { [weak self] inCall in self?.callChanged(inCall) }
   private var inCall = false
+  private var silentPlayer: AVAudioPlayer?
 
   public func definition() -> ModuleDefinition {
     Name("WorkoutActivity")
@@ -86,6 +88,23 @@ public class WorkoutActivityModule: Module {
       }
     }
 
+    // Background keep-alive: a native, looping, silent player. iOS only keeps a backgrounded app
+    // running while it plays audio; this one doesn't depend on loading a file (or Metro), so the
+    // workout's timers, sounds and the Live Activity keep going with the app closed or locked.
+    AsyncFunction("setKeepAlive") { (on: Bool) in
+      if on {
+        if self.silentPlayer == nil {
+          self.silentPlayer = try? AVAudioPlayer(data: silentWav())
+          self.silentPlayer?.numberOfLoops = -1
+          self.silentPlayer?.prepareToPlay()
+        }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        self.silentPlayer?.play()
+      } else {
+        self.silentPlayer?.stop()
+      }
+    }.runOnQueue(.main)
+
     AsyncFunction("end") { (state: ActivityStateInput?, dismissAfterSec: Double) async in
       if #available(iOS 17.0, *) {
         await WorkoutActivityController.shared.end(state.map(Snapshot.init), dismissAfterSec: dismissAfterSec)
@@ -107,6 +126,20 @@ public class WorkoutActivityModule: Module {
   }
 }
 
+/// One second of silence as a 16-bit mono WAV, built in memory.
+private func silentWav(sampleRate: UInt32 = 8000) -> Data {
+  let samples = Data(count: Int(sampleRate) * 2)
+  var d = Data()
+  func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+  func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+  d.append(contentsOf: Array("RIFF".utf8)); u32(36 + UInt32(samples.count))
+  d.append(contentsOf: Array("WAVE".utf8))
+  d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(sampleRate); u32(sampleRate * 2); u16(2); u16(16)
+  d.append(contentsOf: Array("data".utf8)); u32(UInt32(samples.count))
+  d.append(samples)
+  return d
+}
+
 /// Reports whether any call (ringing, dialling or connected) is going on.
 final class CallDelegate: NSObject, CXCallObserverDelegate {
   private let onChange: (Bool) -> Void
@@ -126,6 +159,7 @@ struct Snapshot: Sendable {
   var detail: String
   var phase: String
   var paused: Bool
+  var muted: Bool
   var timerStart: Double?
   var timerEnd: Double?
   var remaining: Double?
@@ -142,6 +176,7 @@ struct Snapshot: Sendable {
     detail = s.detail
     phase = s.phase
     paused = s.paused
+    muted = s.muted
     timerStart = s.timerStart
     timerEnd = s.timerEnd
     remaining = s.remaining
@@ -234,6 +269,7 @@ final class WorkoutActivityController {
       detail: s.detail,
       phase: s.phase,
       paused: s.paused,
+      muted: s.muted,
       timerStart: s.timerStart.map { Date(timeIntervalSince1970: $0 / 1000) },
       timerEnd: s.timerEnd.map { Date(timeIntervalSince1970: $0 / 1000) },
       remaining: s.remaining,

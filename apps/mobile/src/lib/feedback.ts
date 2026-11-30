@@ -1,5 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { requireOptionalNativeModule, type NativeModule } from 'expo';
 import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
 import { useStore } from './store';
 
 /**
@@ -52,6 +54,12 @@ const VOICE_TRACKS: Record<Coach, Record<CountdownKind, number>> = {
     count: require('../../assets/sounds/coach-samantha-count.wav'),
     readySet: require('../../assets/sounds/coach-samantha-readyset.wav'),
   },
+};
+
+/** The coach's "go", said with the start beep when a countdown hands over to a move. */
+const VOICE_GO: Record<Coach, number> = {
+  noah: require('../../assets/sounds/coach-noah-go.wav'),
+  samantha: require('../../assets/sounds/coach-samantha-go.wav'),
 };
 
 const TICK_TRACKS: Record<CountdownKind | 'readySetSolo', number> = {
@@ -139,7 +147,17 @@ function halt(p: AudioPlayer) {
   } catch {}
 }
 
-const settings = () => useStore.getState().settings;
+/** Sounds switched off for the current workout (the Live Activity's speaker button). */
+let workoutMuted = false;
+export function setWorkoutMuted(muted: boolean) {
+  workoutMuted = muted;
+  if (muted) countdown.stop();
+}
+
+const settings = () => {
+  const s = useStore.getState().settings;
+  return workoutMuted ? { ...s, sfx: false, voice: false } : s;
+};
 
 const sfxPlayers: Partial<Record<Sfx, AudioPlayer>> = {};
 const sfxPlayer = (k: Sfx) => (sfxPlayers[k] ??= load(SFX[k]));
@@ -157,6 +175,7 @@ export function preloadAudio() {
     (Object.keys(SFX) as Sfx[]).forEach(sfxPlayer);
     const coach = settings().coach;
     Object.values(VOICE_TRACKS[coach] ?? VOICE_TRACKS.noah).forEach(trackPlayer);
+    trackPlayer(VOICE_GO[coach] ?? VOICE_GO.noah);
     Object.values(TICK_TRACKS).forEach(trackPlayer);
   } catch {}
 }
@@ -168,6 +187,16 @@ export function play(sound: Sfx) {
   void ensureAudio();
   try {
     startAt(sfxPlayer(sound), s.sfxVolume);
+  } catch {}
+}
+
+/** The coach says "go" (when the coach voice is on). */
+export function sayGo() {
+  const s = settings();
+  if (!s.voice || s.voiceVolume <= 0) return;
+  void ensureAudio();
+  try {
+    startAt(trackPlayer(VOICE_GO[s.coach] ?? VOICE_GO.noah), s.voiceVolume);
   } catch {}
 }
 
@@ -229,9 +258,16 @@ export const countdown = {
  * workout's usual ducking.
  */
 let silence: AudioPlayer | null = null;
+/** The Save Fit build's own native silent loop (modules/workout-activity); missing in Expo Go. */
+const nativeLoop =
+  Platform.OS === 'ios' ? requireOptionalNativeModule<NativeModule & { setKeepAlive?: (on: boolean) => Promise<void> }>('WorkoutActivity') : null;
 export const keepAlive = {
   start() {
     void ensureAudio();
+    if (nativeLoop?.setKeepAlive) {
+      nativeLoop.setKeepAlive(true).catch(() => {});
+      return;
+    }
     try {
       silence ??= createAudioPlayer(require('../../assets/sounds/silence.wav'), { keepAudioSessionActive: true });
       silence.loop = true;
@@ -241,6 +277,7 @@ export const keepAlive = {
     } catch {}
   },
   stop() {
+    nativeLoop?.setKeepAlive?.(false).catch(() => {});
     try {
       if (silence?.playing) silence.pause();
     } catch {}
