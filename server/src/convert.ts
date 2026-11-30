@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Media } from './media.ts';
 import { z } from 'zod';
+import { refineClips } from './clips.ts';
 import { recordExample } from './dataset.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
@@ -112,7 +113,10 @@ How to structure it:
 - Never put a side in an exercise name (no "(Left)", "Right", "- L"): the app shows the side itself. When the video shows the left side and then the right as separate parts, write ONE exercise with perSide = true.
 - Use the creator's numbers exactly when stated. When something is missing, choose sensible coaching defaults (e.g. 40s work / 20s rest for HIIT, 3 x 10-12 with 60s rest for hypertrophy, 30-45s holds for stretches) and add a short line to "assumptions" saying what you guessed, so the user can check it.
 - Name exercises with their standard, specific names including the equipment ("Dumbbell Romanian Deadlift", not "RDL" or "Deadlift"). The name is used to look up how-to steps, so it must say exactly which movement it is.
-- Set clipStartSec/clipEndSec to the part of the video that demonstrates each exercise. Shots usually change with the exercise, so snap both ends to the listed scene cuts when they fit; otherwise use the frame timestamps. Leave them null if no frame shows it.
+- Set clipStartSec/clipEndSec to the part of the video that shows ONLY that exercise. The clip loops on the user's screen while they do the move, so it must never include the end of the previous move, a transition or the start of the next one. Each frame is labelled with the shot it belongs to:
+  - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
+  - When one shot holds several moves (filmed in one take), start at the first frame that clearly shows this move and end at the last frame that clearly shows it. When unsure, keep the tighter range: a slightly shorter clip is fine, a clip with part of another move is not.
+  - Leave both null if no frame shows the move on its own.
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
 - Credit the creator (creatorName, creatorHandle) from the metadata or what the video shows.
 - Every workout has the same shape, so the app can show them all the same way. Always fill every field; never leave one null or empty when it can be reasoned out:
@@ -236,6 +240,16 @@ export function describePost(media: Media, extraText: string | null, sourceUrl: 
     .join('\n\n');
 }
 
+/** " (shot 3: 8.2s to 14.6s)": which shot a frame is in, so clip edges can follow the cuts. */
+export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration'>): string {
+  if (!media.cuts.length) return '';
+  const edges = [0, ...media.cuts, media.duration ?? Infinity];
+  const i = edges.findIndex((e, k) => k > 0 && t < e) - 1;
+  if (i < 0) return '';
+  const end = edges[i + 1]!;
+  return ` (shot ${i + 1}: ${edges[i]}s to ${Number.isFinite(end) ? `${Math.round(end * 10) / 10}s` : 'end'})`;
+}
+
 export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
   const client = claudeClient(apiKey);
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
@@ -245,7 +259,7 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
 
   for (const frame of media.frames) {
     const data = (await readFile(path.join(dir, frame.file))).toString('base64');
-    content.push({ type: 'text', text: `Frame at ${frame.t}s` });
+    content.push({ type: 'text', text: `Frame at ${frame.t}s${shotLabel(frame.t, media)}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
   }
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
@@ -253,7 +267,8 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   const calls: Call[] = [];
   const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').slice(0, 60) : 'text import';
   try {
-    const plan = await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls);
+    // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
+    const plan = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
     await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl }, { dir, frames: media.frames });
     if (!plan.isWorkout) return { ...plan, blocks: [] };
     const howTo = await coach(client, plan, dataDir, calls);

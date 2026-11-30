@@ -19,8 +19,8 @@ export const ExercisePlanSchema = z.object({
     .array(z.string())
     .default([])
     .describe('Plain equipment names only, e.g. "Kettlebell", "Dumbbells", "Bench". No grips, weights or how to hold it: that goes in load or steps.'),
-  clipStartSec: z.number().nullish().describe('Start of the video segment that shows this exercise. Snap to a scene cut when one is listed, else use the frame timestamps.'),
-  clipEndSec: z.number().nullish().describe('End of that segment (the next scene cut when listed).'),
+  clipStartSec: z.number().nullish().describe('Start of the part of the video that shows only this exercise: a scene cut when the move starts a shot, else the first frame that clearly shows it.'),
+  clipEndSec: z.number().nullish().describe('End of that part: the scene cut where its last shot ends, else the last frame that clearly shows it. Never past the start of another move.'),
   notes: z.string().nullish().describe('Null unless the creator says something specific to this exercise that fits nowhere else.'),
 });
 
