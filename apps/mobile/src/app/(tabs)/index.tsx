@@ -176,12 +176,10 @@ export default function Library() {
               recompute();
             }}
           >
-            <View>
-              <AppText variant="hero">Library</AppText>
-              <AppText variant="caption" className="mt-1">
-                {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
-              </AppText>
-            </View>
+            {/* No saved count for now (Nick); the title takes its room, so the search row stays put. */}
+            <AppText variant="hero" className="mt-5">
+              Library
+            </AppText>
             {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
             <View className="flex-row items-center gap-2">
               {/* Stays while a search is typed, even if deleting left one workout, so it can be cleared. */}
