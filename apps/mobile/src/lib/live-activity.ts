@@ -1,8 +1,8 @@
 import { requireOptionalNativeModule, type NativeModule } from 'expo';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { mediaUrl } from './api';
-import { keepAlive } from './feedback';
+import { keepAlive, setWorkoutMuted } from './feedback';
 import { distanceLabel, clock } from './format';
 import type { Step } from './sequence';
 import type { Workout } from './types';
@@ -18,7 +18,7 @@ import type { usePlayer } from './use-player';
 /** What the player is asked to do: the Live Activity's buttons, or 'pause' when a call comes in. */
 export type LiveActivityAction = 'toggle' | 'next' | 'prev' | 'pause';
 /** Everything the native side reports: button taps, calls, and iOS handing the audio back. */
-type NativeAction = 'toggle' | 'next' | 'prev' | 'callStarted' | 'callEnded' | 'audioBack';
+type NativeAction = 'toggle' | 'next' | 'prev' | 'mute' | 'callStarted' | 'callEnded' | 'audioBack';
 
 interface Thumb {
   uri: string;
@@ -31,6 +31,7 @@ interface Snapshot {
   detail: string;
   phase: 'ready' | 'work' | 'rest' | 'done';
   paused: boolean;
+  muted: boolean;
   timerStart?: number;
   timerEnd?: number;
   remaining?: number;
@@ -70,6 +71,12 @@ export function useWorkoutLiveActivity(workout: Workout | undefined, p: Player, 
   const ended = useRef(false);
   const handler = useRef(onAction);
   handler.current = onAction;
+  // Sounds off from the Live Activity's speaker button, for the rest of this workout.
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    setWorkoutMuted(muted);
+  }, [muted]);
+  useEffect(() => () => setWorkoutMuted(false), []);
   const running = useRef(false);
   running.current = !p.paused && p.phase !== 'ready' && p.phase !== 'done';
 
@@ -81,6 +88,10 @@ export function useWorkoutLiveActivity(workout: Workout | undefined, p: Player, 
         // The call (or Siri, an alarm ...) stopped the background audio; start it again so a
         // running workout keeps ticking. A paused one waits for play, which starts it too.
         if (running.current) keepAlive.start();
+        return;
+      }
+      if (action === 'mute') {
+        setMuted((m) => !m);
         return;
       }
       handler.current(action);
@@ -98,7 +109,7 @@ export function useWorkoutLiveActivity(workout: Workout | undefined, p: Player, 
 
   useEffect(() => {
     if (!native || !workout || p.phase === 'ready' || ended.current) return;
-    const state = snapshot(workout, p);
+    const state = { ...snapshot(workout, p), muted };
     if (p.phase === 'done') {
       ended.current = true;
       // The finish stays on the Lock Screen for a couple of minutes, then goes.
@@ -118,10 +129,10 @@ export function useWorkoutLiveActivity(workout: Workout | undefined, p: Player, 
     }
     // Only real changes: a new step or phase, pause / resume, or the timer's end moving (+time).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workout, p.index, p.phase, p.paused, p.timerRev, p.workDone]);
+  }, [workout, p.index, p.phase, p.paused, p.timerRev, p.workDone, muted]);
 }
 
-function snapshot(workout: Workout, p: Player): Snapshot {
+function snapshot(workout: Workout, p: Player): Omit<Snapshot, 'muted'> {
   const workSteps = p.steps.filter((s) => s.kind === 'work');
   const total = workSteps.length;
   const position = p.steps.slice(0, p.index + 1).filter((s) => s.kind === 'work').length;
