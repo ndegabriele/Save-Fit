@@ -206,7 +206,7 @@ export default function Library() {
               workout={item}
               active={focused && onScreen.has(item.id)}
               onPress={() => router.push({ pathname: item.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id: item.id } })}
-              onPlay={() => router.push({ pathname: '/workout/[id]/play', params: { id: item.id } })}
+              onPlay={() => router.push({ pathname: '/workout/[id]/preview', params: { id: item.id } })}
               onRetry={() => void retryImport(item.id)}
             />
           </Animated.View>
@@ -265,7 +265,7 @@ export default function Library() {
         }}
         onStart={(workoutId) => {
           setDraft(null);
-          router.push({ pathname: '/workout/[id]/play', params: { id: workoutId } });
+          router.push({ pathname: '/workout/[id]/preview', params: { id: workoutId } });
         }}
       />
     </Screen>

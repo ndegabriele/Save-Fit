@@ -167,7 +167,7 @@ export default function WorkoutDetail() {
           size="lg"
           className="h-16 flex-1 rounded-full"
           isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0}
-          onPress={() => router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } })}
+          onPress={() => router.push({ pathname: '/workout/[id]/preview', params: { id: workout.id } })}
         >
           <Icon icon={Play} size={24} color="accent-foreground" />
           <Button.Label className="text-[18px] leading-[24px]">Start workout</Button.Label>

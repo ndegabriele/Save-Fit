@@ -44,7 +44,7 @@ export default function ReviewWorkout() {
     update(workout.id, (w) => ({ ...w, needsReview: false }));
     haptic.success();
     router.dismissAll();
-    if (then === 'play') router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } });
+    if (then === 'play') router.push({ pathname: '/workout/[id]/preview', params: { id: workout.id } });
   };
 
   const discard = () => {
