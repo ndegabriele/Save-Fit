@@ -1,5 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { requireOptionalNativeModule, type NativeModule } from 'expo';
 import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
 import { useStore } from './store';
 
 /**
@@ -139,7 +141,17 @@ function halt(p: AudioPlayer) {
   } catch {}
 }
 
-const settings = () => useStore.getState().settings;
+/** Sounds switched off for the current workout (the Live Activity's speaker button). */
+let workoutMuted = false;
+export function setWorkoutMuted(muted: boolean) {
+  workoutMuted = muted;
+  if (muted) countdown.stop();
+}
+
+const settings = () => {
+  const s = useStore.getState().settings;
+  return workoutMuted ? { ...s, sfx: false, voice: false } : s;
+};
 
 const sfxPlayers: Partial<Record<Sfx, AudioPlayer>> = {};
 const sfxPlayer = (k: Sfx) => (sfxPlayers[k] ??= load(SFX[k]));
@@ -229,9 +241,16 @@ export const countdown = {
  * workout's usual ducking.
  */
 let silence: AudioPlayer | null = null;
+/** The Save Fit build's own native silent loop (modules/workout-activity); missing in Expo Go. */
+const nativeLoop =
+  Platform.OS === 'ios' ? requireOptionalNativeModule<NativeModule & { setKeepAlive?: (on: boolean) => Promise<void> }>('WorkoutActivity') : null;
 export const keepAlive = {
   start() {
     void ensureAudio();
+    if (nativeLoop?.setKeepAlive) {
+      nativeLoop.setKeepAlive(true).catch(() => {});
+      return;
+    }
     try {
       silence ??= createAudioPlayer(require('../../assets/sounds/silence.wav'), { keepAudioSessionActive: true });
       silence.loop = true;
@@ -241,6 +260,7 @@ export const keepAlive = {
     } catch {}
   },
   stop() {
+    nativeLoop?.setKeepAlive?.(false).catch(() => {});
     try {
       if (silence?.playing) silence.pause();
     } catch {}

@@ -47,3 +47,14 @@ struct WorkoutPreviousIntent: LiveActivityIntent {
     return .result()
   }
 }
+
+@available(iOS 17.0, *)
+struct WorkoutMuteIntent: LiveActivityIntent {
+  static let title: LocalizedStringResource = "Mute or unmute workout sounds"
+  static let isDiscoverable = false
+
+  func perform() async throws -> some IntentResult {
+    WorkoutActivityAction.send("mute")
+    return .result()
+  }
+}

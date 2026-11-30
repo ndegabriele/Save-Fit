@@ -46,6 +46,8 @@ const config: ExpoConfig = {
     // and the app side (Info.plist flag + the button intents).
     '@bacons/apple-targets',
     './plugins/with-workout-activity',
+    // Xcode's Run button installs a Release build (opens like a normal app); SAVEFIT_IOS_DEBUG=1 for Metro.
+    './plugins/with-release-scheme',
     'expo-sqlite',
     'expo-video',
     'expo-audio',

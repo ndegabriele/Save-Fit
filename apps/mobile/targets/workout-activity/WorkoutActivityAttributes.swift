@@ -15,6 +15,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
     /// "ready" (get-ready countdown), "work", "rest" or "done".
     var phase: String
     var paused: Bool
+    /// Workout sounds switched off from the Live Activity's speaker button.
+    var muted: Bool
     /// Timed phases: when the timer started and ends (both set while it runs).
     var timerStart: Date?
     var timerEnd: Date?
