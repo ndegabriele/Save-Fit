@@ -69,7 +69,7 @@ export default function SettingsScreen() {
           <AudioControl
             icon={Volume2}
             title="Sound effects"
-            description="Short bleeps for the last 5 seconds, a boop on each move"
+            description="Electronic bleeps for the last 5 seconds, a boop on each move"
             enabled={settings.sfx}
             volume={settings.sfxVolume}
             onEnabled={(sfx) => {

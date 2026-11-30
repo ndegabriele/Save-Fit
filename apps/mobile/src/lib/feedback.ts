@@ -45,12 +45,12 @@ export type CountdownKind = 'count' | 'readySet';
 
 const VOICE_TRACKS: Record<Coach, Record<CountdownKind, number>> = {
   noah: {
-    count: require('../../assets/sounds/voices/noah-count.wav'),
-    readySet: require('../../assets/sounds/voices/noah-readyset.wav'),
+    count: require('../../assets/sounds/coach-noah-count.wav'),
+    readySet: require('../../assets/sounds/coach-noah-readyset.wav'),
   },
   samantha: {
-    count: require('../../assets/sounds/voices/samantha-count.wav'),
-    readySet: require('../../assets/sounds/voices/samantha-readyset.wav'),
+    count: require('../../assets/sounds/coach-samantha-count.wav'),
+    readySet: require('../../assets/sounds/coach-samantha-readyset.wav'),
   },
 };
 
@@ -89,16 +89,51 @@ function load(source: number) {
   return p;
 }
 
-/** Start `p` at `at` seconds, seeking only when it isn't already there. */
+/** Each player's latest start request; a newer request or a stop cancels an older one. */
+const requests = new WeakMap<AudioPlayer, number>();
+let requestSeq = 0;
+
+/**
+ * Start `p` at `at` seconds, seeking only when it isn't already there.
+ * If its file hasn't finished loading (first use, or right after the app opens), wait for it and
+ * then join at the point the audio should have reached by now, so it stays on the beat.
+ */
 function startAt(p: AudioPlayer, volume: number, at = 0) {
+  const id = ++requestSeq;
+  requests.set(p, id);
+  const askedAt = Date.now();
+  const go = () => {
+    if (requests.get(p) !== id) return;
+    try {
+      p.volume = Math.max(0, Math.min(1, volume));
+      const target = at + (Date.now() - askedAt) / 1000;
+      if (p.playing || Math.abs(p.currentTime - target) > 0.02) {
+        if (p.playing) p.pause();
+        void p.seekTo(target).then(() => requests.get(p) === id && p.play());
+      } else {
+        p.play();
+      }
+    } catch {}
+  };
+  if (p.isLoaded) return go();
+  const sub = p.addListener('playbackStatusUpdate', (st) => {
+    if (!st.isLoaded) return;
+    sub.remove();
+    go();
+  });
+  // Give up after 3 s (a sound that never loads shouldn't fire late into the next move).
+  setTimeout(() => {
+    sub.remove();
+    if (requests.get(p) === id && !p.playing) requests.delete(p);
+  }, 3000);
+}
+
+/** Cancel any pending start and stop `p`, rewound for next time. */
+function halt(p: AudioPlayer) {
+  requests.delete(p);
   try {
-    p.volume = Math.max(0, Math.min(1, volume));
-    if (p.playing || Math.abs(p.currentTime - at) > 0.02) {
-      if (p.playing) p.pause();
-      void p.seekTo(at).then(() => p.play());
-    } else {
-      p.play();
-    }
+    if (p.playing) p.pause();
+    void p.seekTo(0);
   } catch {}
 }
 
@@ -179,15 +214,8 @@ export const countdown = {
     active = null;
     const was = playing;
     playing = [];
-    for (const p of was) {
-      try {
-        // Rewind now, so the next countdown starts without waiting on a seek.
-        if (p?.playing) {
-          p.pause();
-          void p.seekTo(0);
-        }
-      } catch {}
-    }
+    // Rewind now, so the next countdown starts without waiting on a seek.
+    for (const p of was) if (p) halt(p);
   },
 };
 
