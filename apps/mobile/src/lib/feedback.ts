@@ -168,6 +168,11 @@ const trackPlayer = (source: number) => {
   return p;
 };
 
+/** Set the audio session up front: changing it later can interrupt videos that are already playing. */
+export function prepareAudioSession() {
+  void ensureAudio();
+}
+
 /** Create every player up front (and fetch its file) so the first cue of a workout is on time. */
 export function preloadAudio() {
   void ensureAudio();

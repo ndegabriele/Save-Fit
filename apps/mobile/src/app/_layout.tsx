@@ -17,7 +17,7 @@ import { Dimensions, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 import '../../global.css';
-import { preloadAudio } from '@/lib/feedback';
+import { prepareAudioSession, preloadAudio } from '@/lib/feedback';
 import { ImportRunner } from '@/lib/import-runner';
 import { IS_EXPO_GO, ShareIntentHandler } from '@/lib/share-intent';
 import { resolveTheme } from '@/lib/palettes';
@@ -46,6 +46,9 @@ export default function RootLayout() {
   // Fetch the workout sounds early so the first countdown starts on time, but after the first
   // screen is up: a dozen audio players don't need to compete with launch (the player loads them too).
   useEffect(() => {
+    // The audio session itself is set straight away, before any video starts: switching it while a
+    // tile video plays can pause that video on iOS.
+    prepareAudioSession();
     const t = setTimeout(preloadAudio, 1500);
     return () => clearTimeout(t);
   }, []);

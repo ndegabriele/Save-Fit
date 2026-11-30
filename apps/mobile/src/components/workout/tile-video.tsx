@@ -1,3 +1,4 @@
+import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
@@ -20,6 +21,15 @@ export function TileVideo({ uri }: { uri: string }) {
     if (!reduceMotion) player.play();
     else player.pause();
   }, [player, reduceMotion]);
+
+  // A freshly made player may not be ready when play() is first called, and iOS can pause it
+  // (audio session change, coming back from the background): start it again once it can play.
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay' && !reduceMotion && !player.playing) player.play();
+  });
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (!isPlaying && !reduceMotion && player.status === 'readyToPlay') player.play();
+  });
 
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />;
 }

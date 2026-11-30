@@ -29,6 +29,14 @@ export function VideoClip({ uri, clip, paused, height, width, className }: { uri
     else player.play();
   }, [player, paused]);
 
+  // play() before the video has loaded can be lost on iOS: start it once it's ready.
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay' && !paused && !player.playing) {
+      if (clip) player.currentTime = clip.start;
+      player.play();
+    }
+  });
+
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     if (clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
   });
