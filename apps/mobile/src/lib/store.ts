@@ -21,8 +21,6 @@ export interface Settings {
   voice: boolean;
   /** 0–1. */
   voiceVolume: number;
-  /** Which coach voice counts down. */
-  coach: 'noah' | 'samantha';
   haptics: boolean;
   /** Say play, pause, next or previous during a workout. Off until the user turns it on (needs the mic). */
   voiceCommands: boolean;
@@ -74,7 +72,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxVolume: 0.7,
   voice: true,
   voiceVolume: 1,
-  coach: 'noah',
   haptics: true,
   voiceCommands: false,
   health: false,
