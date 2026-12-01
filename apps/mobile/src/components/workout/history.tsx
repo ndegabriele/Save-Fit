@@ -70,7 +70,7 @@ function Readout({ value, label, size = 'md' }: { value: string; label: string; 
 function StatusChip({ completed }: { completed: boolean }) {
   return (
     <View className={cn('h-7 flex-row items-center gap-1 rounded-full px-3', completed ? 'bg-accent' : 'bg-warning-soft')}>
-      {completed ? <Icon icon={Check} size={12} color="accent-foreground" weight="bold" /> : null}
+      {completed ? <Icon icon={Check} size={12} color="accent-foreground" /> : null}
       <AppText variant="label" className={cn('text-[12px] leading-[16px]', completed ? 'text-accent-foreground' : 'text-warning-soft-foreground')}>
         {completed ? 'Finished' : 'Ended early'}
       </AppText>

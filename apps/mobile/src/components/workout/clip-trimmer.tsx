@@ -219,7 +219,7 @@ function Handle({ side, x, color, handlers }: { side: 'start' | 'end'; x: number
       style={{ left: x - (TOUCH_W - HANDLE_W) / 2, top: -8, width: TOUCH_W, height: STRIP_H + 24 }}
     >
       <View className="items-center justify-center" style={{ width: HANDLE_W, height: STRIP_H + 8, backgroundColor: color, ...r }}>
-        <Icon icon={side === 'start' ? ChevronLeft : ChevronRight} size={12} color="accent-foreground" weight="bold" />
+        <Icon icon={side === 'start' ? ChevronLeft : ChevronRight} size={12} color="accent-foreground" />
       </View>
     </View>
   );

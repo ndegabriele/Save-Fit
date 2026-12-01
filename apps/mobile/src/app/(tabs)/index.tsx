@@ -170,16 +170,12 @@ export default function Library() {
         keyboardDismissMode="on-drag"
         ListHeaderComponent={
           <View
-            className="gap-5 pb-1 pt-2"
+            className="gap-5 pb-1 pt-3"
             onLayout={(e) => {
               headerH.current = e.nativeEvent.layout.height;
               recompute();
             }}
           >
-            {/* No saved count for now (Nick); the title takes its room, so the search row stays put. */}
-            <AppText variant="hero" className="mt-5">
-              Library
-            </AppText>
             {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
             <View className="flex-row items-center gap-2">
               {/* Stays while a search is typed, even if deleting left one workout, so it can be cleared. */}

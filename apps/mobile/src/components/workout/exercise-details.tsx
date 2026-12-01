@@ -99,7 +99,7 @@ function Checklist({ label, items, good }: { label: string; items: string[]; goo
       {items.map((t, i) => (
         <View key={i} className="flex-row gap-3">
           <View className={cn('size-6 items-center justify-center rounded-full', good ? 'bg-accent' : 'bg-danger/15')}>
-            <Icon icon={good ? Check : X} size={12} color={good ? 'accent-foreground' : 'danger'} weight="bold" />
+            <Icon icon={good ? Check : X} size={12} color={good ? 'accent-foreground' : 'danger'} />
           </View>
           <AppText variant="body" className="flex-1">
             {t}
