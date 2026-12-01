@@ -33,13 +33,12 @@ export interface ExerciseTileProps {
  * line and one row of tags are reserved whatever the move has, so nothing jumps from step to step.
  */
 export function ExerciseTile({ title, meta, equipment, aside, footer, stepKey, className }: ExerciseTileProps) {
-  // Long names drop to a smaller size so they still fit in two lines.
-  const long = title.length > 28;
   return (
     <View className={cn('w-full gap-4 overflow-hidden rounded-[32px] bg-surface p-5', className)}>
       <View className="flex-row items-center gap-4" style={{ height: EXERCISE_TILE_BODY }}>
         <Animated.View key={stepKey} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 justify-center gap-1">
-          <AppText variant="title" numberOfLines={2} className={long ? 'text-[19px] leading-[24px]' : undefined}>
+          {/* One size for every name: two lines at most, then "…". */}
+          <AppText variant="title" numberOfLines={2} ellipsizeMode="tail">
             {title}
           </AppText>
           {meta ? (
