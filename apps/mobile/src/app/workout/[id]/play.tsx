@@ -2,7 +2,7 @@ import { grid } from '@/lib/grid';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { Check, ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, Trophy, X } from '@/components/ui/icons';
+import { ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, Trophy, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Appearance, Platform, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe, ReduceMotion, ZoomIn } from 'react-native-reanimated';
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
 import { ActionButton } from '@/components/ui/action-button';
+import { BoldCheck } from '@/components/ui/bold-check';
 import { ClockPill } from '@/components/ui/clock-pill';
 import { Confetti } from '@/components/ui/confetti';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -308,7 +309,7 @@ function Player() {
       <Tappable onPress={p.next} feedback="firm" accessibilityLabel="Done, next exercise">
         <View className="items-center justify-center rounded-full bg-accent" style={{ width: size, height: size }}>
           <Animated.View key="check" entering={iconIn}>
-            <Icon icon={Check} size={iconSize} color="accent-foreground" strokeWidth={3} />
+            <BoldCheck size={iconSize} color="accent-foreground" />
           </Animated.View>
         </View>
       </Tappable>
