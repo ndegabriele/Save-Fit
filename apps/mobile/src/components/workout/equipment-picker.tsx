@@ -9,6 +9,7 @@ import { RoundButton } from '@/components/ui/round-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { EquipmentTags } from '@/components/workout/equipment-tag';
+import { EquipmentIcon } from '@/components/ui/equipment-icon';
 import { sameEquipment, STANDARD_EQUIPMENT, standardEquipment, uniqueEquipment } from '@/lib/equipment';
 
 /**
@@ -63,10 +64,10 @@ export function EquipmentPicker({ value, onChange }: { value: string[]; onChange
           </TextField>
           <View className="flex-row flex-wrap gap-2">
             {custom.map((c) => (
-              <ChoicePill key={`custom-${c}`} label={c} selected onPress={() => toggle(c)} accessibilityLabel={`Remove ${c}`} />
+              <ChoicePill key={`custom-${c}`} label={c} selected onPress={() => toggle(c)} accessibilityLabel={`Remove ${c}`} leading={<EquipmentIcon name={c} color="accent-foreground" />} />
             ))}
             {standard.map((s) => (
-              <ChoicePill key={s} label={s} selected={isOn(s)} onPress={() => toggle(s)} />
+              <ChoicePill key={s} label={s} selected={isOn(s)} onPress={() => toggle(s)} leading={<EquipmentIcon name={s} color={isOn(s) ? 'accent-foreground' : 'violet'} />} />
             ))}
           </View>
         </View>

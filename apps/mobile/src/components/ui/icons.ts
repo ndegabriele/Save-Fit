@@ -39,6 +39,7 @@ export {
   DotsThreeOutline as MoreHorizontal,
   Pause,
   PencilSimple as Pencil,
+  PersonSimple,
   Play,
   Plus,
   ArrowClockwise as RefreshCw,

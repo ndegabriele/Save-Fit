@@ -1,4 +1,5 @@
 import { cn } from 'heroui-native';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Tappable } from './tappable';
 import { AppText } from './text';
@@ -11,6 +12,7 @@ export function ChoicePill({
   className,
   accessibilityLabel,
   dense,
+  leading,
 }: {
   label: string;
   selected: boolean;
@@ -19,10 +21,13 @@ export function ChoicePill({
   accessibilityLabel?: string;
   /** Less side padding, for equal columns on one line. */
   dense?: boolean;
+  /** Drawn before the label, e.g. an equipment icon. */
+  leading?: ReactNode;
 }) {
   return (
     <Tappable onPress={onPress} feedback="select" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ selected }} className={className}>
-      <View className={cn('h-10 items-center justify-center rounded-full', dense ? 'px-2' : 'px-4', selected ? 'bg-accent' : 'border border-border bg-surface')}>
+      <View className={cn('h-10 flex-row items-center justify-center gap-2 rounded-full', dense ? 'px-2' : 'px-4', selected ? 'bg-accent' : 'border border-border bg-surface')}>
+        {leading}
         <AppText variant="label" numberOfLines={1} className={selected ? 'text-accent-foreground' : 'text-foreground'}>
           {label}
         </AppText>

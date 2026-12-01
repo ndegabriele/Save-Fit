@@ -64,6 +64,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
 | A running clock (player header elapsed time, time on a rep move) | `ClockPill` (`md` header, `lg` inside the rep disc) |
 | The current move in the player (start countdown, video page, timer page): title, one meta line, tags, fixed height, p-5 all round | `ExerciseTile` |
+| An equipment type's icon (29 standard types + a generic weight for anything added by hand) | `EquipmentIcon` (drawings in `src/lib/equipment-icons.ts`) |
 | Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`): tags on a card, picker in a bottom `Sheet` | `EquipmentPicker` |
 
 ## Motion (`src/lib/motion.ts`)

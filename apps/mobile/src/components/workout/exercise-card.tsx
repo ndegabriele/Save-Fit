@@ -73,7 +73,7 @@ export function ExerciseCard({
           <Animated.View entering={expand} className="gap-3 px-4 pb-4">
             <ExerciseNumbers ex={ex} video={video} onChange={onChange} />
             <View className="flex-row items-center gap-2">
-              <Tappable onPress={onMore} accessibilityLabel="More settings: name, weight, steps" className="flex-1">
+              <Tappable onPress={onMore} accessibilityLabel="More settings: name, equipment, steps" className="flex-1">
                 <View className="h-12 flex-row items-center justify-between rounded-2xl bg-surface-secondary px-4">
                   <AppText variant="label" numberOfLines={1}>
                     {actions ? 'Name, weight, steps' : 'Name, weight and how-to'}
