@@ -36,7 +36,7 @@ export {
   Minus,
   Moon,
   Palette,
-  DotsThree as MoreHorizontal,
+  DotsThreeOutline as MoreHorizontal,
   Pause,
   PencilSimple as Pencil,
   Play,
