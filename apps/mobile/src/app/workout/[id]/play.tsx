@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
 import { ActionButton } from '@/components/ui/action-button';
+import { ClockPill } from '@/components/ui/clock-pill';
 import { Confetti } from '@/components/ui/confetti';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
@@ -246,16 +247,15 @@ function Player() {
             <DiscLabel size={size} text={big.unit} />
           </View>
         ) : (
-          // Large: a ring like the timed moves, with a yellow sweep that goes round once a minute as you work.
-          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000} timerKey={`reps-${p.index}`}>
+          // Large: a solid disc the size of the timer ring, so a rep move doesn't look like a timed one.
+          // The time spent on it sits underneath on its own pill.
+          <View className="items-center justify-center rounded-full bg-default" style={{ width: size, height: size }}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
             <DiscLabel size={size} text={big.unit} />
-            <AppText variant="caption" className="mt-2" style={{ fontVariant: ['tabular-nums'] }}>
-              {p.paused ? `Paused · ${stopwatch(p.repElapsed)}` : stopwatch(p.repElapsed)}
-            </AppText>
-          </ProgressRing>
+            <ClockPill size="lg" className="mt-3" text={p.paused ? `Paused · ${stopwatch(p.repElapsed)}` : stopwatch(p.repElapsed)} />
+          </View>
         )}
       </Tappable>
     ) : (
@@ -390,11 +390,7 @@ function Player() {
             {Math.min(p.workDone + 1, workSteps)} / {workSteps}
           </AppText>
         </View>
-        <View className="h-12 min-w-12 items-center justify-center rounded-full bg-default px-4">
-          <AppText variant="label" className="text-accent" style={{ fontVariant: ['tabular-nums'] }}>
-            {stopwatch(p.elapsed)}
-          </AppText>
-        </View>
+        <ClockPill text={stopwatch(p.elapsed)} />
       </View>
 
       {/* Rounds of the current part: one segment per round, filling as you go. */}

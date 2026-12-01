@@ -44,7 +44,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 
 ## Custom components (`src/components/ui`)
 
-`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper` (full width, or `compact` for a heading row), `Stat`, `ProgressRing` / `ProgressSquare`, `Choice` / `ChoicePill`, `EmptyState`, `Confetti`, `Screen`, `Sheet`, `ActionRow`.
+`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper` (full width, or `compact` for a heading row), `Stat`, `ProgressRing` / `ProgressSquare` (timed moves and rest only; a rep move shows a solid disc with no ring), `ClockPill`, `Choice` / `ChoicePill`, `EmptyState`, `Confetti`, `Screen`, `Sheet`, `ActionRow`.
 
 **One component per job.** When two screens show the same kind of thing, they use the same component, never a copy:
 
@@ -62,6 +62,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
 | Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |
 | An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
+| A running clock (player header elapsed time, time on a rep move) | `ClockPill` (`md` header, `lg` inside the rep disc) |
 | The current move in the player (start countdown, video page, timer page): title, one meta line, tags, fixed height, p-5 all round | `ExerciseTile` |
 | Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`): tags on a card, picker in a bottom `Sheet` | `EquipmentPicker` |
 
