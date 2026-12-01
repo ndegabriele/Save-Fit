@@ -53,7 +53,9 @@ export function Tappable({
       onLongPress={onLongPress}
       animation={{ scale: { value: scale, timingConfig: { duration: DURATION.press }, ignoreScaleCoefficient: true } }}
       className={cn(className)}
-      style={style}
+      // HeroUI's PressableFeedback clips its children (for the highlight), which also cuts a child's
+      // shadow off square at the edges. Only clip when the highlight is actually drawn.
+      style={[!highlight && { overflow: 'visible' as const }, style]}
       hitSlop={hitSlop}
     >
       {highlight ? <PressableFeedback.Highlight /> : null}
