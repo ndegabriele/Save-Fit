@@ -78,6 +78,10 @@ export default function Library() {
     return () => clearTimeout(t);
   }, []);
   const headerH = useRef(0);
+  // Height of the floating glass header; content starts below it and scrolls under it.
+  const [stripH, setStripH] = useState(0);
+  const stripRef = useRef(0);
+  stripRef.current = stripH;
   const order = useRef<string[]>([]);
   const viewport = useRef({ y: 0, h: 0 });
   const [onScreen, setOnScreen] = useState<Set<string>>(new Set());
@@ -85,7 +89,7 @@ export default function Library() {
     const { y, h } = viewport.current;
     const next = new Set<string>();
     const gap = gapRef.current;
-    let top = headerH.current + gap;
+    let top = stripRef.current + headerH.current + gap;
     for (const id of order.current) {
       const ih = heights.current.get(id) ?? 0;
       const overlap = Math.min(y + h, top + ih) - Math.max(y, top);
@@ -138,9 +142,10 @@ export default function Library() {
     // The header panel covers the status bar itself, so the screen adds no top inset.
     <Screen top={false}>
       {/* Header: the Workouts tab, then the coming days inline, on an edge-to-edge panel. */}
-      <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} />
+      <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} onHeight={setStripH} />
 
       {view !== 'workouts' ? (
+        <View className="flex-1" style={{ paddingTop: stripH }}>
         <DayView
           key={view}
           dayKey={view}
@@ -150,6 +155,7 @@ export default function Library() {
           onAddAt={(minutes) => setDraft({ mode: 'new', date: view, minutes })}
           onOpenPlan={(plan) => setDraft({ mode: 'edit', plan })}
         />
+        </View>
       ) : (
       <FlatList
         data={visible}
@@ -164,6 +170,8 @@ export default function Library() {
         }}
         scrollEventThrottle={100}
         contentContainerClassName={cn(layout === 'list' ? 'gap-3' : 'gap-4', 'px-5 pb-36')}
+        contentContainerStyle={{ paddingTop: stripH }}
+        scrollIndicatorInsets={{ top: stripH }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
