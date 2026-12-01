@@ -135,11 +135,10 @@ export default function Library() {
   const removeWorkout = useCallback((id: string) => useStore.getState().remove(id), []);
 
   return (
-    <Screen>
-      {/* Calendar strip: the Workouts tab, then the coming days inline. */}
-      <View className="pb-2 pt-3">
-        <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} />
-      </View>
+    // The header panel covers the status bar itself, so the screen adds no top inset.
+    <Screen top={false}>
+      {/* Header: the Workouts tab, then the coming days inline, on an edge-to-edge panel. */}
+      <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} />
 
       {view !== 'workouts' ? (
         <DayView
@@ -170,12 +169,16 @@ export default function Library() {
         keyboardDismissMode="on-drag"
         ListHeaderComponent={
           <View
-            className="gap-5 pb-1 pt-3"
+            className="gap-5 pb-1 pt-2"
             onLayout={(e) => {
               headerH.current = e.nativeEvent.layout.height;
               recompute();
             }}
           >
+            {/* The library's size is the title (Nick, 2026-12-01). */}
+            <AppText variant="hero" className="mt-3">
+              {readyCount} {readyCount === 1 ? 'Workout' : 'Workouts'}
+            </AppText>
             {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
             <View className="flex-row items-center gap-2">
               {/* Stays while a search is typed, even if deleting left one workout, so it can be cleared. */}

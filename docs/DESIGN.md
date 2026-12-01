@@ -16,7 +16,7 @@ HeroUI's semantic tokens are re-skinned rather than replaced:
 
 - **Radius**: `--radius: 0.75rem` (rounder than stock HeroUI). Cards use 28–30 px, buttons and pills are fully round.
 - **Type**: Bricolage Grotesque ExtraBold for headings and big numbers (`hero`, `display`, `title`, `number` variants of `AppText`), Inter for everything people read.
-- Icons: Tabler (tabler.io/icons), filled wherever Tabler has a filled form, otherwise Tabler outline at its 2px stroke. Exported under app names from `src/components/ui/icons.ts` (one deep import per glyph, so the bundle carries only what we use) and coloured from tokens through `<Icon color="token">`. No other icon library, and no HeroUI built-in icons.
+- Icons: Phosphor, always the filled weight (Nick, 2026-12-01), exported under app names from `src/components/ui/icons.ts` and coloured from tokens through `<Icon color="token">`. That includes X, +, ✓, −, link and "…", whose filled forms sit in a solid shape. No other icon library, and no HeroUI built-in icons.
 
 ## 4px grid
 

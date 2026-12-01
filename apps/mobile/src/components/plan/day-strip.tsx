@@ -1,5 +1,6 @@
 import { cn } from 'heroui-native';
 import { ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
 import { Dumbbell } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
@@ -9,9 +10,9 @@ import { dayChip } from '@/lib/plan';
 export type HomeView = 'workouts' | string;
 
 /**
- * The top of the home page: a Workouts tab, then the coming days inline in one carousel,
- * sitting on a rounded surface panel so the header reads as one block. The panel's radius is the
- * chips' radius plus its padding, so the corners stay concentric. Days with something planned get a dot.
+ * The top of the home page: a Workouts tab, then the coming days inline in one carousel.
+ * It sits on an edge-to-edge surface panel that runs up under the status bar and rounds off at the
+ * bottom, so it reads as the page's header. Days with something planned get a dot.
  */
 export function DayStrip({
   days,
@@ -26,10 +27,10 @@ export function DayStrip({
   onChange: (v: HomeView) => void;
   planned: Set<string>;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    // Shadow on the outer view, clipping on the inner one: iOS drops a shadow on a view that clips.
-    <View className="mx-3 rounded-[32px] bg-surface shadow-surface">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="rounded-[32px]" style={{ overflow: 'hidden' }} contentContainerStyle={{ padding: 8, gap: 8 }}>
+    <View className="z-10 rounded-b-[32px] bg-surface shadow-surface" style={{ paddingTop: insets.top }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 8 }}>
         <Tappable onPress={() => onChange('workouts')} feedback="select" accessibilityLabel="Your workouts" accessibilityState={{ selected: value === 'workouts' }}>
           <View className={cn('h-16 flex-row items-center gap-2 rounded-3xl px-5', value === 'workouts' ? 'bg-foreground' : 'bg-default')}>
             <Icon icon={Dumbbell} size={20} color={value === 'workouts' ? 'background' : 'foreground'} />
