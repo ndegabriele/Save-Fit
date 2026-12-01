@@ -11,12 +11,12 @@ export function BoldCheck({ size = 24, color = 'foreground' }: { size?: number; 
   return (
     <Svg width={size} height={size} viewBox="0 0 256 256">
       <Polyline
-        points="34,138 98,202 222,62"
+        points="28,132 98,202 228,56"
         fill="none"
         stroke={color.startsWith('#') ? color : token}
         strokeWidth={60}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
       />
     </Svg>
   );
