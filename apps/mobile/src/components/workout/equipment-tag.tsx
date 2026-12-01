@@ -4,17 +4,17 @@ import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 /**
- * The one equipment tag used everywhere: a dumbbell, a short label, on a soft lime tint. "md" is for the workout page.
+ * The one equipment tag used everywhere: a dumbbell, a short label, on the theme's soft secondary colour (violet, blue or clay; Nick, 2026-12-01). "md" is for the workout page.
  * `muted` is the grey "No equipment" tag. Load and grip details live in "How to do it".
  */
 export function EquipmentTag({ label, size = 'sm', muted }: { label: string; size?: 'sm' | 'md'; muted?: boolean }) {
   const md = size === 'md';
   return (
     <View
-      className={cn('flex-row items-center self-start rounded-full', muted ? 'bg-default' : 'bg-accent/20', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
+      className={cn('flex-row items-center self-start rounded-full', muted ? 'bg-default' : 'bg-violet-soft', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
       accessibilityLabel={`Equipment: ${label}`}
     >
-      <Icon icon={Dumbbell} size={md ? 16 : 12} color={muted ? 'muted' : 'foreground'} />
+      <Icon icon={Dumbbell} size={md ? 16 : 12} color={muted ? 'muted' : 'violet'} />
       <AppText variant="label" numberOfLines={1} className={cn(md ? undefined : 'text-[12px] leading-[16px]', muted && 'text-muted')}>
         {label}
       </AppText>
