@@ -101,7 +101,12 @@ export function Sheet({
               </View>
             </View>
           </GestureDetector>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: footer ? 16 : insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: footer ? 16 : insets.bottom + 24 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
             {children}
           </ScrollView>
           {footer ? (
