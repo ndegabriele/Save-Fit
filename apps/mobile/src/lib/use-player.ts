@@ -52,6 +52,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const [workDone, setWorkDone] = useState(0);
   /** Bumped whenever the current timer's end moves, so the cue schedule is rebuilt. */
   const [timerRev, setTimerRev] = useState(0);
+  /** The start countdown is holding on its first number until the coach's voice starts. */
+  const [holding, setHolding] = useState(false);
 
   // Timestamps for the current phase.
   const endsAt = useRef(0);
@@ -68,8 +70,12 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
 
   const startTimer = useCallback((seconds: number) => {
     phaseTotal.current = seconds;
-    endsAt.current = Date.now() + seconds * 1000;
+    const t = Date.now();
+    endsAt.current = t + seconds * 1000;
     lastBeep.current = null;
+    // Render from the same instant: a clock left over from before would put the new timer a
+    // fraction over its length, so a 5 s countdown opened on "6" for a frame.
+    setNow(t);
     setTimerRev((r) => r + 1);
   }, []);
 
@@ -102,7 +108,11 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     setIndex(0);
     setPaused(false);
     setPhase('intro');
-    startTimer(Math.max(INTRO_MIN_SEC, countdownSec));
+    const total = Math.max(INTRO_MIN_SEC, countdownSec);
+    // A start countdown of 5 s waits for the coach from its very first frame (see below), so its ring
+    // doesn't set off and then stop.
+    setHolding(countdown.enabled() && total <= COUNTDOWN_SEC);
+    startTimer(total);
   }, [countdownSec, startTimer]);
 
   const next = useCallback(() => {
@@ -132,6 +142,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       pausedAt.current = Date.now();
     } else {
       endsAt.current = Date.now() + pausedLeft.current;
+      setNow(Date.now());
       // Don't count the pause on a reps move's stopwatch.
       stepStartedAt.current += Date.now() - pausedAt.current;
     }
@@ -178,9 +189,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       if (phase !== 'intro') activeMs.current += t - lastTick.current;
       lastTick.current = t;
       const key = `${Math.ceil((endsAt.current - t) / 1000)}|${Math.floor((t - stepStartedAt.current) / 1000)}|${Math.floor(activeMs.current / 1000)}`;
-      // The start countdown still renders every tick: it may hold on 5 waiting for the coach's voice
-      // (see below), which moves the timer's end, so its ring follows the clock instead.
-      if (key !== shown || phase === 'intro') {
+      if (key !== shown) {
         shown = key;
         setNow(t);
       }
@@ -189,7 +198,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   }, [phase, paused]);
 
   const timed = phase === 'intro' || phase === 'countdown' || (phase === 'running' && (step?.kind === 'rest' || step?.mode === 'time'));
-  const remainingMs = paused ? pausedLeft.current : Math.max(0, endsAt.current - now);
+  const remainingMs = Math.min(phaseTotal.current * 1000, paused ? pausedLeft.current : Math.max(0, endsAt.current - now));
   const remaining = timed ? remainingMs / 1000 : 0;
 
   // Load the sounds when the player opens, so the first cue is on time.
@@ -220,18 +229,38 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     // Hold the number on 5 until the voice actually starts (up to HOLD_MAX_MS), instead of
     // letting the screen run ahead of the coach.
     const holdForAudio = isIntro && countdown.enabled();
+    const startIn = wallEnd - COUNTDOWN_SEC * 1000 - t0;
+    // start() may already have set the hold; the first reading confirms or lifts it.
+    let held = false;
+    let first = true;
     const follow = () => {
       const t = Date.now();
       const pos = countdown.position();
       if (holdForAudio && pos === null && lastPos < 0 && t - t0 < HOLD_MAX_MS && endsAt.current - t <= COUNTDOWN_SEC * 1000) {
         endsAt.current = t + COUNTDOWN_SEC * 1000;
+        // The ring waits too, instead of sweeping towards an end that keeps moving.
+        if (!held) {
+          held = true;
+          setHolding(true);
+        }
+        first = false;
         return;
       }
+      if (held || first) {
+        held = false;
+        setHolding(false);
+        setNow(t);
+      }
+      first = false;
       // Only trust a track that's moving (it can report 0 while it's still starting up).
       if (pos !== null && pos > lastPos + 0.001 && pos < COUNTDOWN_SEC) {
         const audioEnd = t + (COUNTDOWN_SEC - pos) * 1000;
         // Never let a bad reading move the end far from the real timer.
-        if (Math.abs(audioEnd - endsAt.current) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) endsAt.current = audioEnd;
+        if (Math.abs(audioEnd - endsAt.current) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) {
+          endsAt.current = audioEnd;
+          // Tell the ring, so it follows the coach too (it speeds up or eases off, never steps back).
+          setNow(t);
+        }
       }
       if (pos !== null) lastPos = pos;
       const n = Math.ceil((endsAt.current - t) / 1000);
@@ -254,12 +283,12 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       }
       poll = setInterval(follow, 25);
     };
-    const startIn = wallEnd - COUNTDOWN_SEC * 1000 - t0;
     if (startIn <= 0) begin();
     else ids.push(setTimeout(begin, startIn));
     return () => {
       ids.forEach(clearTimeout);
       if (poll) clearInterval(poll);
+      setHolding(false);
       countdown.stop();
     };
   }, [timed, paused, timerRev, isIntro]);
@@ -294,7 +323,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     paused,
     remaining,
     phaseTotal: phaseTotal.current,
-    timerEndsAt: timed && !paused ? endsAt.current : null,
+    timerEndsAt: timed && !paused && !holding ? endsAt.current : null,
     timerRev,
     repElapsed: step?.kind === 'work' && step.mode !== 'time' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
     elapsed: activeMs.current / 1000,

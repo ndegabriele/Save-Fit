@@ -20,13 +20,15 @@ export interface ProgressSquareProps {
   stepMs?: number;
   /** See ProgressRing. */
   endsAt?: number | null;
+  /** See ProgressRing. */
+  timerKey?: string | number;
 }
 
 /**
  * The compact timer: the same rounded-square tile as the compact reps, with the time running
  * round its edge clockwise from the top centre. Progress animates like ProgressRing (useTimerProgress).
  */
-export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250, endsAt }: ProgressSquareProps) {
+export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color = 'accent', fill = 'default', children, stepMs = 250, endsAt, timerKey }: ProgressSquareProps) {
   const c = useColor(color);
   const bg = useColor(fill);
   const i = stroke / 2;
@@ -48,7 +50,7 @@ export function ProgressSquare({ progress, size, radius = 36, stroke = 8, color 
     'Z',
   ].join(' ');
   const length = 4 * (size - 2 * i - 2 * r) + 2 * Math.PI * r;
-  const p = useTimerProgress(progress, endsAt, stepMs);
+  const p = useTimerProgress(progress, endsAt, stepMs, timerKey);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: length * (1 - Math.min(1, Math.max(0, p.value))),

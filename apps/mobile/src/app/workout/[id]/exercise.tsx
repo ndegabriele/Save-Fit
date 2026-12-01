@@ -10,6 +10,8 @@ import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { SideToggle } from '@/components/workout/side-toggle';
 import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
+import { EquipmentPicker } from '@/components/workout/equipment-picker';
+import { workoutEquipment } from '@/lib/equipment';
 import { useStore, useWorkout } from '@/lib/store';
 import type { Exercise } from '@/lib/types';
 
@@ -43,11 +45,11 @@ export default function EditExercise() {
   const video = (block.source ?? workout.source)?.videoUrl ?? null;
 
   const patch = (p: Partial<Exercise>) =>
-    update(workout.id, (w) => ({
-      ...w,
-      updatedAt: Date.now(),
-      blocks: w.blocks.map((b) => (b.id !== blockId ? b : { ...b, exercises: b.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) })),
-    }));
+    update(workout.id, (w) => {
+      const blocks = w.blocks.map((b) => (b.id !== blockId ? b : { ...b, exercises: b.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) }));
+      // The workout's "You'll need" follows its moves.
+      return { ...w, updatedAt: Date.now(), blocks, ...(p.equipment ? { equipment: workoutEquipment(blocks) } : null) };
+    });
 
   const remove = () => {
     router.back();
@@ -71,6 +73,8 @@ export default function EditExercise() {
           <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
           <ExerciseNumbers ex={ex} video={video} onChange={patch} />
         </View>
+
+        <EquipmentPicker value={ex.equipment} onChange={(equipment) => patch({ equipment })} />
 
         <TextField>
           <Label>Weight / load</Label>

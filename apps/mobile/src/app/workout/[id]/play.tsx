@@ -33,7 +33,7 @@ import { usePlayer } from '@/lib/use-player';
 import { keepAlive } from '@/lib/feedback';
 import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-activity';
 import type { Exercise, Workout } from '@/lib/types';
-import { EquipmentTags } from '@/components/workout/equipment-tag';
+import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercise-tile';
 
 /** A paused workout keeps running in the background this long before iOS may freeze it. */
 const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
@@ -185,11 +185,11 @@ function Player() {
   const source = step?.block.source ?? workout.source;
   const video = settings.showVideo && source?.videoUrl && exercise?.clip ? source.videoUrl : null;
   // Sized so the whole controls view fits on one screen, no scrolling.
-  // Fixed header (128) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
+  // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
   // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).
   const wide = width >= 768 && width > height && height >= 600;
   const paneW = wide && video ? Math.min(560, Math.round(width * 0.45)) : width;
-  const ringSize = grid(Math.max(144, Math.min(paneW - 96, wide ? 360 : 280, (pageH || height * 0.5) - 248)));
+  const ringSize = grid(Math.max(144, Math.min(paneW - 96, wide ? 360 : 280, (pageH || height * 0.5) - (EXERCISE_TILE_HEIGHT + 120))));
   const workSteps = p.steps.filter((s) => s.kind === 'work').length;
 
   const isRest = step?.kind === 'rest';
@@ -203,8 +203,6 @@ function Player() {
   const gear = exercise?.equipment ?? [];
   const side = step?.kind === 'work' && step.side ? (step.side === 'left' ? 'Left side' : 'Right side') : null;
   const title = isRest ? `Next: ${exercise?.name ?? 'Finish'}` : (exercise?.name ?? '');
-  // Long names drop to a smaller size so the header keeps its fixed height and the timer never moves.
-  const longTitle = title.length > 36;
   const hasHowTo = Boolean(exercise && (exercise.steps.length > 0 || exercise.cues.length > 0 || exercise.load));
 
   // Same timer and buttons in both views, just at different sizes.
@@ -249,7 +247,7 @@ function Player() {
           </View>
         ) : (
           // Large: a ring like the timed moves, with a yellow sweep that goes round once a minute as you work.
-          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000}>
+          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000} timerKey={p.index}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
@@ -277,6 +275,7 @@ function Player() {
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
+            timerKey={p.timerRev}
           >
             {timerText(size)}
           </ProgressSquare>
@@ -288,6 +287,7 @@ function Player() {
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
+            timerKey={p.timerRev}
           >
             {timerText(size)}
           </ProgressRing>
@@ -347,30 +347,26 @@ function Player() {
           </View>
         </View>
         {/* Exercise tile, just above the big controls: the video page's tile mirrored. Title, set and gear on the left, the clip
-              where that page has the timer. Fixed height, so long titles never move the timer. */}
-        <View className="mt-6 h-32 w-full flex-row items-center gap-4 overflow-hidden rounded-[32px] bg-surface p-4">
-          <Animated.View key={step?.key} entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT)} className="flex-1 gap-1">
-            <AppText variant="title" numberOfLines={longTitle ? 3 : 2} className={longTitle ? 'text-[18px] leading-[24px]' : undefined}>
-              {title}
-            </AppText>
-            {meta ? (
-              <AppText variant="caption" numberOfLines={1}>
-                {meta}
-              </AppText>
-            ) : null}
-            <EquipmentTags items={gear} max={2} className="mt-1" />
-          </Animated.View>
-          {video && !wide ? (
-            <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
-              <View>
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
-                <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
-                  <Icon icon={Maximize2} size={12} color="#FFFFFF" />
+              where that page has the timer. Fixed height, so long titles or tags never move the timer. */}
+        <ExerciseTile
+          className="mt-6"
+          stepKey={step?.key}
+          title={title}
+          meta={meta}
+          equipment={gear}
+          aside={
+            video && !wide ? (
+              <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
+                <View>
+                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
+                  <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
+                    <Icon icon={Maximize2} size={12} color="#FFFFFF" />
+                  </View>
                 </View>
-              </View>
-            </Tappable>
-          ) : null}
-        </View>
+              </Tappable>
+            ) : null
+          }
+        />
       </View>
 
       {/* Big controls: easy to hit mid-set, sweaty hands, from a distance. */}
@@ -438,27 +434,20 @@ function Player() {
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
                 <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
               </View>
-              <View className="gap-4 rounded-[32px] bg-surface p-4">
-                <View className="flex-row items-center gap-4">
-                  <View className="flex-1 gap-1">
-                    <AppText variant="title" numberOfLines={2}>
-                      {title}
-                    </AppText>
-                    {meta ? (
-                      <AppText variant="caption" numberOfLines={1}>
-                        {meta}
-                      </AppText>
-                    ) : null}
-                    <EquipmentTags items={gear} max={2} className="mt-1" />
+              <ExerciseTile
+                stepKey={step?.key}
+                title={title}
+                meta={meta}
+                equipment={gear}
+                aside={timer(THUMB)}
+                footer={
+                  <View className="flex-row items-center justify-between px-4">
+                    <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
+                    {mainButton(72, 32)}
+                    <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
                   </View>
-                  {timer(THUMB)}
-                </View>
-                <View className="flex-row items-center justify-between px-4">
-                  <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
-                  {mainButton(72, 32)}
-                  <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
-                </View>
-              </View>
+                }
+              />
             </View>
           ) : null}
 
@@ -544,7 +533,15 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
         </AppText>
 
         <Tappable onPress={p.goNow} feedback="firm" accessibilityLabel={`Starting in ${n}. Tap to start now`} scale={0.98}>
-          <ProgressRing size={size} stroke={24} progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0} color="accent" stepMs={120}>
+          <ProgressRing
+            size={size}
+            stroke={24}
+            progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
+            color="accent"
+            stepMs={120}
+            endsAt={p.timerEndsAt}
+            timerKey={p.timerRev}
+          >
             <Animated.View key={n} entering={countIn}>
               <AppText
                 variant="number"
@@ -563,18 +560,18 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
         </Tappable>
 
         {first?.kind === 'work' ? (
-          <View className="w-full gap-1 rounded-[32px] bg-surface p-5">
-            <AppText variant="title" numberOfLines={2}>
-              {first.exercise.name}
-            </AppText>
-            <AppText variant="label" className="text-muted">
-              <AppText variant="label" className="text-accent">
-                First up
-              </AppText>
-              {firstMeta ? ` · ${firstMeta}` : ''}
-            </AppText>
-            <EquipmentTags items={first.exercise.equipment} className="mt-2" />
-          </View>
+          <ExerciseTile
+            title={first.exercise.name}
+            meta={
+              <>
+                <AppText variant="caption" className="text-accent">
+                  First up
+                </AppText>
+                {firstMeta ? ` · ${firstMeta}` : ''}
+              </>
+            }
+            equipment={first.exercise.equipment}
+          />
         ) : null}
       </View>
 
@@ -691,11 +688,11 @@ function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: 
         </AppText>
       </Animated.View>
       <View className="mt-8 w-full flex-row gap-3">
-        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface py-5">
+        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface p-5">
           <AppText variant="display">{stopwatch(elapsed)}</AppText>
           <AppText variant="caption">Time</AppText>
         </View>
-        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface py-5">
+        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface p-5">
           <AppText variant="display">{moves}</AppText>
           <AppText variant="caption">Moves done</AppText>
         </View>

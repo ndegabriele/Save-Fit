@@ -61,6 +61,8 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
 | Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |
 | An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
+| The current move in the player (start countdown, video page, timer page): title, one meta line, tags, fixed height, p-5 all round | `ExerciseTile` |
+| Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`) | `EquipmentPicker` |
 
 ## Motion (`src/lib/motion.ts`)
 
