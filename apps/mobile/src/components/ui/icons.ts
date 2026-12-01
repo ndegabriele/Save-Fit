@@ -50,7 +50,6 @@ export {
   SkipBack,
   SkipForward,
   Sparkle as Sparkles,
-  Target,
   Timer,
   Trash as Trash2,
   Trophy,
