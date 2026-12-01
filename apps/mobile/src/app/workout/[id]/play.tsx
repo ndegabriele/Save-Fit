@@ -247,7 +247,7 @@ function Player() {
           </View>
         ) : (
           // Large: a ring like the timed moves, with a yellow sweep that goes round once a minute as you work.
-          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000} timerKey={p.index}>
+          <ProgressRing size={size} stroke={24} progress={(p.repElapsed % 60) / 60} color="accent" stepMs={p.paused ? 120 : 1000} timerKey={`reps-${p.index}`}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
@@ -275,7 +275,7 @@ function Player() {
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
-            timerKey={p.timerRev}
+            timerKey={`timer-${p.timerRev}`}
           >
             {timerText(size)}
           </ProgressSquare>
@@ -287,7 +287,7 @@ function Player() {
             color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
-            timerKey={p.timerRev}
+            timerKey={`timer-${p.timerRev}`}
           >
             {timerText(size)}
           </ProgressRing>
@@ -540,7 +540,7 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
             color="accent"
             stepMs={120}
             endsAt={p.timerEndsAt}
-            timerKey={p.timerRev}
+            timerKey={`timer-${p.timerRev}`}
           >
             <Animated.View key={n} entering={countIn}>
               <AppText
