@@ -10,11 +10,11 @@ import { AppText } from './text';
 export function ClockPill({ text, size = 'md', className }: { text: string; size?: 'md' | 'lg'; className?: string }) {
   const lg = size === 'lg';
   return (
-    <View className={cn('items-center justify-center rounded-full', lg ? 'h-14 px-6 bg-accent' : 'h-12 min-w-12 px-4 bg-default', className)}>
+    <View className={cn('items-center justify-center rounded-full', lg ? 'h-12 px-5 bg-accent' : 'h-12 min-w-12 px-4 bg-default', className)}>
       <AppText
         variant="label"
         className={lg ? 'font-bold text-accent-foreground' : 'text-accent'}
-        style={[{ fontVariant: ['tabular-nums'] }, lg ? { fontSize: 26, lineHeight: 32, fontWeight: '700' } : null]}
+        style={[{ fontVariant: ['tabular-nums'] }, lg ? { fontSize: 22, lineHeight: 28, fontWeight: '700' } : null]}
       >
         {text}
       </AppText>
