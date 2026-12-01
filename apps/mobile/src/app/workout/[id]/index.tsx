@@ -17,7 +17,6 @@ import {
   Pencil,
   Play,
   Repeat,
-  Target,
   Timer,
   Trash2,
 } from '@/components/ui/icons';
@@ -108,17 +107,15 @@ export default function WorkoutDetail() {
 
           {/* Equipment and targets share one tile; the AI summary is gone, it went stale once a workout was edited (Nick, 2026-12-01). */}
           <View className="gap-5 rounded-[22px] bg-surface p-4 shadow-surface">
-            <InfoRow icon={Dumbbell} label="Equipment">
-              <EquipmentTags items={workout.equipment} />
+            <InfoRow label="Equipment">
+              <EquipmentTags items={workout.equipment} size="md" />
             </InfoRow>
             {workout.targetMuscles.length ? (
-              <InfoRow icon={Target} label="Targets">
+              <InfoRow label="Targets">
                 <View className="flex-row flex-wrap gap-2">
                   {workout.targetMuscles.map((t) => (
-                    <View key={t} className="h-7 justify-center rounded-full bg-surface-secondary px-3">
-                      <AppText variant="label" className="text-[12px] leading-[16px]">
-                        {t}
-                      </AppText>
+                    <View key={t} className="h-10 justify-center rounded-full bg-surface-secondary px-4">
+                      <AppText variant="label">{t}</AppText>
                     </View>
                   ))}
                 </View>
@@ -288,17 +285,12 @@ function InfoButton({ icon, tone, label, count, onPress }: { icon: typeof Timer;
   );
 }
 
-/** One line of the Equipment / Targets tile: the same lime icon bubble as the stats above, a label, then its tags. */
-function InfoRow({ icon, label, children }: { icon: typeof Timer; label: string; children: ReactNode }) {
+/** One part of the Equipment / Targets tile: a title in the same style as the part titles ("Circuit"), then its tags. */
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View className="flex-row gap-3">
-      <View className="size-9 items-center justify-center rounded-full bg-accent">
-        <Icon icon={icon} size={20} color="accent-foreground" />
-      </View>
-      <View className="flex-1 gap-2 pt-2">
-        <AppText variant="label">{label}</AppText>
-        {children}
-      </View>
+    <View className="gap-3">
+      <AppText variant="title">{label}</AppText>
+      {children}
     </View>
   );
 }
