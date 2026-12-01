@@ -79,12 +79,29 @@ let audioReady = false;
 async function ensureAudio() {
   if (audioReady) return;
   audioReady = true;
+  await applyAudioMode();
+}
+
+/**
+ * The app's one audio setup: plain media playback (the phone's media volume, through the speaker),
+ * playing in silent mode and in the background mid-workout, mixed with whatever else is playing.
+ * Mixing, not ducking: a ducking session that stays active (the background keep-alive keeps it
+ * active for the whole workout) holds other apps' sound down for as long as the app is open.
+ */
+async function applyAudioMode() {
   try {
-    // Play over the user's music (ducking it) and in silent mode, like every interval timer does.
-    // shouldPlayInBackground: cues keep sounding with the app closed or the phone locked mid-workout
-    // (the Live Activity shows the workout there); see keepAlive below.
-    await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers', shouldPlayInBackground: true });
+    await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers', shouldPlayInBackground: true, allowsRecording: false });
   } catch {}
+}
+
+/**
+ * Put the media setup back after something else changed it: voice commands switch iOS to
+ * record-and-play while they listen, which iOS treats like a call (call volume, quieter sound in
+ * every app) until the setup is changed back.
+ */
+export function restoreAudioMode() {
+  audioReady = true;
+  void applyAudioMode();
 }
 
 /** Players rewind themselves when they finish, so starting one never waits on a seek. */
@@ -259,8 +276,7 @@ export const countdown = {
  * Keeps the workout clock running while the app is in the background (Lock Screen, another app).
  * iOS freezes a backgrounded app within seconds unless it's playing audio, so during a workout a
  * second of silence loops quietly. The player's timers, cues and the Live Activity then stay live,
- * the way interval-timer apps work. It's silent, so it never affects other apps' sound beyond the
- * workout's usual ducking.
+ * the way interval-timer apps work. It's silent and mixes with other apps, so it never changes their sound.
  */
 let silence: AudioPlayer | null = null;
 /** The Save Fit build's own native silent loop (modules/workout-activity); missing in Expo Go. */

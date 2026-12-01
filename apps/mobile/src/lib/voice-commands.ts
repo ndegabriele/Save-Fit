@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import { restoreAudioMode } from './feedback';
 import { IS_EXPO_GO } from './share-intent';
 import { COMMAND_WORDS, createCommandTracker, parseCommand, type VoiceCommand } from './voice-words';
 
@@ -80,10 +81,10 @@ export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) 
           requiresOnDeviceRecognition: S.supportsOnDeviceRecognition(),
           addsPunctuation: false,
           contextualStrings: Object.keys(COMMAND_WORDS),
-          // iOS: keep the workout sounds playing through the speaker while listening,
-          // with echo cancellation so the app doesn't hear itself.
+          // iOS: keep the workout sounds playing through the speaker while listening. No voice
+          // processing: it turns the session into a call (call volume, quieter sound in other apps).
           iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'], mode: 'default' },
-          iosVoiceProcessingEnabled: true,
+          iosVoiceProcessingEnabled: false,
           androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1500 },
         });
       } catch {
@@ -124,6 +125,8 @@ export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) 
       } catch {
         // not running
       }
+      // Back to plain media playback once listening stops.
+      restoreAudioMode();
     };
   }, [listening]);
 }
