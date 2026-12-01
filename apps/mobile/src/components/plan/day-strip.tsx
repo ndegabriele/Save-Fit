@@ -15,6 +15,7 @@ export type HomeView = 'workouts' | string;
  * It floats over the page as a frosted-glass header that runs up under the status bar and rounds
  * off at the bottom, so the library scrolls underneath it. Reports its height so the page can
  * start its content below it. Days with something planned get a dot.
+ * Chips use a fixed 24px radius: HeroUI's rounded-3xl is 36px, more than half a 56px chip, which iOS draws as a cropped circle.
  */
 export function DayStrip({
   days,
@@ -39,7 +40,7 @@ export function DayStrip({
       <View className="absolute inset-0 bg-surface opacity-70" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 8 }}>
         <Tappable onPress={() => onChange('workouts')} feedback="select" accessibilityLabel="Your workouts" accessibilityState={{ selected: value === 'workouts' }}>
-          <View className={cn('h-16 flex-row items-center gap-2 rounded-3xl px-5', value === 'workouts' ? 'bg-foreground' : 'bg-surface shadow-surface')}>
+          <View className={cn('h-16 flex-row items-center gap-2 rounded-[24px] px-5', value === 'workouts' ? 'bg-foreground' : 'bg-surface shadow-surface')}>
             <Icon icon={Dumbbell} size={20} color={value === 'workouts' ? 'background' : 'foreground'} />
             <AppText variant="headline" className={value === 'workouts' ? 'text-background' : undefined}>
               Workouts
@@ -54,7 +55,7 @@ export function DayStrip({
           return (
             <Tappable key={key} onPress={() => onChange(key)} feedback="select" accessibilityLabel={`${chip.isToday ? 'Today, ' : ''}${chip.top} ${chip.day}`} accessibilityState={{ selected: on }}>
               {/* Today gets an accent outline instead of a "Today" label. */}
-              <View className={cn('h-16 w-14 items-center justify-center rounded-3xl pb-2', on ? 'bg-accent' : 'bg-surface shadow-surface', chip.isToday && !on && 'border-2 border-accent')}>
+              <View className={cn('h-16 w-14 items-center justify-center rounded-[24px] pb-2', on ? 'bg-accent' : 'bg-surface shadow-surface', chip.isToday && !on && 'border-2 border-accent')}>
                 <AppText variant="caption" className={cn('text-[12px] leading-[16px]', on ? 'text-accent-foreground' : 'text-muted')}>
                   {chip.top}
                 </AppText>
