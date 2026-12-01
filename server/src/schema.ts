@@ -13,15 +13,12 @@ export const ExercisePlanSchema = z.object({
   sets: z.number().describe('Sets of this exercise within one round. Usually 1 in circuits.'),
   restSec: z.number().describe('Rest after each set in seconds. 0 if moving straight on.'),
   perSide: z.boolean().describe('True only when all reps/time are done on one side, then repeated on the other ("10 each leg"). False for alternating or side-to-side moves.'),
-  load: z.string().nullish().describe('Always set, max 6 words. Weight, resistance or how to hold it, e.g. "2 × 10 kg dumbbells", "1 kettlebell held by the horns" or "Bodyweight".'),
-  tempo: z.string().nullish().describe('Always set, max 4 words: a count like "2-1-1" (down-pause-up), or "Controlled" / "Explosive" / "Steady pace".'),
   equipment: z
     .array(z.string())
     .default([])
-    .describe('Plain equipment names only, e.g. "Kettlebell", "Dumbbells", "Bench". No grips, weights or how to hold it: that goes in load or steps.'),
+    .describe('Plain equipment names only, e.g. "Kettlebell", "Dumbbells", "Bench". No grips, weights or how to hold it.'),
   clipStartSec: z.number().nullish().describe('Start of the part of the video that shows only this exercise: a scene cut when the move starts a shot, else the first frame that clearly shows it.'),
   clipEndSec: z.number().nullish().describe('End of that part: the scene cut where its last shot ends, else the last frame that clearly shows it. Never past the start of another move.'),
-  notes: z.string().nullish().describe('Null unless the creator says something specific to this exercise that fits nowhere else.'),
 });
 
 /**
@@ -29,13 +26,9 @@ export const ExercisePlanSchema = z.object({
  * (library.ts) or a small text-only call, never from the video call.
  */
 export const ExerciseCoachingSchema = z.object({
-  steps: z.array(z.string()).default([]).describe('Exactly 3 imperative how-to steps, in order: 1 set up, 2 the movement, 3 finish or repeat. One sentence each, max 16 words.'),
-  cues: z.array(z.string()).default([]).describe('Exactly 2 form cues, max 4 words each, e.g. "Chest up", "Squeeze at the top".'),
-  commonMistakes: z.array(z.string()).default([]).describe('Exactly 2 frequent mistakes to avoid, max 8 words each, e.g. "Rounding the lower back".'),
-  muscles: z.array(z.string()).default([]).describe('2 to 4 main muscles worked, plain English names, main one first, e.g. "Glutes", "Hamstrings".'),
-  easier: z.string().nullish().describe('Always set, max 8 words: one easier version, e.g. "Knee push-ups".'),
-  harder: z.string().nullish().describe('Always set, max 8 words: one harder version, e.g. "Deficit push-ups".'),
-  breathing: z.string().nullish().describe('Always set, max 8 words, e.g. "Exhale as you press".'),
+  steps: z.array(z.string()).default([]).describe('Exactly 3 imperative how-to steps, in order: set up, the movement, finish. Max 10 words each.'),
+  cues: z.array(z.string()).default([]).describe('Exactly 2 form cues, max 3 words each, e.g. "Chest up", "Squeeze glutes".'),
+  commonMistakes: z.array(z.string()).default([]).describe('Exactly 1 frequent mistake to avoid, max 5 words, e.g. "Rounding the lower back".'),
 });
 
 export const ExerciseSchema = ExercisePlanSchema.extend(ExerciseCoachingSchema.shape);
@@ -58,7 +51,6 @@ const workout = <E extends z.ZodType>(exercise: E) => z.object({
   isWorkout: z.boolean().describe('False if the post does not contain a workout or exercise routine.'),
   notWorkoutReason: z.string().nullish(),
   title: z.string().describe('Catchy but descriptive, max 40 characters, e.g. "Upper Body Dumbbell Circuit".'),
-  summary: z.string().describe('Exactly two short sentences: what it is and what it trains, then who it suits. Max 200 characters.'),
   category: z.enum(['strength', 'hiit', 'cardio', 'mobility', 'core', 'mixed']),
   difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
   creatorName: z.string().nullish().describe('Coach or influencer display name.'),

@@ -21,7 +21,7 @@ export async function retryImport(workoutId: string): Promise<void> {
   const w = useStore.getState().workouts.find((x) => x.id === workoutId);
   if (!w) return;
   try {
-    const job = await startImport({ url: w.source?.url, text: w.summary });
+    const job = await startImport({ url: w.source?.url, text: w.sharedText });
     useStore.getState().update(workoutId, (x) => ({ ...x, status: 'processing', jobId: job.id, jobStage: 'queued', error: null, updatedAt: Date.now() }));
   } catch (e) {
     useStore.getState().failImport(workoutId, e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.');

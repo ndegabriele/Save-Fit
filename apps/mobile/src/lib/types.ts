@@ -48,23 +48,15 @@ export interface Exercise {
   restSec: number;
   /** Do the exercise on each side (left then right). */
   perSide: boolean;
-  /** e.g. "2 × 8 kg dumbbells", "bodyweight". */
-  load?: string | null;
-  /** e.g. "3-1-1", "slow on the way down". */
-  tempo?: string | null;
-  /** Numbered how-to steps. */
+  /** Numbered how-to steps (three short ones). */
   steps: string[];
-  /** Short form cues shown during the workout. */
+  /** Short form cues: "Focus on" in the how-to card. */
   cues: string[];
+  /** "Avoid" in the how-to card. */
   commonMistakes: string[];
-  muscles: string[];
   equipment: string[];
-  easier?: string | null;
-  harder?: string | null;
-  breathing?: string | null;
   /** Segment of the source video that shows this movement. */
   clip?: { start: number; end: number } | null;
-  notes?: string | null;
 }
 
 export interface Block {
@@ -82,7 +74,6 @@ export type WorkoutStatus = 'processing' | 'ready' | 'failed';
 export interface Workout {
   id: string;
   title: string;
-  summary?: string | null;
   category: Category;
   difficulty: Difficulty;
   creators: Creator[];
@@ -97,6 +88,8 @@ export interface Workout {
   status: WorkoutStatus;
   /** Imported but not looked over yet: opening it shows the review screen first. */
   needsReview?: boolean;
+  /** Text the user shared with the link, kept so a failed import can be tried again. */
+  sharedText?: string | null;
   /** Server import job id while processing. */
   jobId?: string | null;
   jobStage?: string | null;

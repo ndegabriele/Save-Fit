@@ -8,7 +8,7 @@ import { mergeWorkouts } from './merge';
 import { mergeSides, normalizeDraft, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
 import { STARTER_LINKS } from './starter-links';
-import type { Session, Workout } from './types';
+import type { Exercise, Session, Workout } from './types';
 import { snapTime, type Plan } from './plan';
 
 export interface Settings {
@@ -134,7 +134,7 @@ export const useStore = create<State>()(
           tips: [],
           assumptions: [],
           source: { url: url ?? null },
-          summary: text ?? null,
+          sharedText: text ?? null,
           status: 'processing',
           jobId,
           jobStage: 'queued',
@@ -222,7 +222,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'save-fit',
-      version: 3,
+      version: 4,
       storage: debouncedJSONStorage(kv),
       // v1 had a single `sound` switch: it now drives the sound effects.
       migrate: (persisted, version) => {
@@ -235,6 +235,16 @@ export const useStore = create<State>()(
         if (version < 3 && Array.isArray((p as { workouts?: Workout[] }).workouts)) {
           const w = p as { workouts: Workout[] };
           w.workouts = w.workouts.map((wk) => ({ ...wk, blocks: wk.blocks.map((b) => ({ ...b, exercises: mergeSides(b.exercises) })) }));
+        }
+        // v4: the AI summary and the extra how-to fields (load, tempo, muscles, easier/harder,
+        // breathing, notes) are gone. A processing card kept the shared text in `summary`.
+        if (version < 4 && Array.isArray((p as { workouts?: Workout[] }).workouts)) {
+          const w = p as { workouts: (Workout & { summary?: string | null })[] };
+          w.workouts = w.workouts.map(({ summary, ...wk }) => ({
+            ...wk,
+            ...(wk.status !== 'ready' && summary ? { sharedText: summary } : null),
+            blocks: wk.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => stripOld(e)) })),
+          }));
         }
         return p as unknown as State;
       },
@@ -253,3 +263,9 @@ export const useStore = create<State>()(
 
 export const useWorkout = (id: string | undefined) =>
   useStore((s) => (id ? s.workouts.find((w) => w.id === id) : undefined));
+
+/** Drops the how-to fields older imports carried (removed 2026-12-01). */
+const OLD_FIELDS = ['load', 'tempo', 'muscles', 'easier', 'harder', 'breathing', 'notes'];
+function stripOld(e: Exercise): Exercise {
+  return Object.fromEntries(Object.entries(e).filter(([k]) => !OLD_FIELDS.includes(k))) as unknown as Exercise;
+}

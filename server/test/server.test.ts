@@ -18,12 +18,12 @@ test('vttToText strips timing and repeated lines', () => {
 test('toDraft builds media urls, credits and clips', () => {
   const draft = toDraft(
     {
-      isWorkout: true, notWorkoutReason: null, title: 'Legs', summary: 's', category: 'strength', difficulty: 'beginner',
+      isWorkout: true, notWorkoutReason: null, title: 'Legs', category: 'strength', difficulty: 'beginner',
       creatorName: null, creatorHandle: null, equipment: [], targetMuscles: [], tips: [], assumptions: [],
       blocks: [{ title: 'Main', kind: 'main', rounds: 3, restBetweenRoundsSec: 60, exercises: [{
-        name: 'Squat', mode: 'reps', durationSec: null, reps: 12, sets: 1, restSec: 0, perSide: false, load: null, tempo: null,
-        steps: ['a'], cues: [], commonMistakes: [], muscles: [], equipment: [], easier: null, harder: null, breathing: null,
-        clipStartSec: 2, clipEndSec: 6, notes: null }] }],
+        name: 'Squat', mode: 'reps', durationSec: null, reps: 12, sets: 1, restSec: 0, perSide: false,
+        steps: ['a'], cues: [], commonMistakes: [], equipment: [],
+        clipStartSec: 2, clipEndSec: 6 }] }],
     },
     { platform: 'instagram', title: null, caption: null, uploader: 'Maya', handle: 'maya.moves', duration: 30, videoFile: 'video.mp4', thumbnailFile: 'video.jpg', subtitles: null, frames: [] },
     { id: 'job1', url: 'https://www.instagram.com/reel/abc/' },
@@ -58,7 +58,7 @@ test('isHandle keeps usernames and drops numeric/channel ids', async () => {
 test('parseWorkout accepts JSON with prose around it and fills defaults', async () => {
   const { parseWorkout } = await import('../src/convert.ts');
   const json = {
-    isWorkout: true, title: 'Legs', summary: 'Quick legs.', category: 'strength', difficulty: 'beginner',
+    isWorkout: true, title: 'Legs', category: 'strength', difficulty: 'beginner',
     blocks: [{ title: 'Main', kind: 'main', rounds: 3, restBetweenRoundsSec: 60, exercises: [{ name: 'Squat', mode: 'reps', reps: 10, sets: 1, restSec: 30, perSide: false }] }],
   };
   const ok = parseWorkout(`Here you go:\n${JSON.stringify(json)}\n`);
@@ -95,8 +95,8 @@ test('library remembers entries across loads', async () => {
   const path = await import('node:path');
   const { lookup, remember, exerciseKey } = await import('../src/library.ts');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'lib-'));
-  await remember(dir, [{ name: 'Goblet Squat', steps: ['a', 'b', 'c'], cues: [], commonMistakes: [], muscles: ['Quads'], easier: null, harder: null, breathing: null, model: 'm', savedAt: 1 }]);
+  await remember(dir, [{ name: 'Goblet Squat', steps: ['a', 'b', 'c'], cues: ['Chest up'], commonMistakes: [], model: 'm', savedAt: 1 }]);
   const hits = await lookup(dir, ['goblet squats', 'Lunge']);
   assert.equal(hits.size, 1);
-  assert.deepEqual(hits.get(exerciseKey('Goblet Squat'))?.muscles, ['Quads']);
+  assert.deepEqual(hits.get(exerciseKey('Goblet Squat'))?.cues, ['Chest up']);
 });

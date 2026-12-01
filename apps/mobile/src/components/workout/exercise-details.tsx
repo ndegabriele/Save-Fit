@@ -8,25 +8,14 @@ import { IndexBadge } from '@/components/ui/index-badge';
 import { Section } from '@/components/ui/section';
 
 /**
- * How to do an exercise, always in the same order so every exercise reads the same way:
- *   1. How to do it   numbered steps
+ * How to do an exercise, kept short and always in the same order:
+ *   1. How to do it   three short numbered steps
  *   2. Form           focus on (✓) and avoid (✕), one card
- *   3. Details        load, tempo, breathing, equipment, muscles as label/value rows
- *   4. Easier/harder  two cards side by side
- *   5. Notes          only when the creator said something extra
- * A section (or row) with nothing in it is left out; the rest keep their order.
+ * A section with nothing in it is left out. Load, tempo, breathing, muscles and easier/harder
+ * were dropped (Nick, 2026-12-01): too much to read mid-workout.
  * Used in the workout page's how-to card and the player's "how to".
  */
 export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
-  const equipment = exercise.equipment;
-  const details: [string, string | null | undefined][] = [
-    ['Load', exercise.load],
-    ['Tempo', exercise.tempo],
-    ['Breathing', exercise.breathing],
-    ['Equipment', equipment.join(', ')],
-    ['Muscles', exercise.muscles.join(', ')],
-  ];
-  const rows = details.filter((r): r is [string, string] => Boolean(r[1]?.trim()));
   const hasForm = exercise.cues.length > 0 || exercise.commonMistakes.length > 0;
 
   return (
@@ -55,38 +44,6 @@ export function ExerciseDetails({ exercise }: { exercise: Exercise }) {
           </View>
         </Section>
       ) : null}
-
-      {rows.length ? (
-        <Section title="Details">
-          <View className="rounded-2xl bg-surface-secondary px-4">
-            {rows.map(([label, value], i) => (
-              <View key={label} className={cn('flex-row gap-4 py-3', i > 0 && 'border-t border-border')}>
-                <AppText variant="caption" className="w-24 pt-1">
-                  {label}
-                </AppText>
-                <AppText variant="body" className="flex-1">
-                  {value}
-                </AppText>
-              </View>
-            ))}
-          </View>
-        </Section>
-      ) : null}
-
-      {exercise.easier || exercise.harder ? (
-        <Section title="Adjust it">
-          <View className="flex-row gap-3">
-            {exercise.easier ? <Variation label="Easier" body={exercise.easier} /> : null}
-            {exercise.harder ? <Variation label="Harder" body={exercise.harder} /> : null}
-          </View>
-        </Section>
-      ) : null}
-
-      {exercise.notes?.trim() ? (
-        <Section title="Notes">
-          <AppText variant="body">{exercise.notes}</AppText>
-        </Section>
-      ) : null}
     </View>
   );
 }
@@ -106,17 +63,6 @@ function Checklist({ label, items, good }: { label: string; items: string[]; goo
           </AppText>
         </View>
       ))}
-    </View>
-  );
-}
-
-function Variation({ label, body }: { label: string; body: string }) {
-  return (
-    <View className="flex-1 gap-1 rounded-2xl bg-surface-secondary p-4">
-      <AppText variant="caption">{label}</AppText>
-      <AppText variant="label" className="font-normal">
-        {body}
-      </AppText>
     </View>
   );
 }

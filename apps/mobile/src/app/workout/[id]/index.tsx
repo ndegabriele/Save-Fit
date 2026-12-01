@@ -106,22 +106,26 @@ export default function WorkoutDetail() {
             <Stat icon={ListOrdered} value={String(workout.blocks.length)} label={workout.blocks.length === 1 ? 'Part' : 'Parts'} />
           </View>
 
-          {workout.equipment.length ? (
-            <Section title="You’ll need">
+          {/* Equipment and targets share one tile; the AI summary is gone, it went stale once a workout was edited (Nick, 2026-12-01). */}
+          <View className="gap-5 rounded-[22px] bg-surface p-4 shadow-surface">
+            <Section title="Equipment">
               <EquipmentTags items={workout.equipment} size="md" />
             </Section>
-          ) : null}
-
-          {workout.summary || workout.targetMuscles.length ? (
-            <View className="gap-4">
-              {workout.summary ? (
-                <AppText variant="body" className="text-foreground/80">
-                  {workout.summary}
-                </AppText>
-              ) : null}
-              {workout.targetMuscles.length ? <ChipRow title="Targets" items={workout.targetMuscles} /> : null}
-            </View>
-          ) : null}
+            {workout.targetMuscles.length ? (
+              <>
+                <View className="h-px bg-border" />
+                <Section title="Targets">
+                  <View className="flex-row flex-wrap gap-2">
+                    {workout.targetMuscles.map((t) => (
+                      <View key={t} className="h-10 justify-center rounded-full border border-border px-4">
+                        <AppText variant="label">{t}</AppText>
+                      </View>
+                    ))}
+                  </View>
+                </Section>
+              </>
+            ) : null}
+          </View>
 
           {workout.blocks.map((block) => (
             <View key={block.id} className="gap-3">
@@ -282,19 +286,5 @@ function InfoButton({ icon, tone, label, count, onPress }: { icon: typeof Timer;
         <Icon icon={ChevronRight} size={20} color="muted" />
       </View>
     </Tappable>
-  );
-}
-
-function ChipRow({ title, items }: { title: string; items: string[] }) {
-  return (
-    <Section title={title}>
-      <View className="flex-row flex-wrap gap-2">
-        {items.map((t) => (
-          <View key={t} className="h-10 justify-center rounded-full border border-border bg-surface px-4">
-            <AppText variant="label">{t}</AppText>
-          </View>
-        ))}
-      </View>
-    </Section>
   );
 }

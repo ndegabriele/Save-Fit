@@ -4,7 +4,7 @@ import type { Block, BlockKind, Category, Difficulty, Exercise, Workout } from '
  * Every imported workout has the same shape, so every workout page looks the same.
  * The server prompt asks for exactly these counts; this trims anything extra.
  */
-export const SHAPE = { steps: 3, cues: 2, mistakes: 2, tips: 3, targets: 4 } as const;
+export const SHAPE = { steps: 3, cues: 2, mistakes: 1, tips: 3, targets: 4 } as const;
 
 // Same names as BLOCK_LABEL in format.ts (kept here so this file has no runtime imports and runs in the node tests).
 const PART_NAME: Record<BlockKind, string> = { warmup: 'Warm-up', main: 'Main set', circuit: 'Circuit', finisher: 'Finisher', cooldown: 'Cool-down' };
@@ -47,18 +47,11 @@ export function normalizeExercise(e: Partial<Exercise>, newId: () => string): Ex
     sets: int(e.sets, 1, 1, 20),
     restSec: int(e.restSec, mode === 'time' ? 20 : mode === 'distance' ? 30 : 45, 0, 600),
     perSide: Boolean(e.perSide),
-    load: text(e.load),
-    tempo: text(e.tempo),
     steps: strs(e.steps, SHAPE.steps),
     cues: strs(e.cues, SHAPE.cues),
     commonMistakes: strs(e.commonMistakes, SHAPE.mistakes),
-    muscles: strs(e.muscles),
     equipment: strs(e.equipment),
-    easier: text(e.easier),
-    harder: text(e.harder),
-    breathing: text(e.breathing),
     clip,
-    notes: text(e.notes),
   };
 }
 
@@ -136,7 +129,6 @@ export function normalizeDraft(
   return {
     ...base,
     title: draft.title?.trim() || base.title || 'Saved workout',
-    summary: text(draft.summary),
     category: CATS.includes(draft.category as Category) ? (draft.category as Category) : 'mixed',
     difficulty: DIFFS.includes(draft.difficulty as Difficulty) ? (draft.difficulty as Difficulty) : 'intermediate',
     creators: (draft.creators ?? []).filter((c) => c && (c.name || c.handle)),

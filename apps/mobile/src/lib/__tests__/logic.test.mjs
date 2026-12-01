@@ -12,7 +12,7 @@ const id = () => `id${++n}`;
 
 const ex = (over = {}) => ({
   id: id(), name: 'Squat', mode: 'time', durationSec: 30, reps: 10, sets: 1, restSec: 10, perSide: false,
-  steps: [], cues: [], commonMistakes: [], muscles: [], equipment: [], ...over,
+  steps: [], cues: [], commonMistakes: [], equipment: [], ...over,
 });
 const block = (over = {}) => ({ id: id(), title: 'Main', kind: 'main', rounds: 1, restBetweenRoundsSec: 0, exercises: [ex()], ...over });
 const workout = (over = {}) => ({
@@ -83,6 +83,7 @@ test('normalizeDraft gives every import the same shape', () => {
   const w = normalizeDraft(
     {
       title: 'Arms',
+      summary: 'Old servers still send this.',
       equipment: ['Rope'],
       targetMuscles: ['a', 'b', 'c', 'd', 'e', 'f'],
       tips: ['1', '2', '3', '4', '5'],
@@ -102,9 +103,11 @@ test('normalizeDraft gives every import the same shape', () => {
   const e = w.blocks[0].exercises[0];
   assert.equal(e.steps.length, 3);
   assert.equal(e.cues.length, 2);
-  assert.deepEqual(e.commonMistakes, ['m', 'n']);
-  assert.equal(e.load, null);
-  assert.equal(e.tempo, '2-1-1');
+  assert.deepEqual(e.commonMistakes, ['m']);
+  // Fields the app no longer has are dropped, so an old server's answer can't bring them back.
+  assert.equal('load' in e, false);
+  assert.equal('tempo' in e, false);
+  assert.equal('summary' in w, false);
 });
 
 test('voice commands: the last command word wins, other speech is ignored', () => {
@@ -184,7 +187,7 @@ test('exercise names never carry a side; left then right becomes one each-side m
   assert.deepEqual(splitSide('Left Leg: Step-Up'), { base: 'Step-Up', side: 'left' });
   assert.deepEqual(splitSide('Side-to-Side Hops'), { base: 'Side-to-Side Hops', side: null });
   assert.deepEqual(splitSide('Single-Leg Deadlift'), { base: 'Single-Leg Deadlift', side: null });
-  const ex = (name, perSide = false) => ({ id: name, name, mode: 'time', durationSec: 30, reps: 10, distanceM: 400, sets: 1, restSec: 0, perSide, steps: [], cues: [], commonMistakes: [], muscles: [], equipment: [], clip: null });
+  const ex = (name, perSide = false) => ({ id: name, name, mode: 'time', durationSec: 30, reps: 10, distanceM: 400, sets: 1, restSec: 0, perSide, steps: [], cues: [], commonMistakes: [], equipment: [], clip: null });
   const out = mergeSides([ex('Halo Lunge (Left)'), ex('Halo Lunge (Right)'), ex('Squat'), ex('Plank (Right)', true)]);
   assert.deepEqual(out.map((e) => [e.name, e.perSide]), [['Halo Lunge', true], ['Squat', false], ['Plank', true]]);
 });

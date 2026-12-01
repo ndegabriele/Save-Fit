@@ -209,12 +209,9 @@ export function expandPlan(mini: MiniPlan, media: Pick<Media, 'uploader' | 'hand
           sets: Math.max(1, e.sets),
           restSec: Math.max(0, e.restSec),
           perSide: e.perSide,
-          load: null,
-          tempo: null,
           equipment: [],
           clipStartSec: null,
           clipEndSec: null,
-          notes: null,
         };
       }),
     }));
@@ -223,7 +220,6 @@ export function expandPlan(mini: MiniPlan, media: Pick<Media, 'uploader' | 'hand
     isWorkout: mini.isWorkout && count > 0,
     notWorkoutReason: mini.isWorkout ? null : "This post doesn't look like a workout.",
     title: mini.title.trim().slice(0, 40) || 'Saved workout',
-    summary: `${count} exercise${count === 1 ? '' : 's'} in ${blocks.length} block${blocks.length === 1 ? '' : 's'}. Read from the post by the test model.`,
     category: mini.category,
     difficulty: mini.difficulty,
     creatorName: media.uploader,
@@ -236,7 +232,7 @@ export function expandPlan(mini: MiniPlan, media: Pick<Media, 'uploader' | 'hand
   };
 }
 
-const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [], muscles: [], easier: null, harder: null, breathing: null };
+const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [] };
 
 /** The local engine's version of convertToWorkout: no Claude, no API key, no cost. */
 export async function convertLocally(media: Media, extraText: string | null, sourceUrl: string | null, dataDir: string): Promise<ClaudeWorkout> {

@@ -47,7 +47,7 @@ export default function EditExercise() {
   const patch = (p: Partial<Exercise>) =>
     update(workout.id, (w) => {
       const blocks = w.blocks.map((b) => (b.id !== blockId ? b : { ...b, exercises: b.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) }));
-      // The workout's "You'll need" follows its moves.
+      // The workout's Equipment follows its moves.
       return { ...w, updatedAt: Date.now(), blocks, ...(p.equipment ? { equipment: workoutEquipment(blocks) } : null) };
     });
 
@@ -77,22 +77,14 @@ export default function EditExercise() {
         <EquipmentPicker value={ex.equipment} onChange={(equipment) => patch({ equipment })} />
 
         <TextField>
-          <Label>Weight / load</Label>
-          <Input value={ex.load ?? ''} onChangeText={(load) => patch({ load })} placeholder="e.g. 2 × 8 kg dumbbells" />
-        </TextField>
-        <TextField>
           <Label>Steps</Label>
-          <LinesField value={ex.steps} onChange={(steps) => patch({ steps })} rows={6} />
+          <LinesField value={ex.steps} onChange={(steps) => patch({ steps })} rows={4} />
           <Description>One step per line.</Description>
         </TextField>
         <TextField>
           <Label>Form cues</Label>
           <LinesField value={ex.cues} onChange={(cues) => patch({ cues })} rows={3} />
           <Description>Short reminders shown during the workout. One per line.</Description>
-        </TextField>
-        <TextField>
-          <Label>Notes</Label>
-          <TextArea value={ex.notes ?? ''} onChangeText={(notes) => patch({ notes })} numberOfLines={3} />
         </TextField>
 
         <ActionButton variant="danger-soft" size="lg" icon={Trash2} label="Remove exercise" onPress={() => setConfirmRemove(true)} />

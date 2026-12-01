@@ -120,14 +120,14 @@ How to structure it:
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
 - Credit the creator (creatorName, creatorHandle) from the metadata or what the video shows.
 - Every workout has the same shape, so the app can show them all the same way. Always fill every field; never leave one null or empty when it can be reasoned out:
-  - summary: exactly two short sentences. targetMuscles: the 4 main groups. tips: exactly 3.
-  - Each exercise: load (or "Bodyweight"), tempo and equipment as seen in the video. Put anything the creator says about doing that exercise their way in notes.
+  - targetMuscles: the 4 main groups. tips: exactly 3.
+  - Each exercise: its equipment as seen in the video. Don't write a workout description or per-exercise notes; the app doesn't show them.
   - Block titles are the standard names for their kind ("Warm-up", "Main set", "Circuit", "Finisher", "Cool-down"), not the creator's nicknames.
   - Put only real guesses in assumptions (numbers you had to choose). Leave it empty when the post states everything.
 - If the post isn't a workout at all, set isWorkout = false, explain briefly in notWorkoutReason, and return empty blocks.`;
 
 /** The library call: generic how-to for named exercises. Text only, short answers. */
-export const COACH_PROMPT = `You are an experienced strength & conditioning coach writing the how-to cards of a workout app. For each exercise you are given, write how a beginner does it safely: steps, form cues, common mistakes, muscles, an easier and a harder version, and breathing. Follow the length limits in the schema exactly. Plain English, no emojis. Return one entry per exercise, with the name exactly as given.`;
+export const COACH_PROMPT = `You are an experienced strength & conditioning coach writing the how-to cards of a workout app. For each exercise you are given, write how a beginner does it safely in as few words as possible: 3 short steps, 2 form cues and 1 mistake to avoid. Nothing else. Follow the length limits in the schema exactly; shorter is better. Plain English, no emojis. Return one entry per exercise, with the name exactly as given.`;
 
 type Client = Anthropic;
 
@@ -176,7 +176,7 @@ async function askJson<S extends z.ZodType>(
   throw new Error('The AI returned an unreadable answer. Try again.');
 }
 
-const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [], muscles: [], easier: null, harder: null, breathing: null };
+const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [] };
 
 /**
  * How to do each exercise in the plan: from the library when it's there, otherwise written once by

@@ -2,7 +2,7 @@
 
 Save workouts from Instagram, TikTok and YouTube Shorts and turn them into structured, playable workouts.
 
-Share a reel to Save Fit → the server downloads it, samples frames, reads the caption → Claude writes a structured workout (parts, exercises, sets, reps, timings, step-by-step instructions, form cues, mistakes, easier/harder versions, muscles, equipment) → it lands in your library with the coach's name and thumbnail. Press play and the player runs it: timed moves count down after a get-ready countdown and move on by themselves, rep moves show the count and wait for you to tap **Done**.
+Share a reel to Save Fit → the server downloads it, samples frames, reads the caption → Claude writes a structured workout (parts, exercises, sets, reps, timings, three short how-to steps, form cues, one mistake to avoid, equipment) → it lands in your library with the coach's name and thumbnail. Press play and the player runs it: timed moves count down after a get-ready countdown and move on by themselves, rep moves show the count and wait for you to tap **Done**.
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@ Share a reel to Save Fit → the server downloads it, samples frames, reads the 
 
 - **Share sheet import** (Android and iOS): share a post to Save Fit and it starts converting right away. You can also paste a link, or paste/write the workout text.
 - **Library** of pastel workout cards: title, coach, thumbnail, big minutes number, filter by type.
-- **Workout detail**: duration, exercise count, equipment, target muscles, parts (warm-up / circuit / cool-down) with rounds, and every exercise expandable to numbered steps, cues, common mistakes, breathing, tempo, load, easier/harder variations. "Worth a quick check" lists anything the AI had to guess.
+- **Workout detail**: duration, exercise count, equipment, target muscles, parts (warm-up / circuit / cool-down) with rounds, and a short how-to card per exercise (three steps, what to focus on, what to avoid). "Worth a quick check" lists anything the AI had to guess.
 - **Player**: always dark, big buttons (104 pt main button, 72 pt prev/next), countdown ring, rep counter, rest screens with +15 s / skip, beeps for the last 3 seconds, haptics, keeps the screen awake, loops the coach's video clip for the current move, celebration at the end.
 - **Edit everything**: title, coach, type, level, parts (rounds, rest between rounds, order) and exercises (timed/reps, duration, reps, sets, rest, each side, load, steps, cues, notes), add/remove/reorder.
 - **Merge workouts**: pick workouts in order (e.g. warm-up from coach A, main set from coach B, stretch from coach C) and save them as one. Each part keeps its own coach credit and video.

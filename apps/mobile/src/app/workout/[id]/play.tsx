@@ -203,7 +203,7 @@ function Player() {
   const gear = exercise?.equipment ?? [];
   const side = step?.kind === 'work' && step.side ? (step.side === 'left' ? 'Left side' : 'Right side') : null;
   const title = isRest ? `Next: ${exercise?.name ?? 'Finish'}` : (exercise?.name ?? '');
-  const hasHowTo = Boolean(exercise && (exercise.steps.length > 0 || exercise.cues.length > 0 || exercise.load));
+  const hasHowTo = Boolean(exercise && (exercise.steps.length > 0 || exercise.cues.length > 0 || exercise.commonMistakes.length > 0));
 
   // Same timer and buttons in both views, just at different sizes.
   const small = (size: number) => size < 160;
