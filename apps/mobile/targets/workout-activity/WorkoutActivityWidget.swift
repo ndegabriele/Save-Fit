@@ -42,33 +42,22 @@ struct WorkoutLiveActivity: Widget {
     } dynamicIsland: { context in
       let s = context.state
       return DynamicIsland {
+        // Top: the still on the left, the status ring on the right, nothing in the middle.
         DynamicIslandExpandedRegion(.leading) {
-          Thumb(state: s, size: 52, radius: 14)
+          Thumb(state: s, size: 48, radius: 14)
             .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          BigValue(state: s, size: 30)
+          StatusRing(state: s, size: 48)
             .padding(.trailing, 4)
         }
-        DynamicIslandExpandedRegion(.center) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(s.title)
-              .font(.system(size: 16, weight: .semibold))
-              .lineLimit(1)
-            Text(s.subtitle(s.progressText))
-              .font(.system(size: 13))
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(spacing: 10) {
-            PhaseProgress(state: s)
-            Controls(state: s, size: 44)
+          VStack(alignment: .leading, spacing: 10) {
+            Titles(state: s, fallback: "", titleSize: 16)
+            BottomBar(state: s, valueSize: 24, buttonSize: 36)
           }
           .padding(.horizontal, 4)
-          .padding(.top, 4)
+          .padding(.top, 2)
         }
       } compactLeading: {
         Thumb(state: s, size: 24, radius: 7)
@@ -89,34 +78,63 @@ private struct LockScreenView: View {
   let state: State
 
   var body: some View {
-    VStack(spacing: 12) {
-      HStack(spacing: 12) {
-        Thumb(state: state, size: 56, radius: 16)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(state.title)
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-          Text(state.subtitle(attributes.workoutTitle))
-            .font(.system(size: 13))
-            .foregroundStyle(.white.opacity(0.65))
-            .lineLimit(1)
-          if !state.progressText.isEmpty {
-            Text("Move \(state.progressText)")
-              .font(.system(size: 12, weight: .medium))
-              .foregroundStyle(.white.opacity(0.45))
-          }
-        }
+    VStack(spacing: 14) {
+      // Top: the still and the move on the left, the status ring on the right.
+      HStack(alignment: .center, spacing: 12) {
+        Thumb(state: state, size: 52, radius: 15)
+        Titles(state: state, fallback: attributes.workoutTitle, titleSize: 17)
         Spacer(minLength: 8)
-        BigValue(state: state, size: 34)
+        StatusRing(state: state, size: 52)
       }
-      HStack(spacing: 12) {
-        PhaseProgress(state: state)
-        Controls(state: state, size: 40)
-          .fixedSize()
-      }
+      // Bottom: timer or reps on the left, the controls in the middle, sound on the right.
+      BottomBar(state: state, valueSize: 30, buttonSize: 44)
     }
     .padding(16)
+  }
+}
+
+/// The move's name and its second line (set, side, "Next: …", "Paused").
+private struct Titles: View {
+  let state: State
+  let fallback: String
+  let titleSize: CGFloat
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(state.title)
+        .font(.system(size: titleSize, weight: .semibold))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+      let line = state.subtitle(fallback)
+      if !line.isEmpty {
+        Text(line)
+          .font(.system(size: 13))
+          .foregroundStyle(.white.opacity(0.6))
+          .lineLimit(1)
+      }
+    }
+  }
+}
+
+/// Timer or reps | previous, play-pause, next | sound. The side columns share the leftover
+/// width equally, so the controls sit exactly in the middle.
+private struct BottomBar: View {
+  let state: State
+  let valueSize: CGFloat
+  let buttonSize: CGFloat
+
+  var body: some View {
+    HStack(spacing: 8) {
+      MoveValue(state: state, size: valueSize)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Controls(state: state, size: buttonSize)
+        .fixedSize()
+      Button(intent: WorkoutMuteIntent()) {
+        ControlIcon(name: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: buttonSize * 0.82, filled: false)
+      }
+      .buttonStyle(.plain)
+      .frame(maxWidth: .infinity, alignment: .trailing)
+    }
   }
 }
 
@@ -148,31 +166,88 @@ private struct Thumb: View {
   }
 }
 
-/// Timer for timed phases (frozen while paused), the rep / distance target otherwise.
-private struct BigValue: View {
+/// The current move's timer (frozen while paused), or its reps / distance, left-aligned.
+private struct MoveValue: View {
   let state: State
   let size: CGFloat
 
   var body: some View {
-    VStack(alignment: .trailing, spacing: 0) {
+    Group {
       if state.timed {
         TimerText(state: state)
           .font(.system(size: size, weight: .bold, design: .rounded))
           .monospacedDigit()
-          .multilineTextAlignment(.trailing)
-          .frame(width: size * 2.6, alignment: .trailing)
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
+          .multilineTextAlignment(.leading)
       } else {
-        Text(state.amount ?? "")
-          .font(.system(size: size, weight: .bold, design: .rounded))
-          .monospacedDigit()
-        if let unit = state.unit {
-          Text(unit)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          Text(state.amount ?? "")
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .monospacedDigit()
+          if let unit = state.unit {
+            Text(unit)
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(.white.opacity(0.6))
+          }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
       }
     }
     .foregroundStyle(state.paused ? Color.white.opacity(0.5) : state.tint)
+  }
+}
+
+/// Top right: how the workout is going. The ring runs down with the current timer (on its own,
+/// no updates needed) or, on rep moves, fills with moves done; inside is "3/12".
+private struct StatusRing: View {
+  let state: State
+  let size: CGFloat
+
+  private var line: CGFloat { max(3, size * 0.08) }
+  private var done: Double {
+    guard state.total > 0 else { return 0 }
+    let finished = state.phase == "done" ? state.total : max(0, state.position - 1)
+    return Double(finished) / Double(state.total)
+  }
+
+  var body: some View {
+    if state.total > 0 {
+      ZStack {
+        Circle().stroke(Color.white.opacity(0.14), lineWidth: line)
+        if !state.paused, let start = state.timerStart, let end = state.timerEnd, end > start, end > .now {
+          ProgressView(timerInterval: start...end, countsDown: true) {
+            EmptyView()
+          } currentValueLabel: {
+            EmptyView()
+          }
+          .progressViewStyle(.circular)
+          .tint(state.tint)
+        } else {
+          Circle()
+            .trim(from: 0, to: staticFraction)
+            .stroke(state.paused ? Color.white.opacity(0.5) : state.tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+        }
+        Text(state.phase == "done" ? "\(state.total)" : "\(max(state.position, 0))/\(state.total)")
+          .font(.system(size: size * 0.24, weight: .bold, design: .rounded))
+          .monospacedDigit()
+          .foregroundStyle(.white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
+          .padding(line + 2)
+      }
+      .frame(width: size, height: size)
+    }
+  }
+
+  /// Paused timer: what's left of it. Otherwise: moves done.
+  private var staticFraction: Double {
+    if let remaining = state.remaining, let duration = state.duration, duration > 0 {
+      return max(0, min(1, remaining / duration))
+    }
+    return done
   }
 }
 
@@ -214,30 +289,6 @@ private struct CompactValue: View {
   }
 }
 
-/// How far through the current timer (moves smoothly on its own), or through the workout for rep moves.
-private struct PhaseProgress: View {
-  let state: State
-
-  var body: some View {
-    Group {
-      if !state.paused, let start = state.timerStart, let end = state.timerEnd, end > start {
-        ProgressView(timerInterval: start...end, countsDown: false) {
-          EmptyView()
-        } currentValueLabel: {
-          EmptyView()
-        }
-      } else if let remaining = state.remaining, let duration = state.duration, duration > 0 {
-        ProgressView(value: max(0, min(1, 1 - remaining / duration)))
-      } else {
-        ProgressView(value: state.total > 0 ? Double(max(0, state.position - 1)) / Double(state.total) : 0)
-      }
-    }
-    .progressViewStyle(.linear)
-    .tint(state.tint)
-    .frame(maxWidth: .infinity)
-  }
-}
-
 /// Previous, play / pause, next. Each runs an intent in the app, which drives the real player.
 private struct Controls: View {
   let state: State
@@ -246,19 +297,15 @@ private struct Controls: View {
   var body: some View {
     HStack(spacing: 10) {
       Button(intent: WorkoutPreviousIntent()) {
-        ControlIcon(name: "backward.fill", size: size, filled: false)
+        ControlIcon(name: "backward.fill", size: size * 0.86, filled: false)
       }
       .buttonStyle(.plain)
       Button(intent: WorkoutTogglePauseIntent()) {
-        ControlIcon(name: state.paused ? "play.fill" : "pause.fill", size: size, filled: true, tint: state.tint)
+        ControlIcon(name: state.paused ? "play.fill" : "pause.fill", size: size * 1.1, filled: true, tint: state.tint)
       }
       .buttonStyle(.plain)
       Button(intent: WorkoutNextIntent()) {
-        ControlIcon(name: "forward.fill", size: size, filled: false)
-      }
-      .buttonStyle(.plain)
-      Button(intent: WorkoutMuteIntent()) {
-        ControlIcon(name: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: size, filled: false)
+        ControlIcon(name: "forward.fill", size: size * 0.86, filled: false)
       }
       .buttonStyle(.plain)
     }
