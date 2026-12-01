@@ -1,47 +1,23 @@
 import { memo } from 'react';
-import { View } from 'react-native';
-import { Icon } from '@/components/ui/icon';
-import { Heart, Play } from '@/components/ui/icons';
+import { Play } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
-import { Tappable } from '@/components/ui/tappable';
-import { AppText } from '@/components/ui/text';
-import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
-import { workoutMinutes } from '@/lib/sequence';
-import { Thumb, workoutThumbnail } from './thumb';
 import { WorkoutCard, type WorkoutCardProps } from './workout-card';
+import { WorkoutListTile } from './workout-list-tile';
 
 /**
- * Home's compact list: one 80 px row per workout (thumbnail, title, type · minutes · coach, play),
- * so a long library can be scanned at a glance. Imports in progress or failed keep their full card,
- * since they carry their own status and retry.
+ * Home's list view: the same tile as Merge (WorkoutListTile) on the plain surface, with play on the right.
+ * Imports in progress or failed keep their full card, since they carry their own status and retry.
  */
 export const WorkoutRow = memo(function WorkoutRow(props: WorkoutCardProps) {
   const { workout, onPress, onPlay } = props;
   if (workout.status !== 'ready') return <WorkoutCard {...props} />;
 
-  const coach = workout.creators.length ? creatorLine(workout.creators) : null;
-  const meta = [CATEGORY_LABEL[workout.category], `${workoutMinutes(workout)} min`, coach].filter(Boolean).join(' · ');
-
   return (
-    // Play sits beside the tappable area, not inside it (a button can't hold another button).
-    <View className="h-20 flex-row items-center gap-3 rounded-[24px] bg-surface pr-3 shadow-surface">
-      <Tappable onPress={() => onPress(workout.id)} accessibilityLabel={`${workout.title}${coach ? ` by ${coach}` : ''}`} scale={0.98} className="flex-1">
-        <View className="h-20 flex-row items-center gap-3 p-2">
-          <Thumb uri={workoutThumbnail(workout)} category={workout.category} size={64} tinted />
-          <View className="min-w-0 flex-1 gap-1">
-            <View className="flex-row items-center gap-1">
-              <AppText variant="headline" numberOfLines={1} className="shrink">
-                {workout.title}
-              </AppText>
-              {workout.favorite ? <Icon icon={Heart} size={16} color="danger" /> : null}
-            </View>
-            <AppText variant="caption" numberOfLines={1} className="text-[14px] leading-[20px]">
-              {meta}
-            </AppText>
-          </View>
-        </View>
-      </Tappable>
-      <RoundButton icon={Play} label={`Start ${workout.title}`} tone="accent" size={44} onPress={() => onPlay(workout.id)} />
-    </View>
+    <WorkoutListTile
+      workout={workout}
+      onPress={() => onPress(workout.id)}
+      showFavorite
+      trailing={<RoundButton icon={Play} label={`Start ${workout.title}`} tone="accent" size={44} onPress={() => onPlay(workout.id)} />}
+    />
   );
 });

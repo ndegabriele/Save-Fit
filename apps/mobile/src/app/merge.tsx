@@ -13,8 +13,7 @@ import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
-import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
+import { WorkoutListTile } from '@/components/workout/workout-list-tile';
 import { haptic } from '@/lib/feedback';
 import { DURATION, EASE_IN_OUT, EASE_OUT, enterItem } from '@/lib/motion';
 import { workoutMinutes } from '@/lib/sequence';
@@ -82,44 +81,38 @@ export default function MergeScreen() {
           const pos = order.indexOf(w.id);
           return (
             <Animated.View key={w.id} entering={enterItem(i)}>
-              <Tappable onPress={() => toggle(w.id)} feedback="select" accessibilityLabel={`${pos >= 0 ? 'Remove' : 'Add'} ${w.title}`}>
-                <View
-                  className={cn(
-                    'flex-row items-center gap-3 rounded-[24px] p-3',
-                    CATEGORY_BG[w.category],
-                    pos >= 0 && cn('border-2', CATEGORY_BORDER[w.category]),
-                  )}
-                >
-                  <Thumb uri={workoutThumbnail(w)} category={w.category} size={64} />
-                  <View className="flex-1 gap-1">
-                    <AppText variant="headline" numberOfLines={2}>
-                      {w.title}
-                    </AppText>
-                    <AppText variant="caption" className="text-foreground/75" numberOfLines={1}>
-                      {CATEGORY_LABEL[w.category]} · {workoutMinutes(w)} min · {creatorLine(w.creators)}
-                    </AppText>
-                  </View>
-                  <View
-                    className={cn(
-                      'size-11 items-center justify-center rounded-full',
-                      pos >= 0 ? 'bg-foreground' : cn('border-2 opacity-40', CATEGORY_BORDER[w.category]),
-                    )}
-                  >
-                    {pos >= 0 ? (
-                      <Animated.View
-                        entering={ZoomIn.duration(DURATION.fast)
-                          .easing(EASE_OUT)
-                          .withInitialValues({ transform: [{ scale: 0.9 }] })
-                          .reduceMotion(ReduceMotion.System)}
-                      >
-                        <AppText variant="headline" className="text-background">
-                          {pos + 1}
-                        </AppText>
-                      </Animated.View>
-                    ) : null}
-                  </View>
-                </View>
-              </Tappable>
+              <WorkoutListTile
+                workout={w}
+                onPress={() => toggle(w.id)}
+                feedback="select"
+                accessibilityLabel={`${pos >= 0 ? 'Remove' : 'Add'} ${w.title}`}
+                accessibilityState={{ selected: pos >= 0 }}
+                tintedThumb={false}
+                className={cn(CATEGORY_BG[w.category], pos >= 0 && cn('border-2', CATEGORY_BORDER[w.category]))}
+                trailing={
+                  <Tappable onPress={() => toggle(w.id)} feedback="select" accessibilityLabel={`${pos >= 0 ? 'Remove' : 'Add'} ${w.title}`}>
+                    <View
+                      className={cn(
+                        'size-11 items-center justify-center rounded-full',
+                        pos >= 0 ? 'bg-foreground' : cn('border-2 opacity-40', CATEGORY_BORDER[w.category]),
+                      )}
+                    >
+                      {pos >= 0 ? (
+                        <Animated.View
+                          entering={ZoomIn.duration(DURATION.fast)
+                            .easing(EASE_OUT)
+                            .withInitialValues({ transform: [{ scale: 0.9 }] })
+                            .reduceMotion(ReduceMotion.System)}
+                        >
+                          <AppText variant="headline" className="text-background">
+                            {pos + 1}
+                          </AppText>
+                        </Animated.View>
+                      ) : null}
+                    </View>
+                  </Tappable>
+                }
+              />
             </Animated.View>
           );
         })}

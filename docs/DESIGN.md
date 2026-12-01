@@ -58,6 +58,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
 | Settings row with a switch | `SwitchRow` |
 | Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
+| A workout in a list (Home list view, Merge): 64 px picture, two-line title, type · min · coach, 44 px control | `WorkoutListTile` (plain surface on Home, category colour in Merge) |
 | A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
 | Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |
 | An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
