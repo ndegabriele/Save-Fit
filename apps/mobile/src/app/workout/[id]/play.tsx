@@ -231,7 +231,8 @@ function Player() {
       {isReps && !small(size) ? (
         // Rep moves have no timer to tap, so pause/resume sits opposite the "i", mirrored on the left.
         <View className="absolute top-0" style={{ left: -((paneW - size) / 2 - 20) }}>
-          <RoundButton icon={p.paused ? Play : Pause} label={p.paused ? 'Resume' : 'Pause'} tone="ghost" size={56} feedback="none" onPress={p.togglePause} />
+          {/* Lit lime while paused, so it's clear what to tap to carry on. */}
+          <RoundButton icon={p.paused ? Play : Pause} label={p.paused ? 'Resume' : 'Pause'} tone={p.paused ? 'accent' : 'ghost'} size={56} feedback="none" onPress={p.togglePause} />
         </View>
       ) : null}
     </View>
@@ -255,7 +256,7 @@ function Player() {
               {big.value}
             </AppText>
             <DiscLabel size={size} text={big.unit} />
-            <ClockPill size="lg" className="mt-3" text={p.paused ? `Paused · ${stopwatch(p.repElapsed)}` : stopwatch(p.repElapsed)} />
+            <ClockPill size="lg" className="mt-3" text={stopwatch(p.repElapsed)} />
           </View>
         )}
       </Tappable>
