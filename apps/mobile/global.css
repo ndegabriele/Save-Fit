@@ -128,18 +128,18 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(93.5% 0.045 305);
-      --cat-strength-ink: oklch(72% 0.13 305);
-      --cat-hiit: oklch(93% 0.05 40);
-      --cat-hiit-ink: oklch(70% 0.16 40);
-      --cat-cardio: oklch(95.5% 0.07 95);
-      --cat-cardio-ink: oklch(84% 0.15 95);
-      --cat-mobility: oklch(95% 0.045 160);
-      --cat-mobility-ink: oklch(78% 0.12 160);
-      --cat-core: oklch(94% 0.04 235);
-      --cat-core-ink: oklch(72% 0.12 235);
-      --cat-mixed: oklch(95% 0.07 128);
-      --cat-mixed-ink: oklch(80% 0.19 128);
+      --cat-strength: oklch(88% 0.08 305);
+      --cat-strength-ink: oklch(55% 0.16 305);
+      --cat-hiit: oklch(87.5% 0.09 40);
+      --cat-hiit-ink: oklch(56% 0.17 40);
+      --cat-cardio: oklch(91% 0.115 95);
+      --cat-cardio-ink: oklch(60% 0.13 85);
+      --cat-mobility: oklch(89.5% 0.08 160);
+      --cat-mobility-ink: oklch(56% 0.12 160);
+      --cat-core: oklch(88.5% 0.07 235);
+      --cat-core-ink: oklch(56% 0.13 235);
+      --cat-mixed: oklch(91% 0.13 128);
+      --cat-mixed-ink: oklch(58% 0.17 128);
     }
 
     @variant dark {
@@ -294,18 +294,18 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(91% 0.03 60);
-      --cat-strength-ink: oklch(56% 0.07 60);
-      --cat-hiit: oklch(91% 0.05 35);
-      --cat-hiit-ink: oklch(56% 0.12 35);
-      --cat-cardio: oklch(91% 0.05 85);
-      --cat-cardio-ink: oklch(56% 0.11 85);
-      --cat-mobility: oklch(91% 0.045 105);
-      --cat-mobility-ink: oklch(56% 0.09 105);
-      --cat-core: oklch(91% 0.035 235);
-      --cat-core-ink: oklch(56% 0.08 235);
-      --cat-mixed: oklch(91% 0.04 340);
-      --cat-mixed-ink: oklch(56% 0.09 340);
+      --cat-strength: oklch(88.5% 0.045 60);
+      --cat-strength-ink: oklch(52% 0.08 60);
+      --cat-hiit: oklch(88.5% 0.07 35);
+      --cat-hiit-ink: oklch(52% 0.13 35);
+      --cat-cardio: oklch(89% 0.07 85);
+      --cat-cardio-ink: oklch(52% 0.11 85);
+      --cat-mobility: oklch(89% 0.065 105);
+      --cat-mobility-ink: oklch(52% 0.1 105);
+      --cat-core: oklch(88.5% 0.05 235);
+      --cat-core-ink: oklch(52% 0.09 235);
+      --cat-mixed: oklch(88.5% 0.055 340);
+      --cat-mixed-ink: oklch(52% 0.1 340);
     }
 
     /* Bone, dark: roasted brown-charcoal with bone text. */
@@ -461,18 +461,18 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(92% 0.035 255);
-      --cat-strength-ink: oklch(60% 0.11 255);
-      --cat-hiit: oklch(92% 0.035 25);
-      --cat-hiit-ink: oklch(60% 0.11 25);
-      --cat-cardio: oklch(92% 0.035 210);
-      --cat-cardio-ink: oklch(60% 0.11 210);
-      --cat-mobility: oklch(92% 0.035 80);
-      --cat-mobility-ink: oklch(60% 0.11 80);
-      --cat-core: oklch(92% 0.035 290);
-      --cat-core-ink: oklch(60% 0.11 290);
-      --cat-mixed: oklch(92% 0.035 150);
-      --cat-mixed-ink: oklch(60% 0.11 150);
+      --cat-strength: oklch(87% 0.065 255);
+      --cat-strength-ink: oklch(52% 0.13 255);
+      --cat-hiit: oklch(87% 0.065 25);
+      --cat-hiit-ink: oklch(52% 0.13 25);
+      --cat-cardio: oklch(87% 0.065 210);
+      --cat-cardio-ink: oklch(52% 0.13 210);
+      --cat-mobility: oklch(87% 0.065 80);
+      --cat-mobility-ink: oklch(52% 0.13 80);
+      --cat-core: oklch(87% 0.065 290);
+      --cat-core-ink: oklch(52% 0.13 290);
+      --cat-mixed: oklch(87% 0.065 150);
+      --cat-mixed-ink: oklch(52% 0.13 150);
     }
 
     /* Mouse, dark: blue-grey slate with a brighter blue. */

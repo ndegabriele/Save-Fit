@@ -130,8 +130,6 @@ export default function WorkoutDetail() {
             </View>
           ))}
 
-          <WorkoutHistory workoutId={workout.id} />
-
           {workout.tips.length || workout.assumptions.length ? (
             <View className="gap-3">
               {workout.tips.length ? (
@@ -142,6 +140,9 @@ export default function WorkoutDetail() {
               ) : null}
             </View>
           ) : null}
+
+          {/* History sits last, under the coach's notes (Nick, 2026-12-01). */}
+          <WorkoutHistory workoutId={workout.id} />
         </View>
       </ScrollView>
 

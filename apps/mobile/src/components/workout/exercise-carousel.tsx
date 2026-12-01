@@ -182,8 +182,8 @@ function MoveCard({
             {ex.restSec ? ` · ${shortDuration(ex.restSec)} rest` : ''}
           </AppText>
         </View>
-        {/* Opens the how-to card for this move. */}
-        <RoundButton icon={Plus} label={`How to do ${ex.name}`} tone="ghost" size={32} onPress={onInfo} />
+        {/* Opens the how-to card for this move: solid and full size so it reads as a button (Nick, 2026-12-01). */}
+        <RoundButton icon={Plus} label={`How to do ${ex.name}`} tone="inverse" size={40} onPress={onInfo} />
       </View>
     </View>
   );
