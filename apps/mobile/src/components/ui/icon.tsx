@@ -1,4 +1,4 @@
-import type { AppIcon } from '@/components/ui/icons';
+import { LINE_ICONS, type AppIcon } from '@/components/ui/icons';
 import { useColor } from '@/lib/theme';
 
 export interface IconProps {
@@ -10,8 +10,8 @@ export interface IconProps {
   strokeWidth?: number;
 }
 
-/** Phosphor icon, always the filled weight, colored from the HeroUI token set. */
+/** Phosphor icon, filled (or bold for the LINE_ICONS glyphs), colored from the HeroUI token set. */
 export function Icon({ icon: Glyph, size = 24, color = 'foreground' }: IconProps) {
   const token = useColor(color.startsWith('#') ? 'foreground' : color);
-  return <Glyph size={size} color={color.startsWith('#') ? color : token} weight="fill" />;
+  return <Glyph size={size} color={color.startsWith('#') ? color : token} weight={LINE_ICONS.has(Glyph) ? 'bold' : 'fill'} />;
 }

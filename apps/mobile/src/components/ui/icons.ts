@@ -1,6 +1,6 @@
 /**
  * Save Fit's icon set: Phosphor, exported under the names the app already uses.
- * Every icon goes through <Icon>, which always draws Phosphor's filled weight (Nick, 2026-12-01).
+ * Every icon goes through <Icon>, which draws it filled; only the few in LINE_ICONS use "bold".
  */
 import type { Icon as PhosphorIcon } from 'phosphor-react-native';
 export type AppIcon = PhosphorIcon;
@@ -65,3 +65,11 @@ export {
   Rows as ListView,
   SquaresFour as GridView,
 } from 'phosphor-react-native';
+
+import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';
+
+/**
+ * Phosphor's "fill" draws these inside a solid box, so they use "bold" (a thick stroke, no box)
+ * instead (Nick, 2026-12-01). Every other icon is filled; the "…" uses DotsThreeOutline's fill.
+ */
+export const LINE_ICONS = new Set<PhosphorIcon>([Check, Link, Minus, Plus, X]);
