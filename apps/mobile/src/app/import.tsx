@@ -173,7 +173,7 @@ export default function ImportScreen() {
                     accessibilityLabel="Link"
                   />
                 </View>
-                <PasteButton onPress={paste} />
+                <RoundButton icon={ClipboardPaste} label="Paste from clipboard" tone="accent" size={48} feedback="none" onPress={paste} />
               </View>
             </TextField>
           </View>
@@ -230,20 +230,6 @@ export default function ImportScreen() {
         </View>
       </Sheet>
     </Screen>
-  );
-}
-
-/** "Paste" with its icon, black on white (white on black in dark mode), the height of the link field. */
-function PasteButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} feedback="none" accessibilityLabel="Paste from clipboard">
-      <View className="h-12 flex-row items-center gap-2 rounded-full bg-foreground px-4">
-        <Icon icon={ClipboardPaste} size={20} color="background" />
-        <AppText variant="headline" className="text-background">
-          Paste
-        </AppText>
-      </View>
-    </Tappable>
   );
 }
 
