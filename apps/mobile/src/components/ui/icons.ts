@@ -65,6 +65,10 @@ export {
   Scissors,
   Rows as ListView,
   SquaresFour as GridView,
+  CameraRotate,
+  Record,
+  Stop,
+  Images,
 } from 'phosphor-react-native';
 
 import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';

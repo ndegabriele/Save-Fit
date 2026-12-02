@@ -26,6 +26,14 @@ will use a 4-bit file about half the size.
   with [Tesseract](https://github.com/tesseract-ocr/tesseract), an open-source text reader we
   can ship inside the app, so nothing depends on Apple or Google. Install it once with
   `brew install tesseract`. Without it imports still work, just without this text.
+- For a video the user **filmed or picked themselves** (Save a workout → Record / Upload), it
+  also turns **what they say** into text with times, using [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+  and an open Whisper model (tiny English to start, about 75 MB), again something we can ship
+  inside the app later instead of Apple or Google speech. Set it up once:
+  `brew install whisper-cpp`, then in `server/`:
+  `mkdir -p models && curl -L -o models/ggml-tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin`.
+  `WHISPER_MODEL` and `WHISPER_PATH` point elsewhere; `TRANSCRIBE=off` turns it off. Without it
+  those imports still work from the frames and the notes. Code: `server/src/transcribe.ts`.
 - The small model gets that **text only** (no frames) and fills a compact workout:
   blocks, rounds, rest, and per exercise its name, time or reps, sets, rest and each-side.
   llama.cpp forces the answer to match a JSON schema, so it can't write broken JSON.

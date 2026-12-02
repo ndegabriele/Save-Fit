@@ -90,6 +90,8 @@ export interface Workout {
   needsReview?: boolean;
   /** Text the user shared with the link, kept so a failed import can be tried again. */
   sharedText?: string | null;
+  /** The user's own video (recorded or picked): the first import job that holds it, so a retry needn't upload it again. */
+  uploadJobId?: string | null;
   /** Server import job id while processing. */
   jobId?: string | null;
   jobStage?: string | null;

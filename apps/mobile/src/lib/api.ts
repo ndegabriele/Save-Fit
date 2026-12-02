@@ -71,6 +71,38 @@ export async function startImport(input: { url?: string | null; text?: string | 
   );
 }
 
+/** A video on the phone: recorded in the app or picked from the library. */
+export interface LocalVideo {
+  uri: string;
+  /** Seconds, when known. */
+  duration?: number | null;
+}
+
+/**
+ * Sends the user's own video (or, with fromJob, reuses the one sent for an earlier import) to be
+ * turned into a workout. The server transcribes what's said with its own Whisper model.
+ */
+export async function startUploadImport(input: { video?: LocalVideo | null; fromJob?: string | null; text?: string | null }): Promise<ImportJob> {
+  const base = apiUrl();
+  if (!base) throw new Error('No server configured. Add the server address in Settings.');
+  const key = await loadAiKey();
+  const form = new FormData();
+  if (input.video) {
+    const ext = input.video.uri.match(/\.(mp4|mov|m4v|3gp|webm)(?:\?|$)/i)?.[1]?.toLowerCase() ?? 'mp4';
+    // React Native's FormData takes a file as { uri, name, type }.
+    form.append('video', { uri: input.video.uri, name: `video.${ext}`, type: ext === 'mov' ? 'video/quicktime' : `video/${ext}` } as unknown as Blob);
+  } else if (input.fromJob) {
+    form.append('fromJob', input.fromJob);
+  }
+  if (input.text) form.append('text', input.text);
+  // No Content-Type: fetch sets the multipart boundary itself.
+  const { 'Content-Type': _json, ...rest } = headers();
+  // A long video over Wi-Fi takes a while to send.
+  return json<ImportJob>(
+    await request(`${base}/v1/imports/upload`, { method: 'POST', headers: { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: form }, 10 * 60_000),
+  );
+}
+
 /** Asks the server to verify a key with Anthropic. Returns an error message, or null when it works. */
 export async function checkAiKey(key: string): Promise<string | null> {
   const base = apiUrl();
@@ -113,4 +145,11 @@ export const STAGE_COPY: Record<ImportStage, string> = {
   structuring: 'Writing your workout',
   done: 'Ready!',
   failed: 'Something went wrong',
+};
+
+/** The same steps for a video the user filmed or picked: no caption, but what they say is transcribed. */
+export const OWN_VIDEO_STAGE_COPY: Record<ImportStage, string> = {
+  ...STAGE_COPY,
+  fetching: 'Preparing your video',
+  reading: 'Listening to what you say',
 };

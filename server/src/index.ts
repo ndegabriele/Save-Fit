@@ -2,12 +2,13 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { createJob, DATA_DIR, ENGINE, getJob } from './jobs.ts';
+import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
+import { UPLOAD_EXTENSIONS } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 
 const app = new Hono();
@@ -37,6 +38,38 @@ app.post('/v1/imports', async (c) => {
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
   if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
   const job = await createJob(url ?? null, text?.trim() || null, apiKey);
+  return c.json(publicJob(job), 202);
+});
+
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB || 300);
+
+/**
+ * The user's own video (recorded in the app or picked from their library), as multipart form data:
+ * "video" (the file) and optional "text" (their notes). "fromJob" instead of a file reuses the video
+ * of an earlier import, for trying a failed one again.
+ */
+app.post('/v1/imports/upload', async (c) => {
+  const body = await c.req.parseBody().catch(() => null);
+  if (!body) return c.json({ error: 'Send the video as form data.' }, 400);
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 10_000) || null : null;
+  const apiKey = userKey(c.req.header('X-Anthropic-Key'));
+  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  let upload: Awaited<ReturnType<typeof uploadFromJob>> = null;
+  const video = body.video;
+  if (video instanceof File) {
+    const ext = path.extname(video.name || '').toLowerCase() || '.mp4';
+    if (!UPLOAD_EXTENSIONS.includes(ext)) return c.json({ error: 'That file isn’t a video Save Fit can read.' }, 400);
+    if (video.size > MAX_UPLOAD_MB * 1024 * 1024) return c.json({ error: `That video is too big (over ${MAX_UPLOAD_MB} MB). Try a shorter one.` }, 413);
+    const name = `upload${ext}`;
+    const bytes = Buffer.from(await video.arrayBuffer());
+    upload = { name, write: (dir) => writeFile(path.join(dir, name), bytes) };
+  } else if (typeof body.fromJob === 'string') {
+    upload = await uploadFromJob(body.fromJob);
+    if (!upload) return c.json({ error: 'That video is no longer on the server. Add it again.' }, 404);
+  } else {
+    return c.json({ error: 'No video was sent.' }, 400);
+  }
+  const job = await createJob(null, text, apiKey, upload);
   return c.json(publicJob(job), 202);
 });
 

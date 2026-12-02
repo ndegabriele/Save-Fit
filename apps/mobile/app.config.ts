@@ -52,6 +52,26 @@ const config: ExpoConfig = {
     'expo-video',
     'expo-audio',
     'expo-font',
+    // Filming a workout in the app (Save a workout → Record). What's said is transcribed on our own server.
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Save Fit films your workout so it can turn it into steps, reps and timers.',
+        microphonePermission: 'Save Fit records what you say while you film, so it knows the exercises and equipment.',
+        recordAudioAndroid: true,
+        barcodeScannerEnabled: false,
+      },
+    ],
+    // Upload a workout video from your library.
+    // Same camera/microphone wording as expo-camera (never false here: that would block both on Android).
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Save Fit opens the videos you pick to turn them into workouts.',
+        cameraPermission: 'Save Fit films your workout so it can turn it into steps, reps and timers.',
+        microphonePermission: 'Save Fit records what you say while you film, so it knows the exercises and equipment.',
+      },
+    ],
     [
       'expo-speech-recognition',
       {

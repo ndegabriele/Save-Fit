@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
-import Constants from 'expo-constants';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { cn, Input, Label, TextArea, TextField, Description } from 'heroui-native';
-import { Check, ClipboardPaste, Info, Link2, Sparkles, X } from '@/components/ui/icons';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { cn, Input, TextArea, TextField, Description } from 'heroui-native';
+import { Check, ClipboardPaste, Images, Info, Lightbulb, Link2, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import Animated, {
@@ -22,16 +23,16 @@ import { Icon } from '@/components/ui/icon';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
+import { Section } from '@/components/ui/section';
+import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { hasServer, STAGE_COPY, type ImportStage } from '@/lib/api';
+import { hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { DURATION, EASE_OUT } from '@/lib/motion';
+import { usePickedVideo } from '@/lib/picked-video';
 import { useWorkout } from '@/lib/store';
 import { useColor } from '@/lib/theme';
-
-// iOS builds from a free Apple ID leave out the share extension (see app.config.ts).
-const SHARE_SHEET = Platform.OS !== 'ios' || Constants.expoConfig?.extra?.iosShare === true;
 
 // The title already says when it's ready, so 'done' isn't a row of its own.
 const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring'];
@@ -41,6 +42,8 @@ export default function ImportScreen() {
   const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string }>();
   const [url, setUrl] = useState(params.url ?? extractUrl(params.text) ?? '');
   const [notes, setNotes] = useState(params.text && params.text !== params.url ? params.text : '');
+  const video = usePickedVideo((s) => s.video);
+  const setVideo = usePickedVideo((s) => s.setVideo);
   const [error, setError] = useState<string | null>(null);
   // Only a problem with the link itself marks the field red, not a server that can't be reached.
   const [linkError, setLinkError] = useState(false);
@@ -48,20 +51,25 @@ export default function ImportScreen() {
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const started = useRef(false);
 
+  // A recorded or picked video belongs to this visit of the screen only.
+  useEffect(() => () => setVideo(null), [setVideo]);
+
   const submit = async () => {
     if (busy) return;
     const link = url.trim() || null;
     const text = notes.trim() || null;
-    if (!link && !text) {
+    if (!link && !text && !video) {
       setLinkError(true);
-      return setError('Paste a link or the workout text.');
+      return setError('Paste a link, add a video or write the workout in the notes.');
     }
     setBusy(true);
     setError(null);
     setLinkError(false);
     try {
-      const id = await beginImport({ url: link, text });
+      // Your own video wins over a link; the notes go with either.
+      const id = await beginImport(video ? { video, text } : { url: link, text });
       haptic.success();
+      setVideo(null);
       setWorkoutId(id);
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Could not start the import.';
@@ -91,9 +99,23 @@ export default function ImportScreen() {
     haptic.select();
   };
 
+  const pickVideo = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      // iOS hands back a 720p H.264 copy: quicker to upload and plays everywhere.
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
+    const asset = res.canceled ? null : res.assets[0];
+    if (asset) setVideo({ uri: asset.uri, duration: asset.duration ? asset.duration / 1000 : null });
+  };
+
   return (
     <Screen top={false} className="pt-8">
-      <ModalHeader title="Save a workout" action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
+      <ModalHeader
+        title="Save a workout"
+        action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />}
+      />
 
       {workoutId ? (
         <Progress
@@ -103,63 +125,154 @@ export default function ImportScreen() {
         />
       ) : (
         <ScrollView
-          contentContainerClassName="gap-5 px-5 pb-10 pt-3"
+          contentContainerClassName="gap-8 px-5 pb-10 pt-4"
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
         >
-          <View className="gap-3 rounded-[28px] bg-cat-mixed p-5">
-            <View className="size-11 items-center justify-center rounded-full bg-foreground">
-              <Icon icon={Sparkles} size={20} color="background" />
-            </View>
-            <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
-            <AppText variant="body" className="text-foreground/80">
-              {SHARE_SHEET
-                ? 'Tip: in Instagram or TikTok tap Share → Save Fit and it lands here on its own.'
-                : 'Tip: in Instagram or TikTok tap Share → Copy link, then tap the paste button below.'}
-            </AppText>
-          </View>
+          <AppText variant="body" className="-mt-4 text-muted">
+            Add a workout video and get steps, reps and timers you can follow.
+          </AppText>
 
-          <TextField isInvalid={linkError}>
-            <Label>Link</Label>
-            <View className="flex-row items-center gap-2">
-              <View className="flex-1">
-                <Input
-                  value={url}
-                  onChangeText={setUrl}
-                  placeholder="https://www.instagram.com/reel/…"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                />
+          <Section title="From a link">
+            <TextField isInvalid={linkError}>
+              <View className="flex-row items-center gap-2">
+                <View className="flex-1">
+                  <Input
+                    value={url}
+                    onChangeText={setUrl}
+                    placeholder="Paste link here"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    accessibilityLabel="Link"
+                  />
+                </View>
+                <PasteButton onPress={paste} />
               </View>
-              <RoundButton icon={ClipboardPaste} label="Paste from clipboard" size={48} tone="ghost" onPress={paste} />
+              <Description>Structured videos that show each exercise clearly work best. Only fitness videos are added.</Description>
+            </TextField>
+          </Section>
+
+          <Section title="Your own video">
+            {video ? (
+              <PickedVideo video={video} onRemove={() => setVideo(null)} />
+            ) : (
+              <View className="flex-row gap-3">
+                <SourceTile icon={Video} label="Record" onPress={() => router.push('/record')} />
+                <SourceTile icon={Images} label="Upload" onPress={pickVideo} />
+              </View>
+            )}
+            <View className="gap-2 rounded-[22px] bg-surface p-4 shadow-surface">
+              <Tip>Say what equipment you need, out loud and in the notes.</Tip>
+              <Tip>Film the exercises clearly, one section at a time.</Tip>
             </View>
-            <Description>Instagram, TikTok, YouTube Shorts and most video links work.</Description>
-          </TextField>
+          </Section>
 
-          <TextField>
-            <Label>Caption or notes (optional)</Label>
-            <TextArea
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Paste the caption if the post lists the exercises, or write your own workout."
-              numberOfLines={5}
+          <Section title="Notes (optional)">
+            <TextField>
+              <TextArea
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Paste the caption, list the exercises or the equipment you need."
+                numberOfLines={4}
+                accessibilityLabel="Notes"
+              />
+            </TextField>
+          </Section>
+
+          <View className="gap-3">
+            {error ? (
+              <AppText variant="label" className="text-danger">
+                {error}
+              </AppText>
+            ) : null}
+            {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
+            <ActionButton
+              icon={video ? Video : Link2}
+              label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
+              onPress={submit}
+              isDisabled={busy || !hasServer()}
             />
-          </TextField>
-
-          {error ? (
-            <AppText variant="label" className="text-danger">
-              {error}
-            </AppText>
-          ) : null}
-          {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
-
-          <ActionButton icon={Link2} label={busy ? 'Sending…' : 'Save workout'} onPress={submit} isDisabled={busy || !hasServer()} />
+          </View>
         </ScrollView>
       )}
     </Screen>
   );
+}
+
+/** "Paste" with its icon, black on white (white on black in dark mode), the height of the link field. */
+function PasteButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Tappable onPress={onPress} feedback="none" accessibilityLabel="Paste from clipboard">
+      <View className="h-12 flex-row items-center gap-2 rounded-full bg-foreground px-4">
+        <Icon icon={ClipboardPaste} size={20} color="background" />
+        <AppText variant="headline" className="text-background">
+          Paste
+        </AppText>
+      </View>
+    </Tappable>
+  );
+}
+
+/** Record or Upload: one half of the row. */
+function SourceTile({ icon, label, onPress }: { icon: typeof Video; label: string; onPress: () => void }) {
+  return (
+    <Tappable onPress={onPress} accessibilityLabel={label} className="flex-1">
+      <View className="h-24 items-center justify-center gap-2 rounded-[22px] bg-surface shadow-surface">
+        <View className="size-10 items-center justify-center rounded-full bg-default">
+          <Icon icon={icon} size={20} color="foreground" />
+        </View>
+        <AppText variant="headline">{label}</AppText>
+      </View>
+    </Tappable>
+  );
+}
+
+function Tip({ children }: { children: string }) {
+  return (
+    <View className="flex-row items-start gap-3">
+      <Icon icon={Lightbulb} size={20} color="muted" />
+      <AppText variant="label" className="min-w-0 flex-1 text-muted">
+        {children}
+      </AppText>
+    </View>
+  );
+}
+
+/** The recorded or picked video, playing silently, with a way to take it off. */
+function PickedVideo({ video, onRemove }: { video: LocalVideo; onRemove: () => void }) {
+  const player = useVideoPlayer({ uri: video.uri }, (p) => {
+    p.muted = true;
+    p.loop = true;
+    p.play();
+  });
+  const [length, setLength] = useState(video.duration ?? null);
+  useEffect(() => {
+    const sub = player.addListener('statusChange', ({ status }) => {
+      if (status === 'readyToPlay' && player.duration) setLength(player.duration);
+    });
+    return () => sub.remove();
+  }, [player]);
+  return (
+    <View className="flex-row items-center gap-4 rounded-[22px] bg-surface p-3 shadow-surface">
+      <View className="h-24 w-16 overflow-hidden rounded-2xl bg-default">
+        <VideoView player={player} style={{ width: 64, height: 96 }} contentFit="cover" nativeControls={false} />
+      </View>
+      <View className="min-w-0 flex-1 gap-1">
+        <AppText variant="headline">Your video</AppText>
+        <AppText variant="label" className="text-muted">
+          {length ? `${clock(length)} · ` : ''}What you say is turned into text too.
+        </AppText>
+      </View>
+      <RoundButton icon={X} label="Remove video" tone="ghost" size={40} onPress={onRemove} />
+    </View>
+  );
+}
+
+function clock(sec: number): string {
+  const s = Math.round(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone: () => void; onLibrary: () => void }) {
@@ -202,7 +315,7 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
       <View className="gap-2">
         {/* A step's tile rises in when that step starts, and pops once it's done. */}
         {STAGES.slice(0, shownCount).map((s, i) => (
-          <StepTile key={s} index={i} label={STAGE_COPY[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
+          <StepTile key={s} index={i} label={(workout?.uploadJobId ? OWN_VIDEO_STAGE_COPY : STAGE_COPY)[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
         ))}
       </View>
       <View className="mt-auto gap-3 pt-4">

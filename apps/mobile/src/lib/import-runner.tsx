@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { getImport, startImport, type ImportStage } from './api';
+import { getImport, startImport, startUploadImport, type ImportStage, type LocalVideo } from './api';
 import { haptic, play } from './feedback';
 import { useStore } from './store';
 
@@ -11,7 +11,11 @@ const GIVE_UP_MS = 20 * 60_000;
  * Starts an import on the server and adds a "processing" card to the library.
  * The user can leave the import screen; ImportRunner keeps polling.
  */
-export async function beginImport(input: { url?: string | null; text?: string | null }): Promise<string> {
+export async function beginImport(input: { url?: string | null; text?: string | null; video?: LocalVideo | null }): Promise<string> {
+  if (input.video) {
+    const job = await startUploadImport({ video: input.video, text: input.text });
+    return useStore.getState().addProcessing({ text: input.text, jobId: job.id, uploadJobId: job.id });
+  }
   const job = await startImport(input);
   return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id });
 }
@@ -21,7 +25,9 @@ export async function retryImport(workoutId: string): Promise<void> {
   const w = useStore.getState().workouts.find((x) => x.id === workoutId);
   if (!w) return;
   try {
-    const job = await startImport({ url: w.source?.url, text: w.sharedText });
+    const job = w.uploadJobId
+      ? await startUploadImport({ fromJob: w.uploadJobId, text: w.sharedText })
+      : await startImport({ url: w.source?.url, text: w.sharedText });
     useStore.getState().update(workoutId, (x) => ({ ...x, status: 'processing', jobId: job.id, jobStage: 'queued', error: null, updatedAt: Date.now() }));
   } catch (e) {
     useStore.getState().failImport(workoutId, e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.');

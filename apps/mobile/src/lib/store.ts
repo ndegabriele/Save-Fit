@@ -51,7 +51,7 @@ interface State {
   seedSamples: () => void;
   /** Adds back any sample workout that isn't in the library; returns how many. */
   addMissingSamples: () => number;
-  addProcessing: (input: { url?: string | null; text?: string | null; jobId: string }) => string;
+  addProcessing: (input: { url?: string | null; text?: string | null; jobId: string; uploadJobId?: string | null }) => string;
   completeImport: (id: string, draft: WorkoutDraft) => void;
   failImport: (id: string, error: string) => void;
   setStage: (id: string, stage: string) => void;
@@ -119,7 +119,7 @@ export const useStore = create<State>()(
         return missing.length;
       },
 
-      addProcessing: ({ url, text, jobId }) => {
+      addProcessing: ({ url, text, jobId, uploadJobId }) => {
         const id = uid();
         const now = Date.now();
         const placeholder: Workout = {
@@ -135,6 +135,7 @@ export const useStore = create<State>()(
           assumptions: [],
           source: { url: url ?? null },
           sharedText: text ?? null,
+          uploadJobId: uploadJobId ?? null,
           status: 'processing',
           jobId,
           jobStage: 'queued',

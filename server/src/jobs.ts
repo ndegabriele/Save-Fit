@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { convertToWorkout } from './convert.ts';
 import { convertLocally } from './local.ts';
-import { detectPlatform, fetchAvatar, fetchMedia, type Media } from './media.ts';
+import { detectPlatform, fetchAvatar, fetchMedia, readUploadedVideo, type Media } from './media.ts';
 import type { ClaudeWorkout } from './schema.ts';
 
 export type Stage = 'queued' | 'fetching' | 'reading' | 'watching' | 'structuring' | 'done' | 'failed';
@@ -14,6 +14,8 @@ export interface Job {
   stage: Stage;
   url: string | null;
   text: string | null;
+  /** File name of the user's own video in the job folder (recorded in the app or picked from the library). */
+  upload?: string | null;
   workout?: unknown;
   error?: string;
   createdAt: number;
@@ -29,7 +31,7 @@ const queue: string[] = [];
 const CONCURRENCY = Number(process.env.CONCURRENCY || 2);
 let running = 0;
 
-const jobDir = (id: string) => path.join(DATA_DIR, 'jobs', id);
+export const jobDir = (id: string) => path.join(DATA_DIR, 'jobs', id);
 
 async function save(job: Job) {
   jobs.set(job.id, job);
@@ -54,13 +56,25 @@ export async function getJob(id: string): Promise<Job | undefined> {
 /** Callers' API keys, in memory only: never written to job.json or logged, dropped when the job ends. */
 const keys = new Map<string, string>();
 
-export async function createJob(url: string | null, text: string | null, apiKey: string | null = null): Promise<Job> {
-  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, createdAt: Date.now() };
+export async function createJob(url: string | null, text: string | null, apiKey: string | null = null, upload: { name: string; write: (dir: string) => Promise<void> } | null = null): Promise<Job> {
+  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, createdAt: Date.now() };
+  await mkdir(jobDir(job.id), { recursive: true });
+  if (upload) await upload.write(jobDir(job.id));
   if (apiKey) keys.set(job.id, apiKey);
   await save(job);
   queue.push(job.id);
   void pump();
   return job;
+}
+
+/** The user's video from an earlier job, so a failed import of it can be tried again without uploading it twice. */
+export async function uploadFromJob(id: string): Promise<{ name: string; write: (dir: string) => Promise<void> } | null> {
+  const old = await getJob(id);
+  if (!old?.upload) return null;
+  const from = path.join(jobDir(id), old.upload);
+  const exists = (await readdir(jobDir(id)).catch(() => [] as string[])).includes(old.upload);
+  if (!exists) return null;
+  return { name: old.upload, write: (dir) => copyFile(from, path.join(dir, old.upload as string)) };
 }
 
 async function pump() {
@@ -81,7 +95,9 @@ async function runJob(id: string) {
   const setStage = async (stage: Stage) => save({ ...(jobs.get(id) as Job), stage });
   try {
     let media: Media;
-    if (job.url) {
+    if (job.upload) {
+      media = await readUploadedVideo(path.join(dir, job.upload), dir, (s) => void setStage(s));
+    } else if (job.url) {
       media = await fetchMedia(job.url, dir, (s) => void setStage(s));
     } else {
       media = { platform: 'other', title: null, caption: null, uploader: null, handle: null, duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [] };
@@ -110,7 +126,8 @@ async function runJob(id: string) {
 /** Shape Claude's answer into the app's WorkoutDraft (see apps/mobile/src/lib/normalize.ts). */
 export function toDraft(w: ClaudeWorkout, media: Media, job: Pick<Job, 'id' | 'url'>, avatarFile: string | null = null) {
   const platform = job.url ? detectPlatform(job.url) : 'other';
-  const creator = {
+  // The user's own video: they're the coach, whatever the model guessed.
+  const creator = media.ownVideo ? { name: 'You', handle: null, platform, avatarUrl: null } : {
     name: w.creatorName || media.uploader || media.handle || 'Unknown coach',
     handle: w.creatorHandle || (media.handle ? `@${media.handle.replace(/^@/, '')}` : null),
     platform,

@@ -124,6 +124,7 @@ How to structure it:
   - Each exercise: its equipment as seen in the video. Don't write a workout description or per-exercise notes; the app doesn't show them.
   - Block titles are the standard names for their kind ("Warm-up", "Main set", "Circuit", "Finisher", "Cool-down"), not the creator's nicknames.
   - Put only real guesses in assumptions (numbers you had to choose). Leave it empty when the post states everything.
+- Some videos are filmed by the user themselves. They often say the exercises, numbers and equipment out loud: trust what they say (and their notes) over what you guess from the frames, and use the times in the transcript to place clips. Leave creatorName and creatorHandle null.
 - If the post isn't a workout at all, set isWorkout = false, explain briefly in notWorkoutReason, and return empty blocks.`;
 
 /** The library call: generic how-to for named exercises. Text only, short answers. */
@@ -226,14 +227,14 @@ export const ON_SCREEN_HEADING = 'On-screen text (read from the video at each ti
 export function describePost(media: Media, extraText: string | null, sourceUrl: string | null): string {
   return [
     sourceUrl ? `Link: ${sourceUrl}` : null,
-    `Platform: ${media.platform}`,
+    media.ownVideo ? 'Source: a video the user filmed themselves (not a social post).' : `Platform: ${media.platform}`,
     media.uploader ? `Creator: ${media.uploader}${media.handle ? ` (@${media.handle.replace(/^@/, '')})` : ''}` : null,
     media.title ? `Title: ${media.title}` : null,
     media.duration ? `Video length: ${Math.round(media.duration)}s` : null,
     media.cuts.length ? `Scene cuts at (s): ${media.cuts.join(', ')}` : null,
     media.caption ? `Caption:\n${media.caption}` : null,
     extraText ? `Text the user shared or added:\n${extraText}` : null,
-    media.subtitles ? `Spoken/subtitle text:\n${media.subtitles}` : null,
+    media.subtitles ? `${media.ownVideo ? 'What the user says in the video (transcribed, with times; may have typos)' : 'Spoken/subtitle text'}:\n${media.subtitles}` : null,
     media.onScreenText ? `${ON_SCREEN_HEADING}\n${media.onScreenText}` : null,
   ]
     .filter(Boolean)

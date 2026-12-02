@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertPublicUrl, safeFetch } from './net.ts';
 import { readOnScreenText } from './ocr.ts';
+import { transcribe } from './transcribe.ts';
 
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
 
@@ -21,6 +22,8 @@ export interface Media {
   cuts: number[];
   /** Text printed on the video, read per frame by OCR (see ocr.ts). */
   onScreenText?: string | null;
+  /** The user filmed or picked this video themselves (no post, caption or creator). */
+  ownVideo?: boolean;
 }
 
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
@@ -136,6 +139,47 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
 
   console.warn(`[media] yt-dlp failed (${dl.code}): ${dl.stderr.slice(-400)}`);
   return fetchOpenGraph(url, dir, platform);
+}
+
+/** Video formats a phone records or keeps in its library. */
+export const UPLOAD_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.3gp', '.webm'];
+
+/**
+ * A video the user recorded in the app or picked from their library: made playable as video.mp4,
+ * then read the same way as a downloaded reel (shots, frames, on-screen text), plus what they say
+ * in it, transcribed with our own Whisper model (see transcribe.ts).
+ */
+export async function readUploadedVideo(file: string, dir: string, onStage: (s: 'fetching' | 'watching' | 'reading') => void): Promise<Media> {
+  onStage('fetching');
+  const out = path.join(dir, 'video.mp4');
+  // Phones save .mov (often HEVC): one MP4 with the index at the front plays everywhere.
+  const remux = await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', out], 120_000);
+  if (remux.code !== 0) throw new Error("Couldn't read that video. Try recording it again or pick another one.");
+  await ensurePlayable(out);
+  const duration = await probeDuration(out);
+  if (!duration) throw new Error('That video seems to be empty.');
+  onStage('reading');
+  const subtitles = await transcribe(out, dir);
+  onStage('watching');
+  const cuts = await sceneCuts(out);
+  const frames = await extractFrames(out, duration, dir, cuts);
+  const thumb = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', Math.min(1, duration / 2).toFixed(2), '-i', out, '-frames:v', '1', '-vf', 'scale=720:-2', '-q:v', '4', path.join(dir, 'thumb.jpg')], 30_000);
+  const onScreenText = await readOnScreenText(frames, dir, 'video.mp4');
+  return {
+    platform: 'other',
+    title: null,
+    caption: null,
+    uploader: null,
+    handle: null,
+    duration,
+    videoFile: 'video.mp4',
+    thumbnailFile: thumb.code === 0 ? 'thumb.jpg' : null,
+    subtitles,
+    frames,
+    cuts,
+    onScreenText,
+    ownVideo: true,
+  };
 }
 
 async function fetchOpenGraph(url: string, dir: string, platform: Platform): Promise<Media> {
