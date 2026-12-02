@@ -222,6 +222,10 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     const ids: ReturnType<typeof setTimeout>[] = [];
     let poll: ReturnType<typeof setInterval> | undefined;
     let lastPos = -1;
+    // The last reading where the track had moved on, to tell a steady track from a bad reading
+    // and to notice when it stalls.
+    let movedPos = -1;
+    let movedAt = 0;
     let shown = Math.ceil((wallEnd - t0) / 1000);
 
     // The start countdown begins the moment the player opens, while the phone is still busy
@@ -255,12 +259,22 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       // Only trust a track that's moving (it can report 0 while it's still starting up).
       if (pos !== null && pos > lastPos + 0.001 && pos < COUNTDOWN_SEC) {
         const audioEnd = t + (COUNTDOWN_SEC - pos) * 1000;
-        // Never let a bad reading move the end far from the real timer.
-        if (Math.abs(audioEnd - endsAt.current) < 1000 && Math.abs(audioEnd - endsAt.current) > 20) {
+        const drift = Math.abs(audioEnd - endsAt.current);
+        // A track that moved on by as much time as really passed is playing for sure, so follow it
+        // however far off the screen got (the phone held the sound back: a slow start, the audio
+        // session waking up). A single odd reading may only nudge the end by under a second.
+        const steady = movedPos >= 0 && Math.abs(pos - movedPos - (t - movedAt) / 1000) < 0.08;
+        if (drift > 20 && (drift < 1000 || steady)) {
           endsAt.current = audioEnd;
           // Tell the ring, so it follows the coach too (it speeds up or eases off, never steps back).
           setNow(t);
         }
+        movedPos = pos;
+        movedAt = t;
+      } else if (pos !== null && movedPos >= 0 && pos < COUNTDOWN_SEC - 0.05 && t - movedAt > 250) {
+        // Playing, but the sound has stopped moving (iOS stalled it): wait for the coach
+        // instead of counting on without them.
+        endsAt.current = t + (COUNTDOWN_SEC - pos) * 1000;
       }
       if (pos !== null) lastPos = pos;
       const n = Math.ceil((endsAt.current - t) / 1000);
