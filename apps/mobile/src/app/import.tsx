@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { cn, Input, TextArea, TextField, Description } from 'heroui-native';
+import { cn, Input, TextArea, TextField } from 'heroui-native';
 import { Check, ClipboardPaste, Images, Info, Lightbulb, Link2, Sparkles, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
@@ -36,11 +36,20 @@ import { usePickedVideo } from '@/lib/picked-video';
 import { useWorkout } from '@/lib/store';
 import { useColor } from '@/lib/theme';
 
-const TIPS = [
-  'The more you add to the notes, the better: equipment, exercises, reps, sets, timings and rest.',
-  'Film the exercises clearly, one section at a time.',
-  'Keep your whole body in frame, and pause between moves.',
-  'Structured videos that show each exercise clearly work best. Only fitness videos are added.',
+/** The tips tray, one group per way in; nothing said twice. */
+const TIPS: { title: string; items: string[] }[] = [
+  {
+    title: 'Links from social media',
+    items: ['Structured videos that show each exercise clearly work best.', 'Only fitness videos are added.'],
+  },
+  {
+    title: 'Your own video',
+    items: ['Film the exercises clearly, one section at a time.', 'Keep your whole body in frame and pause between moves.'],
+  },
+  {
+    title: 'Notes',
+    items: ['The more you add, the better: equipment, exercises, reps, sets, timings and rest.', 'For a post, paste its caption if it lists the exercises.'],
+  },
 ];
 
 // The title already says when it's ready, so 'done' isn't a row of its own.
@@ -166,11 +175,10 @@ export default function ImportScreen() {
                 </View>
                 <PasteButton onPress={paste} />
               </View>
-              <Description className="text-foreground/80">Structured videos that show each exercise clearly work best. Only fitness videos are added.</Description>
             </TextField>
           </View>
 
-          <Section title="Your own video">
+          <Section title="Your own video" heading="title">
             {video ? (
               <PickedVideo video={video} onRemove={() => setVideo(null)} />
             ) : (
@@ -179,10 +187,9 @@ export default function ImportScreen() {
                 <SourceTile icon={Images} label="Upload" onPress={pickVideo} />
               </View>
             )}
-            <InfoButton icon={Lightbulb} tone="violet" label="Tips for a better workout" onPress={() => setTipsOpen(true)} />
           </Section>
 
-          <Section title="Notes (optional)">
+          <Section title="Notes" heading="title">
             <TextField>
               <TextArea
                 value={notes}
@@ -193,6 +200,8 @@ export default function ImportScreen() {
               />
             </TextField>
           </Section>
+
+          <InfoButton icon={Lightbulb} tone="violet" label="Tips for a better workout" onPress={() => setTipsOpen(true)} />
 
           <View className="gap-3">
             {error ? (
@@ -211,8 +220,14 @@ export default function ImportScreen() {
         </ScrollView>
       )}
 
-      <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.56}>
-        <BulletList items={TIPS} tone="violet" />
+      <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.72}>
+        <View className="gap-6">
+          {TIPS.map((g) => (
+            <Section key={g.title} title={g.title}>
+              <BulletList items={g.items} tone="violet" />
+            </Section>
+          ))}
+        </View>
       </Sheet>
     </Screen>
   );
