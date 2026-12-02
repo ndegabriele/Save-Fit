@@ -489,7 +489,6 @@ function Player() {
 
       <EndWorkoutSheet
         open={confirmExit}
-        summary={`You’ve done ${plural(p.workDone, 'move')} in ${stopwatch(p.elapsed)}.`}
         onEnd={() => {
           setConfirmExit(false);
           record(false);

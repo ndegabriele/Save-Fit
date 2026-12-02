@@ -21,26 +21,20 @@ function BigChoice({ icon, label, tone, onPress }: { icon: typeof X; label: stri
  */
 export function EndWorkoutSheet({
   open,
-  summary,
   onEnd,
   onKeepGoing,
 }: {
   open: boolean;
-  /** e.g. "You've done 4 moves in 12:30." */
-  summary: string;
   onEnd: () => void;
   onKeepGoing: () => void;
 }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Sized to its content: handle + title, one line, the buttons and their labels.
-  const ratio = Math.min(0.6, (318 + insets.bottom) / height);
+  // Sized to its content: handle + centred title, the buttons and their labels.
+  const ratio = Math.min(0.6, (270 + insets.bottom) / height);
   return (
     <Sheet isOpen={open} onClose={onKeepGoing} title="End this workout?" heightRatio={ratio} showClose={false}>
-      <AppText variant="body" className="text-muted">
-        {summary}
-      </AppText>
-      <View className="mt-7 flex-row justify-center gap-14">
+      <View className="mt-4 flex-row justify-center gap-14">
         <BigChoice icon={X} label="End" tone="danger" onPress={onEnd} />
         <BigChoice icon={Play} label="Keep going" tone="accent" onPress={onKeepGoing} />
       </View>
