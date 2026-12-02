@@ -28,7 +28,8 @@ import { BulletList, InfoButton } from '@/components/ui/info-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
+import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
+import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { DURATION, EASE_OUT } from '@/lib/motion';
@@ -69,6 +70,9 @@ export default function ImportScreen() {
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const [tipsOpen, setTipsOpen] = useState(false);
   const started = useRef(false);
+  const account = useAccount((s) => s.account);
+  /** Out of conversions: the paywall for a free account, packs for a subscriber. */
+  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
 
   // A recorded or picked video belongs to this visit of the screen only.
   useEffect(() => () => setVideo(null), [setVideo]);
@@ -81,6 +85,7 @@ export default function ImportScreen() {
       setLinkError(true);
       return setError('Paste a link, add a video or write the workout in the notes.');
     }
+    if (!canImport(account)) return getMore(account);
     setBusy(true);
     setError(null);
     setLinkError(false);
@@ -91,6 +96,14 @@ export default function ImportScreen() {
       setVideo(null);
       setWorkoutId(id);
     } catch (e) {
+      // Allowance used up (the server has the final say): show where to get more, keep what was typed.
+      if (e instanceof ApiError && e.code === 'allowance') {
+        const latest = (e.body.account as Account | undefined) ?? account;
+        if (e.body.account) setAccount(e.body.account as Account);
+        setError(e.message);
+        getMore(latest);
+        return;
+      }
       const message = e instanceof Error ? e.message : 'Could not start the import.';
       setError(
         /fetch failed|could not connect|network request failed|failed to fetch/i.test(message)
@@ -210,6 +223,7 @@ export default function ImportScreen() {
               </AppText>
             ) : null}
             {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
+            {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
             <ActionButton
               icon={video ? Video : Link2}
               label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
@@ -230,6 +244,23 @@ export default function ImportScreen() {
         </View>
       </Sheet>
     </Screen>
+  );
+}
+
+/** Above Save workout: what's left, and a way to get more. */
+function AllowanceNote({ account, onMore }: { account: Account; onMore: () => void }) {
+  const empty = !canImport(account);
+  return (
+    <View className="flex-row items-center justify-center gap-2">
+      <AppText variant="label" className={empty ? 'text-danger' : 'text-muted'}>
+        {allowanceText(account)}
+      </AppText>
+      <Tappable onPress={onMore} accessibilityLabel="Get more workouts" hitSlop={8}>
+        <AppText variant="label" className="text-violet">
+          Get more
+        </AppText>
+      </Tappable>
+    </View>
   );
 }
 

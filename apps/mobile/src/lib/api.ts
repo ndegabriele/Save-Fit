@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import type { WorkoutDraft } from './normalize';
 import { loadAiKey } from './ai-key';
+import { currentSession } from './session';
 import { useStore } from './store';
 
 export type ImportStage = 'queued' | 'fetching' | 'reading' | 'watching' | 'structuring' | 'done' | 'failed';
@@ -23,15 +24,31 @@ export function hasServer(): boolean {
   return apiUrl().length > 0;
 }
 
-function headers(): Record<string, string> {
+export function headers(): Record<string, string> {
   const h: Record<string, string> = { 'Content-Type': 'application/json' };
   const token = process.env.EXPO_PUBLIC_APP_TOKEN;
   if (token) h.Authorization = `Bearer ${token}`;
+  // Who's importing: the server takes each conversion from this account's allowance.
+  const session = currentSession();
+  if (session) h['X-User-Token'] = session;
   return h;
 }
 
+/** A server answer that wasn't OK. `code` says why when the server knows ('allowance', 'signed_out'). */
+export class ApiError extends Error {
+  status: number;
+  code: string | null;
+  body: Record<string, unknown>;
+  constructor(message: string, status: number, code: string | null = null, body: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
 /** fetch with a time limit: iOS otherwise waits about a minute on an address that never answers. */
-async function request(url: string, init: RequestInit = {}, ms = 15_000): Promise<Response> {
+export async function request(url: string, init: RequestInit = {}, ms = 15_000): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -44,14 +61,15 @@ async function request(url: string, init: RequestInit = {}, ms = 15_000): Promis
   }
 }
 
-async function json<T>(res: Response): Promise<T> {
+export async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = `Server error (${res.status})`;
+    let body: { error?: string; code?: string } = {};
     try {
-      const body = (await res.json()) as { error?: string };
+      body = (await res.json()) as typeof body;
       if (body.error) message = body.error;
     } catch {}
-    throw new Error(message);
+    throw new ApiError(message, res.status, body.code ?? null, body);
   }
   try {
     return (await res.json()) as T;

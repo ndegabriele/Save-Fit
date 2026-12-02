@@ -70,6 +70,11 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | An equipment type's icon (29 standard types + a generic weight for anything added by hand) | `EquipmentIcon` (drawings in `src/lib/equipment-icons.ts`) |
 | Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`): tags on a card, an A–Z tick list in a bottom `Sheet` | `EquipmentPicker` |
 | A row in a multi-select list (icon, label, tick box on the right) | `CheckRow` |
+| A Settings-style row that goes somewhere (screen, store, web page): icon, title, description, chevron or outward arrow | `NavRow` |
+| The person's plan and what's left (Account, Get more workouts): plan name, big remaining number, bar, refill date, extra credits; lime tile when paid | `PlanCard` |
+| One thing to buy, picked like a radio (paywall plans, packs): title, detail, price (+ struck-through regular price), note, lime badge | `PriceOption` |
+| Restore purchases · Terms · Privacy under every buy button | `LegalLinks` |
+| The account at the top of Settings, and the person's lime initials | `AccountRow` + `AccountAvatar` |
 
 ## Motion (`src/lib/motion.ts`)
 

@@ -5,6 +5,7 @@ import { convertToWorkout } from './convert.ts';
 import { convertLocally } from './local.ts';
 import { detectPlatform, fetchAvatar, fetchMedia, readUploadedVideo, type Media } from './media.ts';
 import type { ClaudeWorkout } from './schema.ts';
+import { refund, type Charge } from './accounts.ts';
 
 export type Stage = 'queued' | 'fetching' | 'reading' | 'watching' | 'structuring' | 'done' | 'failed';
 
@@ -19,6 +20,8 @@ export interface Job {
   workout?: unknown;
   error?: string;
   createdAt: number;
+  /** The conversion this import took from the account; given back if it fails. */
+  charge?: Charge | null;
 }
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
@@ -56,8 +59,8 @@ export async function getJob(id: string): Promise<Job | undefined> {
 /** Callers' API keys, in memory only: never written to job.json or logged, dropped when the job ends. */
 const keys = new Map<string, string>();
 
-export async function createJob(url: string | null, text: string | null, apiKey: string | null = null, upload: { name: string; write: (dir: string) => Promise<void> } | null = null): Promise<Job> {
-  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, createdAt: Date.now() };
+export async function createJob(url: string | null, text: string | null, apiKey: string | null = null, upload: { name: string; write: (dir: string) => Promise<void> } | null = null, charge: Charge | null = null): Promise<Job> {
+  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, createdAt: Date.now(), charge };
   await mkdir(jobDir(job.id), { recursive: true });
   if (upload) await upload.write(jobDir(job.id));
   if (apiKey) keys.set(job.id, apiKey);
@@ -118,6 +121,8 @@ async function runJob(id: string) {
     else if (/credit balance|billing/i.test(error)) error = 'Your Anthropic account is out of credit. Add credit at console.anthropic.com.';
     console.error(`[job ${id}] failed: ${error}`);
     await save({ ...(jobs.get(id) as Job), status: 'failed', stage: 'failed', error });
+    // A failed import doesn't use up a conversion.
+    await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
   } finally {
     keys.delete(id);
   }

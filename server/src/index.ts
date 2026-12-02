@@ -1,5 +1,5 @@
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { createReadStream } from 'node:fs';
 import { stat, writeFile } from 'node:fs/promises';
@@ -10,11 +10,13 @@ import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
 import { UPLOAD_EXTENSIONS } from './media.ts';
 import { LOCAL_URL } from './local.ts';
+import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
+import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
 
 const app = new Hono();
 const TOKEN = process.env.APP_TOKEN;
 
-app.use('*', cors());
+app.use('*', cors({ origin: '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
 
 app.get('/health', (c) => c.json({ ok: true, engine: ENGINE }));
 
@@ -23,6 +25,23 @@ app.use('/v1/*', async (c, next) => {
   if (TOKEN && c.req.header('Authorization') !== `Bearer ${TOKEN}`) return c.json({ error: 'Unauthorized' }, 401);
   await next();
 });
+
+mountAccountRoutes(app);
+
+/**
+ * Takes one conversion from the caller's allowance (or bought credits) before an import starts.
+ * Returns a Response when the import can't go ahead. Older builds without an account still work while BILLING is off.
+ */
+async function chargeImport(c: Context): Promise<Charge | Response | null> {
+  const account = await currentAccount(c);
+  if (!account) return BILLING ? c.json({ error: 'Your session ended. Reopen Save Fit and try again.', code: 'signed_out' }, 401) : null;
+  try {
+    return await charge(account);
+  } catch (e) {
+    if (e instanceof AllowanceError) return c.json({ error: e.message, code: e.code, account: publicAccount(account) }, 402);
+    throw e;
+  }
+}
 
 const ImportBody = z.object({
   url: z.string().url().max(2048).nullish(),
@@ -37,7 +56,12 @@ app.post('/v1/imports', async (c) => {
   if (url && !/^https?:/i.test(url)) return c.json({ error: 'Only http(s) links are supported.' }, 400);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
   if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
-  const job = await createJob(url ?? null, text?.trim() || null, apiKey);
+  const paid = await chargeImport(c);
+  if (paid instanceof Response) return paid;
+  const job = await createJob(url ?? null, text?.trim() || null, apiKey, null, paid).catch(async (e) => {
+    await refund(paid);
+    throw e;
+  });
   return c.json(publicJob(job), 202);
 });
 
@@ -69,7 +93,12 @@ app.post('/v1/imports/upload', async (c) => {
   } else {
     return c.json({ error: 'No video was sent.' }, 400);
   }
-  const job = await createJob(null, text, apiKey, upload);
+  const paid = await chargeImport(c);
+  if (paid instanceof Response) return paid;
+  const job = await createJob(null, text, apiKey, upload, paid).catch(async (e) => {
+    await refund(paid);
+    throw e;
+  });
   return c.json(publicJob(job), 202);
 });
 
@@ -125,6 +154,7 @@ function publicJob(job: Awaited<ReturnType<typeof getJob>> & object) {
 }
 
 const port = Number(process.env.PORT || 8787);
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
+// Tests import the app without starting a server.
+if (process.env.NODE_TEST_CONTEXT == null) serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
 
 export default app;

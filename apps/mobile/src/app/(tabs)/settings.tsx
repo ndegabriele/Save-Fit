@@ -6,6 +6,7 @@ import { Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import type { AppIcon } from '@/components/ui/icons';
 import { Section } from '@/components/ui/section';
+import { AccountRow } from '@/components/account/account-row';
 import { SwitchRow } from '@/components/ui/switch-row';
 import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
@@ -47,6 +48,8 @@ export default function SettingsScreen() {
     <Screen>
       <ScrollView contentContainerClassName="gap-6 px-5 pb-36 pt-4" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         <AppText variant="hero">Settings</AppText>
+
+        <AccountRow />
 
         <Section title="During workouts">
           <View className="gap-3">

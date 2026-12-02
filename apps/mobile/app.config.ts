@@ -7,6 +7,9 @@ const iosShare = process.env.SAVEFIT_IOS_SHARE === '1';
 // (personal team) account can sign the HealthKit entitlement, so it stays out of the default build.
 // react-native.config.js keeps its native modules unlinked on iOS too when it's off.
 const iosHealth = process.env.SAVEFIT_IOS_HEALTH === '1';
+// Sign in with Apple: the capability needs a paid Apple developer account, so it's off unless SAVEFIT_IOS_SIGNIN=1.
+// Without it the app still works: every install gets an anonymous account, and purchases come back with Restore.
+const appleSignIn = process.env.SAVEFIT_IOS_SIGNIN === '1';
 
 const config: ExpoConfig = {
   name: 'Save Fit',
@@ -24,6 +27,7 @@ const config: ExpoConfig = {
     // Live Activity extension with the same team as the app, so there's nothing to pick in Xcode.
     ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
     supportsTablet: true,
+    ...(appleSignIn ? { usesAppleSignIn: true } : {}),
     infoPlist: {
       // The import server runs on your computer over plain HTTP on the local network.
       NSLocalNetworkUsageDescription: 'Save Fit connects to your Save Fit server on this network to turn videos into workouts.',
@@ -98,6 +102,8 @@ const config: ExpoConfig = {
         disableIOS: !iosShare,
       },
     ],
+    // Sign in with Apple (adds the entitlement when ios.usesAppleSignIn is set above).
+    ...(appleSignIn ? ['expo-apple-authentication'] : []),
     // Health Connect needs Android 8 (API 26) or later.
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'react-native-health-connect',
@@ -125,6 +131,8 @@ const config: ExpoConfig = {
     iosShare,
     // Lets Settings offer Apple Health only on builds that include it.
     iosHealth,
+    // Lets Account offer Sign in with Apple only on builds that include it.
+    appleSignIn,
   },
 };
 

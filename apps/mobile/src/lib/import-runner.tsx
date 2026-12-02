@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { ensureAccount } from './account';
 import { getImport, startImport, startUploadImport, type ImportStage, type LocalVideo } from './api';
 import { haptic, play } from './feedback';
 import { useStore } from './store';
@@ -12,11 +13,16 @@ const GIVE_UP_MS = 20 * 60_000;
  * The user can leave the import screen; ImportRunner keeps polling.
  */
 export async function beginImport(input: { url?: string | null; text?: string | null; video?: LocalVideo | null }): Promise<string> {
+  // The server takes the conversion from this account; make sure there is one (first launch offline).
+  await ensureAccount();
   if (input.video) {
     const job = await startUploadImport({ video: input.video, text: input.text });
+    void ensureAccount();
     return useStore.getState().addProcessing({ text: input.text, jobId: job.id, uploadJobId: job.id });
   }
   const job = await startImport(input);
+  // Shows the conversion just used.
+  void ensureAccount();
   return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id });
 }
 
@@ -25,6 +31,7 @@ export async function retryImport(workoutId: string): Promise<void> {
   const w = useStore.getState().workouts.find((x) => x.id === workoutId);
   if (!w) return;
   try {
+    await ensureAccount();
     const job = w.uploadJobId
       ? await startUploadImport({ fromJob: w.uploadJobId, text: w.sharedText })
       : await startImport({ url: w.source?.url, text: w.sharedText });
@@ -65,8 +72,11 @@ export function ImportRunner() {
               }
               haptic.success();
               play('done');
+              void ensureAccount();
             } else if (job.status === 'failed') {
               failImport(w.id, job.error ?? 'The server could not read this video.');
+              // A failed import gives its conversion back.
+              void ensureAccount();
             } else {
               setStage(w.id, job.stage as ImportStage);
             }

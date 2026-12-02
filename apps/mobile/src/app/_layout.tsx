@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 import '../../global.css';
 import { prepareAudioSession, preloadAudio } from '@/lib/feedback';
+import { AccountSync } from '@/lib/account-sync';
 import { ImportRunner } from '@/lib/import-runner';
 import { IS_EXPO_GO, ShareIntentHandler } from '@/lib/share-intent';
 import { resolveTheme } from '@/lib/palettes';
@@ -101,6 +102,7 @@ export default function RootLayout() {
       <GestureHandlerRootView style={styles.root}>
         <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 1.6 }, devInfo: { stylingPrinciples: false } }}>
           <ThemeSync />
+          <AccountSync />
           <ImportRunner />
           <ShareIntentHandler />
           <StatusBar style={dark ? 'light' : 'dark'} />
@@ -109,6 +111,9 @@ export default function RootLayout() {
             <Stack.Screen name="import" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="record" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="merge" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="account" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="credits" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="history" />
             <Stack.Screen name="workout/[id]/index" />
             <Stack.Screen name="workout/[id]/edit" />

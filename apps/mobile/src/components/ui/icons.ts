@@ -69,6 +69,14 @@ export {
   Record,
   Stop,
   Images,
+  Crown,
+  Coins,
+  SignOut,
+  FileText,
+  LockSimple as Lock,
+  AppleLogo,
+  UserCircle,
+  CalendarCheck,
 } from 'phosphor-react-native';
 
 import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';
