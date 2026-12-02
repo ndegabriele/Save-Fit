@@ -143,7 +143,7 @@ export function FinishSummary({
               Total time
             </AppText>
             {newBest ? (
-              <View className="mt-3 h-7 flex-row items-center gap-1.5 rounded-full bg-accent px-3">
+              <View className="mt-3 h-7 flex-row items-center gap-2 rounded-full bg-accent px-3">
                 <BoldCheck size={12} color="accent-foreground" />
                 <AppText variant="label" className="text-[12px] leading-[16px] text-accent-foreground">
                   New best, {clock(best - active)} faster
@@ -183,7 +183,7 @@ export function FinishSummary({
                 <Animated.View
                   key={`${e.name}-${i}`}
                   entering={enterItem(i).delay(440 + Math.min(i, 8) * 40)}
-                  className={cn('flex-row items-center gap-3 py-3.5', i > 0 && 'border-t border-border')}
+                  className={cn('flex-row items-center gap-3 py-4', i > 0 && 'border-t border-border')}
                 >
                   <IndexBadge n={i + 1} />
                   <AppText variant="headline" className="flex-1" numberOfLines={2}>
@@ -277,8 +277,8 @@ function TimeSplitCard({ split, paused }: { split: TimeSplit; paused: number }) 
       </Animated.View>
       <View className="flex-row gap-6">
         {parts.map((p) => (
-          <View key={p.label} className="gap-0.5">
-            <View className="flex-row items-center gap-1.5">
+          <View key={p.label} className="gap-1">
+            <View className="flex-row items-center gap-2">
               <View className={cn('size-2 rounded-full', p.dot)} />
               <AppText variant="caption">{p.label}</AppText>
             </View>
