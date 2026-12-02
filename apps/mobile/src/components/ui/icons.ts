@@ -18,7 +18,7 @@ export {
   CaretDoubleRight as ChevronsRight,
   CaretDown as ChevronDown,
   FilmSlate as Clapperboard,
-  Clipboard as ClipboardPaste,
+  ClipboardText as ClipboardPaste,
   Copy,
   Barbell as Dumbbell,
   ArrowSquareOut as ExternalLink,
@@ -71,11 +71,10 @@ export {
   Images,
 } from 'phosphor-react-native';
 
-import { Check, Clipboard, Link, Minus, Plus, X } from 'phosphor-react-native';
+import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';
 
 /**
  * Phosphor's "fill" draws these inside a solid box, so they use "bold" (a thick stroke, no box)
  * instead (Nick, 2026-12-01). Every other icon is filled; the "…" uses DotsThreeOutline's fill.
  */
-// Clipboard (Paste): filled, its clip disappears and it reads as a bag, so it's drawn as a line too.
-export const LINE_ICONS = new Set<PhosphorIcon>([Check, Clipboard, Link, Minus, Plus, X]);
+export const LINE_ICONS = new Set<PhosphorIcon>([Check, Link, Minus, Plus, X]);
