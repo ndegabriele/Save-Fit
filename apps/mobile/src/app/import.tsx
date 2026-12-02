@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { cn, Input, TextArea, TextField, Description } from 'heroui-native';
-import { Check, ClipboardPaste, Images, Info, Lightbulb, Link2, Video, X } from '@/components/ui/icons';
+import { Check, ClipboardPaste, Images, Info, Lightbulb, Link2, Sparkles, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import Animated, {
@@ -135,16 +135,22 @@ export default function ImportScreen() {
         />
       ) : (
         <ScrollView
-          contentContainerClassName="gap-8 px-5 pb-10 pt-4"
+          contentContainerClassName="gap-8 px-5 pb-10 pt-3"
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
         >
-          <AppText variant="body" className="-mt-4 text-muted">
-            Add a workout video and get steps, reps and timers you can follow.
-          </AppText>
-
-          <Section title="From a link">
+          {/* The link lives inside the coloured tile: the main way in. */}
+          <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
+            <View className="size-11 items-center justify-center rounded-full bg-foreground">
+              <Icon icon={Sparkles} size={20} color="background" />
+            </View>
+            <View className="gap-2">
+              <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
+              <AppText variant="body" className="text-foreground/80">
+                Instagram, Facebook, TikTok, YouTube and most video links work.
+              </AppText>
+            </View>
             <TextField isInvalid={linkError}>
               <View className="flex-row items-center gap-2">
                 <View className="flex-1">
@@ -160,9 +166,9 @@ export default function ImportScreen() {
                 </View>
                 <PasteButton onPress={paste} />
               </View>
-              <Description>Structured videos that show each exercise clearly work best. Only fitness videos are added.</Description>
+              <Description className="text-foreground/80">Structured videos that show each exercise clearly work best. Only fitness videos are added.</Description>
             </TextField>
-          </Section>
+          </View>
 
           <Section title="Your own video">
             {video ? (
