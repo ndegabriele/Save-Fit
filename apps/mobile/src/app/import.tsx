@@ -19,6 +19,7 @@ import Animated, {
   ZoomIn,
 } from 'react-native-reanimated';
 import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
@@ -157,7 +158,7 @@ export default function ImportScreen() {
         />
       ) : (
         <ScrollView
-          contentContainerClassName="gap-8 px-5 pb-10 pt-3"
+          contentContainerClassName="gap-8 px-5 pb-32 pt-3"
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
@@ -224,14 +225,20 @@ export default function ImportScreen() {
             ) : null}
             {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
             {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
-            <ActionButton
-              icon={video ? Video : Link2}
-              label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
-              onPress={submit}
-              isDisabled={busy || !hasServer()}
-            />
           </View>
         </ScrollView>
+      )}
+
+      {/* Pinned to the bottom so Save is always in reach while the sheet scrolls. */}
+      {workoutId ? null : (
+        <BottomBar>
+          <ActionButton
+            icon={video ? Video : Link2}
+            label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
+            onPress={submit}
+            isDisabled={busy || !hasServer()}
+          />
+        </BottomBar>
       )}
 
       <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.72}>
