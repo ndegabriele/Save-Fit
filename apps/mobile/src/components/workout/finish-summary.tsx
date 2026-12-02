@@ -126,7 +126,7 @@ export function FinishSummary({
             <AppText variant="display" className="text-center" numberOfLines={3}>
               {workout.title}
             </AppText>
-            {workout.creators.length ? <CreatorRow creators={workout.creators} size={40} inline large className="mt-3 max-w-full px-2" /> : null}
+            {workout.creators.length ? <CreatorRow creators={workout.creators} size={40} inline large className="max-w-full px-2" /> : null}
           </Animated.View>
 
           <Animated.View entering={rise(300)} className="mt-8 items-center">
