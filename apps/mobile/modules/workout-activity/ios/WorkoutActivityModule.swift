@@ -34,6 +34,9 @@ struct ActivityStateInput: Record {
 /// which the app target also compiles: the Live Activity's buttons post it from inside the app.
 private let actionNotification = Notification.Name("SaveFitWorkoutActivityAction")
 
+/// Where the silent keep-alive player is started and stopped (off the main thread; one at a time).
+private let keepAliveQueue = DispatchQueue(label: "app.savefit.keepalive", qos: .userInitiated)
+
 /// Starts, updates and ends the workout Live Activity, and passes its button taps to JavaScript.
 public class WorkoutActivityModule: Module {
   private var observer: NSObjectProtocol?
@@ -91,19 +94,26 @@ public class WorkoutActivityModule: Module {
     // Background keep-alive: a native, looping, silent player. iOS only keeps a backgrounded app
     // running while it plays audio; this one doesn't depend on loading a file (or Metro), so the
     // workout's timers, sounds and the Live Activity keep going with the app closed or locked.
+    //
+    // Runs on its own serial queue, never the main thread: activating the audio session and
+    // preparing a player can block for a while (longer while other audio is starting), and on the
+    // main thread that froze the player screen and broke up the countdown sounds. Xcode flags it
+    // as an "AVAudioSession hang risk".
     AsyncFunction("setKeepAlive") { (on: Bool) in
-      if on {
-        if self.silentPlayer == nil {
-          self.silentPlayer = try? AVAudioPlayer(data: silentWav())
-          self.silentPlayer?.numberOfLoops = -1
-          self.silentPlayer?.prepareToPlay()
+      keepAliveQueue.async {
+        if on {
+          if self.silentPlayer == nil {
+            self.silentPlayer = try? AVAudioPlayer(data: silentWav())
+            self.silentPlayer?.numberOfLoops = -1
+            self.silentPlayer?.prepareToPlay()
+          }
+          try? AVAudioSession.sharedInstance().setActive(true)
+          self.silentPlayer?.play()
+        } else {
+          self.silentPlayer?.stop()
         }
-        try? AVAudioSession.sharedInstance().setActive(true)
-        self.silentPlayer?.play()
-      } else {
-        self.silentPlayer?.stop()
       }
-    }.runOnQueue(.main)
+    }
 
     AsyncFunction("end") { (state: ActivityStateInput?, dismissAfterSec: Double) async in
       if #available(iOS 17.0, *) {
