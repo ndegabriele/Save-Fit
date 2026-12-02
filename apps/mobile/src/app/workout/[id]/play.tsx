@@ -2,17 +2,16 @@ import { grid } from '@/lib/grid';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, Trophy, X } from '@/components/ui/icons';
+import { ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Appearance, Platform, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
-import Animated, { FadeIn, FadeOut, Keyframe, ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import Animated, { Keyframe, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
 import { ActionButton } from '@/components/ui/action-button';
 import { BoldCheck } from '@/components/ui/bold-check';
 import { ClockPill } from '@/components/ui/clock-pill';
-import { Confetti } from '@/components/ui/confetti';
 import { Icon } from '@/components/ui/icon';
 import { ProgressSquare } from '@/components/ui/progress-square';
 import { ProgressRing } from '@/components/ui/progress-ring';
@@ -25,8 +24,9 @@ import { Sheet } from '@/components/ui/sheet';
 import { VideoClip } from '@/components/workout/video-clip';
 import { PhaseGlow } from '@/components/workout/phase-glow';
 import { EndWorkoutSheet } from '@/components/workout/end-workout-sheet';
+import { FinishSummary, type TimeSplit } from '@/components/workout/finish-summary';
 import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from '@/lib/format';
-import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
+import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
 import { useVoiceCommands, type VoiceCommand } from '@/lib/voice-commands';
@@ -101,6 +101,21 @@ function Player() {
   useEffect(() => {
     if (startedAt.current === null && p.phase !== 'ready' && p.phase !== 'intro') startedAt.current = Date.now();
   }, [p.phase]);
+
+  // Where the active time goes, for the finish screen: each stretch of the clock is added to work
+  // or rest when the step (or its get-ready countdown) ends. Countdowns count as rest.
+  const split = useRef<TimeSplit>({ work: 0, rest: 0 });
+  const segment = useRef<{ kind: keyof TimeSplit | null; from: number }>({ kind: null, from: 0 });
+  useEffect(() => {
+    const seg = segment.current;
+    if (seg.kind) split.current[seg.kind] += Math.max(0, p.elapsed - seg.from);
+    const running = p.phase === 'running';
+    segment.current = {
+      kind: running && p.step?.kind === 'work' ? 'work' : running || p.phase === 'countdown' ? 'rest' : null,
+      from: p.elapsed,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.index, p.phase]);
 
   // Record the session once (markPlayed changes `workout`, so guard against re-running).
   const recorded = useRef(false);
@@ -187,7 +202,17 @@ function Player() {
   }
 
   if (p.phase === 'done') {
-    return <Finished title={workout.title} elapsed={p.elapsed} moves={p.workDone} onClose={() => router.back()} />;
+    return (
+      <FinishSummary
+        workout={workout}
+        steps={p.steps}
+        elapsed={p.elapsed}
+        movesDone={p.workDone}
+        split={split.current}
+        startedAt={startedAt.current}
+        onClose={() => router.back()}
+      />
+    );
   }
 
   if (p.phase === 'intro') {
@@ -668,43 +693,6 @@ function Pillbutton({ icon, label, onPress }: { icon: typeof Plus; label: string
         <AppText variant="headline">{label}</AppText>
       </View>
     </Tappable>
-  );
-}
-
-function Finished({ title, elapsed, moves, onClose }: { title: string; elapsed: number; moves: number; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View className="flex-1 items-center justify-center bg-background px-6" style={{ paddingBottom: insets.bottom + 16 }}>
-      <Confetti />
-      <Animated.View
-        entering={ZoomIn.springify()
-          .duration(SPRING_PLAYFUL.duration)
-          .dampingRatio(0.6)
-          .withInitialValues({ transform: [{ scale: 0.8 }] })}
-        className="size-32 items-center justify-center rounded-full bg-accent"
-      >
-        <Icon icon={Trophy} size={56} color="accent-foreground" strokeWidth={2.2} />
-      </Animated.View>
-      <Animated.View entering={FadeIn.delay(150).duration(DURATION.base).easing(EASE_OUT)} exiting={FadeOut.duration(150)} className="mt-8 items-center gap-2">
-        <AppText variant="hero" className="text-center">
-          Good job!
-        </AppText>
-        <AppText variant="body" className="text-center text-muted">
-          You finished {title}.
-        </AppText>
-      </Animated.View>
-      <View className="mt-8 w-full flex-row gap-3">
-        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface p-5">
-          <AppText variant="display">{stopwatch(elapsed)}</AppText>
-          <AppText variant="caption">Time</AppText>
-        </View>
-        <View className="flex-1 items-center gap-1 rounded-3xl bg-surface p-5">
-          <AppText variant="display">{moves}</AppText>
-          <AppText variant="caption">Moves done</AppText>
-        </View>
-      </View>
-      <ActionButton label="Done" onPress={onClose} className="mt-8 w-full" />
-    </View>
   );
 }
 
