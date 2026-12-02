@@ -24,6 +24,8 @@ import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
+import { BulletList, InfoButton } from '@/components/ui/info-button';
+import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
@@ -33,6 +35,13 @@ import { DURATION, EASE_OUT } from '@/lib/motion';
 import { usePickedVideo } from '@/lib/picked-video';
 import { useWorkout } from '@/lib/store';
 import { useColor } from '@/lib/theme';
+
+const TIPS = [
+  'The more you add to the notes, the better: equipment, exercises, reps, sets, timings and rest.',
+  'Film the exercises clearly, one section at a time.',
+  'Keep your whole body in frame, and pause between moves.',
+  'Structured videos that show each exercise clearly work best. Only fitness videos are added.',
+];
 
 // The title already says when it's ready, so 'done' isn't a row of its own.
 const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring'];
@@ -49,6 +58,7 @@ export default function ImportScreen() {
   const [linkError, setLinkError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(null);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const started = useRef(false);
 
   // A recorded or picked video belongs to this visit of the screen only.
@@ -163,10 +173,7 @@ export default function ImportScreen() {
                 <SourceTile icon={Images} label="Upload" onPress={pickVideo} />
               </View>
             )}
-            <View className="gap-2 rounded-[22px] bg-surface p-4 shadow-surface">
-              <Tip>Say what equipment you need, out loud and in the notes.</Tip>
-              <Tip>Film the exercises clearly, one section at a time.</Tip>
-            </View>
+            <InfoButton icon={Lightbulb} tone="violet" label="Tips for a better workout" onPress={() => setTipsOpen(true)} />
           </Section>
 
           <Section title="Notes (optional)">
@@ -174,7 +181,7 @@ export default function ImportScreen() {
               <TextArea
                 value={notes}
                 onChangeText={setNotes}
-                placeholder="Paste the caption, list the exercises or the equipment you need."
+                placeholder="Equipment, exercises, reps, sets, timings, rest… The more you add, the better."
                 numberOfLines={4}
                 accessibilityLabel="Notes"
               />
@@ -197,6 +204,10 @@ export default function ImportScreen() {
           </View>
         </ScrollView>
       )}
+
+      <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.56}>
+        <BulletList items={TIPS} tone="violet" />
+      </Sheet>
     </Screen>
   );
 }
@@ -226,17 +237,6 @@ function SourceTile({ icon, label, onPress }: { icon: typeof Video; label: strin
         <AppText variant="headline">{label}</AppText>
       </View>
     </Tappable>
-  );
-}
-
-function Tip({ children }: { children: string }) {
-  return (
-    <View className="flex-row items-start gap-3">
-      <Icon icon={Lightbulb} size={20} color="muted" />
-      <AppText variant="label" className="min-w-0 flex-1 text-muted">
-        {children}
-      </AppText>
-    </View>
   );
 }
 

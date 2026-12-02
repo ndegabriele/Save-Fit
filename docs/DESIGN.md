@@ -56,6 +56,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | "Are you sure?" before anything that can't be undone | `ConfirmDialog` |
 | Ending a workout from the player: bottom `Sheet`, two 104 pt round buttons (red X End, lime play Keep going), clock paused while open | `EndWorkoutSheet` |
 | The screen after a finished workout: animated lime tick, big total time, work/rest split bar, `Figure` stats, what you did per exercise, Done in a `BottomBar` | `FinishSummary` |
+| A full-width row that opens a sheet of tips (Coach tips, Worth a quick check, Save a workout tips), and the dotted list inside it | `InfoButton` + `BulletList` |
 | Small-caps heading over a group | `Section` |
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
 | Settings row with a switch | `SwitchRow` |

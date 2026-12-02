@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { cn, useToast } from 'heroui-native';
 import { Sheet } from '@/components/ui/sheet';
+import { BulletList, InfoButton } from '@/components/ui/info-button';
 import { ActionRow } from '@/components/ui/action-row';
 import { useState, type ReactNode } from 'react';
 import {
@@ -159,14 +160,7 @@ export default function WorkoutDetail() {
 
       <Sheet isOpen={tray !== null} onClose={() => setTray(null)} title={tray === 'check' ? 'Worth a quick check' : 'Coach tips'} heightRatio={0.56}>
         <View className="gap-3">
-          {(tray === 'check' ? workout.assumptions : workout.tips).map((t) => (
-            <View key={t} className="flex-row gap-3">
-              <View className={cn('mt-2 size-2 rounded-full', tray === 'check' ? 'bg-warning' : 'bg-violet')} />
-              <AppText variant="body" className="flex-1">
-                {t}
-              </AppText>
-            </View>
-          ))}
+          <BulletList items={tray === 'check' ? workout.assumptions : workout.tips} tone={tray === 'check' ? 'warning' : 'violet'} />
           {tray === 'check' ? (
             <AppText variant="caption" className="mt-1">
               Tap Edit to adjust timings or reps.
@@ -264,24 +258,6 @@ function BlockHeader({ block, showSource }: { block: Block; showSource: boolean 
         </View>
       ) : null}
     </View>
-  );
-}
-
-/** A full-width row that opens a tray (coach tips, things to check). */
-function InfoButton({ icon, tone, label, count, onPress }: { icon: typeof Timer; tone: 'violet' | 'warning'; label: string; count: number; onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} accessibilityLabel={label}>
-      <View className={cn('h-16 flex-row items-center gap-3 rounded-[22px] px-4', tone === 'violet' ? 'bg-violet-soft' : 'bg-warning-soft')}>
-        <Icon icon={icon} size={20} color={tone} />
-        <AppText variant="headline" className="flex-1">
-          {label}
-        </AppText>
-        <AppText variant="label" className="text-muted">
-          {count}
-        </AppText>
-        <Icon icon={ChevronRight} size={20} color="muted" />
-      </View>
-    </Tappable>
   );
 }
 

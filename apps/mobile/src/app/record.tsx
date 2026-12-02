@@ -128,18 +128,6 @@ export default function RecordScreen() {
         <RoundButton icon={CameraRotate} label="Flip camera" tone="glass" size={44} disabled={busy} onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
       </View>
 
-      {/* Before recording: the two things that make a video import well. */}
-      {!busy ? (
-        <View className="absolute inset-x-4 gap-1 rounded-3xl bg-black/35 px-4 py-3" style={{ top: insets.top + 64 }}>
-          <AppText variant="label" className="text-white">
-            Say the equipment you need out loud.
-          </AppText>
-          <AppText variant="label" className="text-white">
-            Film one exercise at a time, whole body in frame. Pause between moves.
-          </AppText>
-        </View>
-      ) : null}
-
       {/* Bottom: pause / resume, record / stop. */}
       <View className="absolute inset-x-0 bottom-0 flex-row items-center justify-center" style={{ paddingBottom: insets.bottom + 24 }}>
         <View className="w-24 items-center">
