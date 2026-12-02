@@ -195,7 +195,7 @@ struct Snapshot: Sendable {
   }
 }
 
-private let maxThumbBytes = 1200
+private let maxThumbBytes = 1000
 
 @available(iOS 17.0, *)
 @MainActor
@@ -207,6 +207,10 @@ final class WorkoutActivityController {
   private var loading: Set<String> = []
   private var latest: Snapshot?
   private var starting = false
+  private var flushing = false
+  private var dirty = false
+  private var retries = 0
+  private var verifyTask: Task<Void, Never>?
 
   private var activity: Activity<WorkoutActivityAttributes>? {
     Activity<WorkoutActivityAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
@@ -233,10 +237,45 @@ final class WorkoutActivityController {
 
   func update(_ input: Snapshot) async {
     latest = input
-    // Still starting: start() sends the latest snapshot when it's ready.
-    guard !starting, let activity else { return }
-    await activity.update(ActivityContent(state: content(input), staleDate: nil))
+    retries = 0
+    push()
     loadThumb(for: input)
+  }
+
+  /// Sends `latest` to the Live Activity, one update at a time.
+  ///
+  /// Updates used to be fired independently, so two could be in flight at once and ActivityKit
+  /// could apply them out of order: the previous step's update (or a still that finished loading
+  /// for it) landing after the new step's left the Lock Screen stuck one step behind while the
+  /// sounds moved on. Now a single loop sends whatever is newest once the last send is done.
+  private func push() {
+    dirty = true
+    guard !flushing else { return }
+    flushing = true
+    Task {
+      while dirty {
+        dirty = false
+        // Still starting: start() sends the latest snapshot when it's ready.
+        guard !starting, let s = latest, let activity else { break }
+        await activity.update(ActivityContent(state: content(s), staleDate: nil))
+      }
+      flushing = false
+      verifySoon()
+    }
+  }
+
+  /// A couple of seconds after the last send, checks the Live Activity really shows the latest
+  /// state and sends it again if not (up to 3 times per change).
+  private func verifySoon() {
+    verifyTask?.cancel()
+    verifyTask = Task {
+      try? await Task.sleep(nanoseconds: 2_000_000_000)
+      guard !Task.isCancelled, !flushing, let s = latest, let activity, retries < 3 else { return }
+      if activity.content.state != content(s) {
+        retries += 1
+        push()
+      }
+    }
   }
 
   /// Shows the current timer as paused right away (a call came in); the player confirms it when it runs.
@@ -250,11 +289,14 @@ final class WorkoutActivityController {
       s.timerStart = nil
       s.timerEnd = nil
     }
-    await update(s)
+    latest = s
+    push()
   }
 
   func end(_ input: Snapshot?, dismissAfterSec: Double) async {
     latest = nil
+    dirty = false
+    verifyTask?.cancel()
     let policy: ActivityUIDismissalPolicy = dismissAfterSec > 0 ? .after(Date().addingTimeInterval(dismissAfterSec)) : .immediate
     let final = input.map { ActivityContent(state: content($0), staleDate: nil) }
     for activity in Activity<WorkoutActivityAttributes>.activities {
@@ -282,7 +324,7 @@ final class WorkoutActivityController {
     )
     // ActivityKit drops an update over 4 KB without a word, which would freeze the island.
     // Long names plus the still can get close, so the still goes first.
-    if state.thumb != nil, ((try? JSONEncoder().encode(state))?.count ?? 0) > 3600 {
+    if state.thumb != nil, ((try? JSONEncoder().encode(state))?.count ?? 0) > 3000 {
       state.thumb = nil
     }
     return state
@@ -297,8 +339,9 @@ final class WorkoutActivityController {
       let data = await Self.makeThumb(uri: uri, at: at)
       self.loading.remove(key)
       self.thumbs[key] = data ?? Data()
-      guard data != nil, let latest = self.latest, latest.thumbKey == key, let activity = self.activity else { return }
-      await activity.update(ActivityContent(state: self.content(latest), staleDate: nil))
+      // Through the same queue as everything else, so it can't land on top of a newer step.
+      guard data != nil, self.latest?.thumbKey == key else { return }
+      self.push()
     }
   }
 
