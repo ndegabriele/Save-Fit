@@ -62,7 +62,7 @@ export function WorkoutListTile({
               {workout.title}
             </AppText>
             <View className="flex-row items-center gap-1">
-              {showFavorite && workout.favorite ? <Icon icon={Heart} size={14} color="danger" /> : null}
+              {showFavorite && workout.favorite ? <Icon icon={Heart} size={16} color="danger" /> : null}
               <AppText variant="caption" className="shrink text-foreground/75" numberOfLines={1}>
                 {meta}
               </AppText>
