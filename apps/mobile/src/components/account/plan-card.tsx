@@ -1,7 +1,7 @@
 import { cn } from 'heroui-native';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
-import { Coins, Crown, Sparkles } from '@/components/ui/icons';
+import { Coins } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import { periodWord, refillText, type Account } from '@/lib/account';
 
@@ -15,9 +15,6 @@ export function PlanCard({ account, className }: { account: Account; className?:
   return (
     <View className={cn('gap-5 rounded-[28px] p-5', paid ? 'bg-cat-mixed' : 'bg-surface shadow-surface', className)}>
       <View className="flex-row items-center gap-3">
-        <View className="size-11 items-center justify-center rounded-full bg-foreground">
-          <Icon icon={paid ? Crown : Sparkles} size={20} color="background" />
-        </View>
         <View className="min-w-0 flex-1">
           <AppText variant="overline">Your plan</AppText>
           <AppText variant="title" numberOfLines={1}>

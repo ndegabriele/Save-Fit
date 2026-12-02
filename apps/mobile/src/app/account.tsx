@@ -7,7 +7,7 @@ import { PlanCard } from '@/components/account/plan-card';
 import { ActionButton } from '@/components/ui/action-button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
-import { AppleLogo, Coins, Crown, FileText, Lock, RotateCcw, Settings2, SignOut, Trash2, X } from '@/components/ui/icons';
+import { AppleLogo, Coins, Sparkles, FileText, Lock, RotateCcw, Settings2, SignOut, Trash2, X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { NavRow } from '@/components/ui/nav-row';
 import { RoundButton } from '@/components/ui/round-button';
@@ -82,7 +82,7 @@ export default function AccountScreen() {
               {paid ? (
                 <ActionButton size="lg" variant="secondary" icon={Settings2} label="Manage subscription" onPress={() => void manageSubscription()} />
               ) : (
-                <ActionButton size="lg" icon={Crown} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />
+                <ActionButton size="lg" icon={Sparkles} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />
               )}
               <ActionButton size="lg" variant="tertiary" icon={Coins} label="Get more workouts" onPress={() => router.push('/credits')} />
               {paid && account.willRenew === false ? (
