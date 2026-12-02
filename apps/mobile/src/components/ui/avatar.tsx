@@ -56,20 +56,33 @@ export function handleOf(c: Creator): string | null {
  * Merged workouts show up to three overlapping avatars. `inline` puts the handle beside the
  * name on one line instead of underneath.
  */
-export function CreatorRow({ creators, size = 32, className, inline }: { creators: Creator[]; size?: number; className?: string; inline?: boolean }) {
+export function CreatorRow({
+  creators,
+  size = 32,
+  className,
+  inline,
+  large,
+}: {
+  creators: Creator[];
+  size?: number;
+  className?: string;
+  inline?: boolean;
+  /** Inline only: name and handle in the headline size (the finish screen). */
+  large?: boolean;
+}) {
   if (!creators.length) return null;
   const shown = creators.slice(0, 3);
   const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle?.replace(/^@/, '') || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
   const handle = creators.length === 1 ? handleOf(creators[0]!) : null;
   if (inline)
     return (
-      <View className={cn('flex-row items-center gap-2', className)} accessible accessibilityLabel={`From ${name}`}>
+      <View className={cn('flex-row items-center', large ? 'gap-3' : 'gap-2', className)} accessible accessibilityLabel={`From ${name}`}>
         <CreatorAvatar creator={shown[0]!} size={size} className="border-0" />
-        <AppText variant="label" numberOfLines={1}>
+        <AppText variant={large ? 'headline' : 'label'} numberOfLines={1} className="shrink">
           {name}
         </AppText>
         {handle ? (
-          <AppText variant="label" numberOfLines={1} className="shrink text-muted">
+          <AppText variant={large ? 'headline' : 'label'} numberOfLines={1} className={cn('shrink text-muted', large && 'font-normal')}>
             {handle}
           </AppText>
         ) : null}

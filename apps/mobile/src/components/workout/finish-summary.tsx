@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ui/action-button';
+import { CreatorRow } from '@/components/ui/avatar';
 import { BoldCheck } from '@/components/ui/bold-check';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Confetti } from '@/components/ui/confetti';
@@ -22,7 +23,7 @@ import { IndexBadge } from '@/components/ui/index-badge';
 import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { Figure } from '@/components/workout/history';
-import { clock, creatorLine, distanceLabel, plural, shortDuration, stopwatch, timeOfDay } from '@/lib/format';
+import { clock, distanceLabel, plural, shortDuration, stopwatch, timeOfDay } from '@/lib/format';
 import { DURATION, EASE_OUT, enterItem, SPRING_PLAYFUL } from '@/lib/motion';
 import type { Step } from '@/lib/sequence';
 import { useStore } from '@/lib/store';
@@ -120,16 +121,12 @@ export function FinishSummary({
       >
         <View className="items-center">
           <DoneTick />
-          <Animated.View entering={FadeIn.delay(220).duration(DURATION.base).easing(EASE_OUT)} className="mt-6 items-center gap-1">
+          <Animated.View entering={FadeIn.delay(220).duration(DURATION.base).easing(EASE_OUT)} className="mt-6 items-center gap-2">
             <AppText variant="overline">Workout complete</AppText>
-            <AppText variant="title" className="text-center" numberOfLines={2}>
+            <AppText variant="display" className="text-center" numberOfLines={3}>
               {workout.title}
             </AppText>
-            {workout.creators.length ? (
-              <AppText variant="caption" className="text-center" numberOfLines={1}>
-                with {creatorLine(workout.creators)}
-              </AppText>
-            ) : null}
+            {workout.creators.length ? <CreatorRow creators={workout.creators} size={40} inline large className="mt-3 max-w-full px-2" /> : null}
           </Animated.View>
 
           <Animated.View entering={rise(300)} className="mt-8 items-center">
