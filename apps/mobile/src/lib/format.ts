@@ -1,0 +1,92 @@
+import type { BlockKind, Category, Creator, Difficulty, Exercise } from './types';
+
+export function clock(totalSec: number): string {
+  const s = Math.max(0, Math.ceil(totalSec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, '0')}`;
+}
+
+/** "45s", "1 min", "1 min 30s" */
+export function shortDuration(sec: number): string {
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return r ? `${m} min ${r}s` : `${m} min`;
+}
+
+export function creatorLine(creators: Creator[]): string {
+  if (!creators.length) return 'Unknown coach';
+  const names = creators.map((c) => c.name || c.handle || 'Coach');
+  if (names.length <= 2) return names.join(' & ');
+  return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+}
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  strength: 'Strength',
+  hiit: 'HIIT',
+  cardio: 'Cardio',
+  mobility: 'Mobility',
+  core: 'Core',
+  mixed: 'Mixed',
+};
+
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
+};
+
+export const BLOCK_LABEL: Record<BlockKind, string> = {
+  warmup: 'Warm-up',
+  main: 'Main set',
+  circuit: 'Circuit',
+  finisher: 'Finisher',
+  cooldown: 'Cool-down',
+};
+
+export function plural(n: number, word: string, many = `${word}s`): string {
+  return `${n} ${n === 1 ? word : many}`;
+}
+
+/** "3 × 12 reps each side · 30s rest" */
+export function exerciseMeta(e: Exercise): string {
+  const work = e.mode === 'time' ? shortDuration(e.durationSec) : `${e.reps} reps`;
+  const sets = e.sets > 1 ? `${e.sets} × ${work}` : work;
+  const side = e.perSide ? ' each side' : '';
+  const rest = e.restSec ? ` · ${shortDuration(e.restSec)} rest` : '';
+  return `${sets}${side}${rest}`;
+}
+
+
+/** "Mon 23 Nov" (with the year when it isn't this year). */
+export function dateLabel(ts: number, now = Date.now()): string {
+  const d = new Date(ts);
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${wd} ${d.getDate()} ${mo}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+}
+
+/** "Today", "Yesterday", then dateLabel. */
+export function dayLabel(ts: number, now = Date.now()): string {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date(now)) - start(new Date(ts))) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return dateLabel(ts, now);
+}
+
+/** "18:05" on the 24-hour clock. */
+export function timeOfDay(ts: number): string {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "42s", "12 min", "1 h 05 min": for totals and session lengths. */
+export function spentTime(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
