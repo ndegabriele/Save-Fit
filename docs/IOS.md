@@ -16,6 +16,8 @@ You need a Mac with Xcode, your iPhone and a USB cable. A free Apple ID works; t
 
 **Release by default.** Pressing Run installs a Release build: the app's code is built into it, so it opens straight away like any app, runs fast, and doesn't need the Mac afterwards. Release builds take a little longer in Xcode. For live reload while developing, use `npm run prebuild:ios:dev` instead of step 1's prebuild and keep `npm run start:dev` running on the Mac (same Wi-Fi). That build opens on Expo's "development servers" screen first.
 
+**No debugger on Run.** Run also starts the app without Xcode's debugger attached. With it attached the app launches slowly, the workout timer stalls and its sounds break up. If you ever need the debugger, tick *Debug executable* under Product → Scheme → Edit Scheme → Run (it resets on the next prebuild). The app's logs show in Console.app on the Mac instead of Xcode's console.
+
 **What's different from Expo Go**
 - Voice commands work (they need this build). iOS asks for the microphone and speech recognition the first time you turn them on.
 - The share sheet ("Share → Save Fit") is off for now: it needs an App Group, which free Apple IDs can't sign. Until then, copy the link in Instagram or TikTok and use the paste button on the import screen (the app's tip says so too). See *Turning on the share sheet* below once you have a paid account.
