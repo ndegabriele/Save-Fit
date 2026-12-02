@@ -311,7 +311,7 @@ function Player() {
             radius={36}
             stroke={8}
             progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
-            color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
+            color={isRest || isCountdown ? 'violet' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
             timerKey={`timer-${p.timerRev}`}
@@ -323,7 +323,7 @@ function Player() {
             size={size}
             stroke={24}
             progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
-            color={isRest ? 'violet' : isCountdown ? 'muted' : 'accent'}
+            color={isRest || isCountdown ? 'violet' : 'accent'}
             stepMs={120}
             endsAt={p.timerEndsAt}
             timerKey={`timer-${p.timerRev}`}
@@ -338,7 +338,10 @@ function Player() {
       <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.3), lineHeight: grid(size * 0.36), fontVariant: ['tabular-nums'] }}>
         {isCountdown ? Math.ceil(p.remaining) : clock(p.remaining)}
       </AppText>
-      <DiscLabel size={size} text={p.paused ? 'Paused' : isCountdown ? 'Get ready' : isRest ? 'Rest' : 'Work'} tight={false} />
+      {/* The small timer on the video page has no room for "Get ready": just the number there. */}
+      {isCountdown && small(size) ? null : (
+        <DiscLabel size={size} text={p.paused ? 'Paused' : isCountdown ? 'Get ready' : isRest ? 'Rest' : 'Work'} tight={false} />
+      )}
     </>
   );
 
@@ -419,7 +422,8 @@ function Player() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
-      <PhaseGlow tone={isRest ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />
+      {/* The countdown before a timed move carries on in the rest colour, so rest → get ready reads as one stretch. */}
+      <PhaseGlow tone={isRest || isCountdown ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />
       {/* Top bar */}
       <View className="flex-row items-center justify-between px-5">
         <RoundButton icon={X} label="End workout" tone="ghost" size={48} onPress={askToEnd} />

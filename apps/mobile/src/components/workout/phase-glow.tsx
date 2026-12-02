@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
+import { toHex, useColor } from '@/lib/theme';
 import Animated, {
   cancelAnimation,
   FadeIn,
@@ -14,9 +15,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-// The player is always dark, so these are the dark-theme accent (lime) and violet as rgb.
-const LIME = '200, 242, 75';
-const VIOLET = '167, 139, 250';
+/** Hex colour plus an alpha (0..1) as #rrggbbaa. */
+function withAlpha(hex: string, a: number) {
+  return hex + Math.round(Math.min(1, Math.max(0, a)) * 255).toString(16).padStart(2, '0');
+}
 
 
 /**
@@ -27,6 +29,9 @@ const VIOLET = '167, 139, 250';
  */
 export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paused: boolean }) {
   const reduced = useReducedMotion();
+  // From the theme, so the glow follows the chosen palette (the rest colour is each palette's secondary).
+  const accent = toHex(useColor('accent'));
+  const violet = toHex(useColor('violet'));
   const ripple = useSharedValue(0);
   const breath = useSharedValue(0);
 
@@ -68,7 +73,7 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
   }));
 
   if (!tone) return null;
-  const rgb = tone === 'work' ? LIME : VIOLET;
+  const hex = tone === 'work' ? accent : violet;
   const peak = tone === 'work' ? 0.12 : 0.16;
 
   return (
@@ -77,7 +82,7 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
       <Animated.View style={[styles.glow, tone === 'rest' ? breathStyle : rippleStyle, { transformOrigin: 'bottom' }]}>
         {/* Many soft stops so the glow fades out with no visible edge. */}
         <LinearGradient
-          colors={[`rgba(${rgb},0)`, `rgba(${rgb},${peak * 0.25})`, `rgba(${rgb},${peak * 0.6})`, `rgba(${rgb},${peak})`]}
+          colors={[withAlpha(hex, 0), withAlpha(hex, peak * 0.25), withAlpha(hex, peak * 0.6), withAlpha(hex, peak)]}
           locations={[0, 0.45, 0.78, 1]}
           style={StyleSheet.absoluteFill}
         />
