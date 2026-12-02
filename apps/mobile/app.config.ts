@@ -103,7 +103,7 @@ const config: ExpoConfig = {
       },
     ],
     // Sign in with Apple (adds the entitlement when ios.usesAppleSignIn is set above).
-    ...(appleSignIn ? ['expo-apple-authentication'] : []),
+    ...(appleSignIn ? ['expo-apple-authentication'] : ['./plugins/without-apple-sign-in']),
     // Health Connect needs Android 8 (API 26) or later.
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'react-native-health-connect',
