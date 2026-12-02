@@ -224,7 +224,6 @@ export default function ImportScreen() {
               </AppText>
             ) : null}
             {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
-            {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
           </View>
         </ScrollView>
       )}
@@ -232,6 +231,7 @@ export default function ImportScreen() {
       {/* Pinned to the bottom so Save is always in reach while the sheet scrolls. */}
       {workoutId ? null : (
         <BottomBar>
+          {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
           <ActionButton
             icon={video ? Video : Link2}
             label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}

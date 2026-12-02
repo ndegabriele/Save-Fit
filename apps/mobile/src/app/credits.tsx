@@ -11,6 +11,7 @@ import { X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
+import { Section } from '@/components/ui/section';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { useAccount } from '@/lib/account';
@@ -76,14 +77,13 @@ export default function CreditsScreen() {
       <ScrollView contentContainerClassName="gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 200 }}>
         {account ? <PlanCard account={account} /> : null}
 
-        <View className="gap-2">
-          <AppText variant="title">Top up</AppText>
+        <Section title="Top up" heading="title">
           <AppText variant="body" className="text-muted">
-            Extra workouts are used once your plan’s allowance runs out. They never expire.
+            Used once your plan runs out. They never expire.
           </AppText>
-        </View>
+        </Section>
 
-        <View className="gap-4 pt-2">
+        <View className="gap-4">
           {CREDIT_PACKS.map((p, i) => {
             const price = prices[p.id].price;
             return (

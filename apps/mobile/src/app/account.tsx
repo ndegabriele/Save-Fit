@@ -79,15 +79,25 @@ export default function AccountScreen() {
 
             <Section title="Plan">
               <PlanCard account={account} />
-              {paid ? (
-                <ActionButton size="lg" variant="secondary" icon={Settings2} label="Manage subscription" onPress={() => void manageSubscription()} />
-              ) : (
-                <ActionButton size="lg" icon={Sparkles} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />
-              )}
-              <ActionButton size="lg" variant="tertiary" icon={Coins} label="Get more workouts" onPress={() => router.push('/credits')} />
+              {paid ? null : <ActionButton size="lg" icon={Sparkles} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />}
               {paid && account.willRenew === false ? (
                 <AppText variant="caption">Your subscription won’t renew. It keeps working until the date above, then you’re back on the free plan.</AppText>
               ) : null}
+              <ListGroup>
+                <NavRow icon={Coins} title="Get more workouts" description="Packs that never expire" onPress={() => router.push('/credits')} />
+                {paid ? <NavRow icon={Settings2} title="Manage subscription" description={`Change plan or cancel in ${STORE_NAME}`} external onPress={() => void manageSubscription()} /> : null}
+                <NavRow
+                  icon={RotateCcw}
+                  title="Restore purchases"
+                  description="Bought on another phone?"
+                  onPress={() =>
+                    void run(async () => {
+                      const a = await restore();
+                      toast.show({ variant: 'success', label: 'Purchases checked', description: a.plan !== 'free' ? `You’re on ${a.planName}.` : 'No subscription found. Packs you bought are in your total.' });
+                    }, 'Couldn’t restore')
+                  }
+                />
+              </ListGroup>
             </Section>
 
             <Section title="Profile">
@@ -95,17 +105,13 @@ export default function AccountScreen() {
                 <Label>Name</Label>
                 <Input value={name} onChangeText={setName} onEndEditing={saveName} onBlur={saveName} placeholder="What should we call you?" autoCapitalize="words" returnKeyType="done" maxLength={60} />
               </TextField>
-            </Section>
-
-            {appleSignInAvailable() ? (
-              <Section title="Sign in">
-                {account.signedIn ? (
-                  <ActionButton size="lg" variant="secondary" icon={SignOut} label="Sign out" onPress={() => setConfirm('signout')} isDisabled={busy} />
+              {appleSignInAvailable() ? (
+                account.signedIn ? (
+                  <ListGroup>
+                    <NavRow icon={SignOut} title="Sign out" description="This phone goes back to a free account" onPress={() => setConfirm('signout')} />
+                  </ListGroup>
                 ) : (
-                  <>
-                    <AppText variant="body" className="text-muted">
-                      Optional. Sign in to keep your plan and extra workouts when you change phones.
-                    </AppText>
+                  <View className="gap-3 pt-2">
                     <AppleButton
                       disabled={busy}
                       onPress={() =>
@@ -115,25 +121,12 @@ export default function AccountScreen() {
                         }, 'Couldn’t sign in')
                       }
                     />
-                  </>
-                )}
-              </Section>
-            ) : null}
-
-            <Section title="Purchases">
-              <ListGroup>
-                <NavRow
-                  icon={RotateCcw}
-                  title="Restore purchases"
-                  description={`Bought Save Fit Plus or a pack with this ${STORE_NAME} account before?`}
-                  onPress={() =>
-                    void run(async () => {
-                      const a = await restore();
-                      toast.show({ variant: 'success', label: 'Purchases checked', description: a.plan !== 'free' ? `You’re on ${a.planName}.` : 'No subscription found. Packs you bought are in your total.' });
-                    }, 'Couldn’t restore')
-                  }
-                />
-              </ListGroup>
+                    <AppText variant="caption" className="text-center">
+                      Optional. Keeps your plan and extra workouts when you change phones.
+                    </AppText>
+                  </View>
+                )
+              ) : null}
             </Section>
 
             <Section title="About">

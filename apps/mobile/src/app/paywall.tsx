@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
-import { Coins, Heart, Sparkles, X } from '@/components/ui/icons';
+import { Coins, Heart, Info, Sparkles, Video, X } from '@/components/ui/icons';
 import type { AppIcon } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
@@ -92,14 +92,23 @@ export default function PaywallScreen() {
       <View className="flex-row justify-end px-5 pb-1">
         <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
       </View>
-      <ScrollView contentContainerClassName="gap-6 px-5" contentContainerStyle={{ paddingBottom: 260 }}>
-        <View className="gap-2 rounded-[28px] bg-cat-mixed p-5">
-          {reason === 'limit' ? <AppText variant="overline">This week’s free workout is used</AppText> : null}
+      <ScrollView contentContainerClassName="gap-6 px-5 pt-2" contentContainerStyle={{ paddingBottom: 260 }}>
+        {reason === 'limit' ? (
+          <View className="flex-row items-center gap-3 rounded-[22px] bg-warning-soft px-4 py-4">
+            <Icon icon={Info} size={20} color="warning" />
+            <AppText variant="body" className="min-w-0 flex-1">
+              You’ve used this week’s free workout.
+            </AppText>
+          </View>
+        ) : null}
+
+        <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
           <AppText variant="display">Save every{'\n'}workout you find.</AppText>
-          <View className="gap-2 pt-2">
-            <Perk icon={Sparkles} text={`${allowance} workouts a month, links or your own videos`} />
+          <View className="gap-3">
+            <Perk icon={Sparkles} text={`${allowance} workouts a month`} />
+            <Perk icon={Video} text="From links or your own videos" />
             <Perk icon={Coins} text="Top up with a pack any time" />
-            <Perk icon={Heart} text="Keep every workout, even if you cancel" />
+            <Perk icon={Heart} text="Keep every workout if you cancel" />
           </View>
         </View>
 
@@ -148,7 +157,7 @@ function Perk({ icon, text }: { icon: AppIcon; text: string }) {
       <View className="size-8 items-center justify-center rounded-full bg-foreground">
         <Icon icon={icon} size={16} color="background" />
       </View>
-      <AppText variant="label" className="flex-1">
+      <AppText variant="body" className="flex-1">
         {text}
       </AppText>
     </View>
