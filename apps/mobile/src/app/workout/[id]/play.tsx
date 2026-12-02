@@ -13,7 +13,6 @@ import { ActionButton } from '@/components/ui/action-button';
 import { BoldCheck } from '@/components/ui/bold-check';
 import { ClockPill } from '@/components/ui/clock-pill';
 import { Confetti } from '@/components/ui/confetti';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
 import { ProgressSquare } from '@/components/ui/progress-square';
 import { ProgressRing } from '@/components/ui/progress-ring';
@@ -25,6 +24,7 @@ import { RoundsBar } from '@/components/workout/rounds-bar';
 import { Sheet } from '@/components/ui/sheet';
 import { VideoClip } from '@/components/workout/video-clip';
 import { PhaseGlow } from '@/components/workout/phase-glow';
+import { EndWorkoutSheet } from '@/components/workout/end-workout-sheet';
 import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from '@/lib/format';
 import { DURATION, EASE_OUT, EASE_OUT_CSS, SPRING_PLAYFUL } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
@@ -67,6 +67,18 @@ function Player() {
   const p = usePlayer(workout, settings.countdownSec);
   const [howTo, setHowTo] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  // The clock holds while "End this workout?" is up; Keep going restarts it only if we stopped it.
+  const pausedForExit = useRef(false);
+  const askToEnd = () => {
+    pausedForExit.current = !p.paused && p.phase !== 'done';
+    if (pausedForExit.current) p.togglePause();
+    setConfirmExit(true);
+  };
+  const keepGoing = () => {
+    setConfirmExit(false);
+    if (pausedForExit.current) p.togglePause();
+    pausedForExit.current = false;
+  };
   // 0 = video view, 1 = controls view. Remembered across exercises.
   const [view, setView] = useState(0);
   const [pageH, setPageH] = useState(0);
@@ -385,7 +397,7 @@ function Player() {
       <PhaseGlow tone={isRest ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />
       {/* Top bar */}
       <View className="flex-row items-center justify-between px-5">
-        <RoundButton icon={X} label="End workout" tone="ghost" size={48} onPress={() => setConfirmExit(true)} />
+        <RoundButton icon={X} label="End workout" tone="ghost" size={48} onPress={askToEnd} />
         <View className="items-center">
           <AppText variant="overline">{step ? BLOCK_LABEL[step.block.kind] : ''}</AppText>
           <AppText variant="label">
@@ -475,18 +487,15 @@ function Player() {
         {exercise ? <ExerciseDetails exercise={exercise} /> : null}
       </Sheet>
 
-      <ConfirmDialog
+      <EndWorkoutSheet
         open={confirmExit}
-        title="End this workout?"
-        body={`You’ve done ${plural(p.workDone, 'move')} in ${stopwatch(p.elapsed)}.`}
-        confirmLabel="End workout"
-        cancelLabel="Keep going"
-        onConfirm={() => {
+        summary={`You’ve done ${plural(p.workDone, 'move')} in ${stopwatch(p.elapsed)}.`}
+        onEnd={() => {
           setConfirmExit(false);
           record(false);
           router.back();
         }}
-        onCancel={() => setConfirmExit(false)}
+        onKeepGoing={keepGoing}
       />
     </View>
   );

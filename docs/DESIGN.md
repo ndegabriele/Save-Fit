@@ -54,6 +54,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | Actions pinned to the bottom of a screen, on a fade | `BottomBar` |
 | Header of a sheet-style screen (title + close/done) | `ModalHeader` |
 | "Are you sure?" before anything that can't be undone | `ConfirmDialog` |
+| Ending a workout from the player: bottom `Sheet`, two 104 pt round buttons (red X End, lime play Keep going), clock paused while open | `EndWorkoutSheet` |
 | Small-caps heading over a group | `Section` |
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
 | Settings row with a switch | `SwitchRow` |

@@ -22,6 +22,7 @@ export function Sheet({
   children,
   footer,
   heightRatio = 0.75,
+  showClose = true,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -30,6 +31,8 @@ export function Sheet({
   /** Pinned under the scrolling content (e.g. the main action). */
   footer?: ReactNode;
   heightRatio?: number;
+  /** Hide the X when the sheet's own buttons already say how to leave (e.g. the player's end-workout choice). */
+  showClose?: boolean;
 }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -97,7 +100,7 @@ export function Sheet({
                 <AppText variant="title" numberOfLines={2} className="flex-1">
                   {title}
                 </AppText>
-                <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={onClose} />
+                {showClose ? <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={onClose} /> : <View className="h-10" />}
               </View>
             </View>
           </GestureDetector>
