@@ -107,6 +107,7 @@ export default function StreamTestScreen() {
   const loadId = useRef(0);
   const loadAt = useRef(0);
   const played = useRef(false);
+  const found = useRef(false);
   const readyKey = useRef('');
   const ownUrlRef = useRef<string | null>(null);
   const tookOver = useRef<string | null>(null);
@@ -155,6 +156,7 @@ export default function StreamTestScreen() {
     setOwnStill(null);
     setStrip([]);
     played.current = false;
+    found.current = false;
     readyKey.current = '';
 
     let next = first;
@@ -278,6 +280,13 @@ export default function StreamTestScreen() {
       case 'ready': {
         setStatus((s) => ({ ...s, ready: true, how: m.src, url: m.url ?? s.url, d: m.d || s.d }));
         const key = `${m.src}|${m.d ? 'd' : '-'}|${m.w ?? 0}`;
+        if (!found.current) {
+          found.current = true;
+          const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
+          const how = !hidden || !generic ? 'with the page showing' : facts.tapAsked ? 'after your tap' : facts.cookies ? 'by itself after the cookie question' : 'by itself';
+          note({ started: `${how}, video found ${secs} s after loading` });
+          add(`Video found ${how}, ${secs} s after loading`);
+        }
         if (key !== readyKey.current) {
           readyKey.current = key;
           add(`Ready: ${HOW[m.src] ?? m.src}${m.d ? `, ${fmt(m.d)} long` : ''}${m.w ? `, ${m.w}×${m.h}` : ''}`);
@@ -289,13 +298,7 @@ export default function StreamTestScreen() {
       case 'event': {
         // Every loop seeks, waits and plays again: only the first 'playing' is news.
         if (m.name === 'seeked' || m.name === 'waiting' || (m.name === 'playing' && played.current)) return;
-        if (m.name === 'playing') {
-          played.current = true;
-          const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
-          const how = !hidden || !generic ? 'with the page showing' : facts.tapAsked ? 'after your tap' : facts.cookies ? 'by itself after the cookie question' : 'by itself';
-          note({ started: `${how}, ${secs} s after loading` });
-          return add(`Playing ${how}, ${secs} s after loading`);
-        }
+        if (m.name === 'playing') played.current = true;
         return add(`Page video: ${m.name}${m.t != null ? ` at ${fmt(m.t)}` : ''}`);
       }
       case 'still':

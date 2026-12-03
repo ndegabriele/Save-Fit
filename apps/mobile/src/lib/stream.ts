@@ -159,14 +159,20 @@ export function streamExpiry(address: string): Date | null {
 /**
  * Injected into the post's own page (main frame). Finds the page's <video>, keeps it muted and inline,
  * loops the clip, reports the time and takes stills. Pages that only show a poster until tapped (Instagram
- * when signed out) get a tap on their play button, never while the site is asking about cookies: only the
- * person can answer that. Plain ES5 on purpose: it runs inside other sites.
+ * when signed out: "Watch this reel in the app", with a "Continue on web" link) get a tap on that link or
+ * their play button, never on a link that only opens the app, and never while the site is asking about
+ * cookies: only the person can answer that. Plain ES5 on purpose: it runs inside other sites.
  */
 export const GENERIC_DRIVER = `(function () {
   if (window.__sf) { return true; }
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now();
-  var tries = 0, lastTry = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
+  var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
+  var MAX_TRIES = 4;
+  // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
+  var WEB_ON = /^(continue (on|to|in) (the )?(web|browser)|weiter im (web|browser)|continuar (en|na) (la )?web|continuer sur (le )?web|continua (sul|nel) web|verder (op|in) (het )?web)$/i;
+  // Links that only open the app or its store page: pressing them never plays anything here.
+  var APP_LINK = /applink\\.instagram\\.com|apps\\.apple\\.com|itunes\\.apple\\.com|play\\.google\\.com|^instagram:|^intent:|^fb:/i;
   var kindOf = function (v) { var s = v.currentSrc || v.src || ''; return s.indexOf('blob:') === 0 ? 'blob' : (/^https?:/.test(s) ? 'url' : 'none'); };
   var ready = function () {
     if (!video) { return; }
@@ -246,10 +252,39 @@ export const GENERIC_DRIVER = `(function () {
     fire(MouseEvent, 'click');
   };
   var find = function (selector) { try { return document.querySelector(selector); } catch (e) { return null; } };
+  var shown = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  var textOf = function (el) { return (el.textContent || '').replace(/\\s+/g, ' ').trim(); };
+  // The innermost shown element whose own text matches: a tap there reaches every handler above it.
+  var byText = function (re) {
+    if (!document.body || !document.createTreeWalker) { return null; }
+    var walk = document.createTreeWalker(document.body, 4, null), n;
+    while ((n = walk.nextNode())) {
+      var t = n.nodeValue, el = n.parentElement;
+      if (el && t && t.length < 60 && re.test(t.replace(/\\s+/g, ' ').trim()) && shown(el)) { return el; }
+    }
+    return null;
+  };
+  var leadsToApp = function (el) {
+    for (var n = el; n && n !== document; n = n.parentNode) {
+      if (n.tagName && n.tagName.toUpperCase() === 'A' && APP_LINK.test(n.getAttribute('href') || '')) { return true; }
+    }
+    return false;
+  };
+  // What the person could press, for the log when we can't start it ourselves.
+  var buttons = function () {
+    var out = [], all = document.querySelectorAll('a, button, [role="button"], [role="link"]');
+    for (var i = 0; i < all.length && out.length < 10; i++) {
+      var t = textOf(all[i]) || all[i].getAttribute('aria-label') || '';
+      if (t && shown(all[i])) { out.push(t.slice(0, 30) + (leadsToApp(all[i]) ? ' (opens the app)' : '')); }
+    }
+    return out.join(' | ');
+  };
   var tryStart = function () {
     tries++;
     lastTry = Date.now();
-    var el = find('[aria-label="Play" i], [aria-label^="Play " i]') || find('[aria-label="Play"], [aria-label="play"]');
+    var el = webPresses < 2 ? byText(WEB_ON) : null, how = 'the "Continue on web" link';
+    if (el) { webPresses++; }
+    else { el = find('[aria-label="Play" i], [aria-label^="Play " i]') || find('[aria-label="Play"], [aria-label="play"]'); how = 'its play button'; }
     var x, y, r;
     if (el) {
       r = el.getBoundingClientRect();
@@ -264,9 +299,11 @@ export const GENERIC_DRIVER = `(function () {
       x = best ? best.left + best.width / 2 : window.innerWidth / 2;
       y = best ? best.top + best.height / 2 : window.innerHeight / 2;
       el = document.elementFromPoint(x, y);
+      how = 'the middle of the poster';
     }
     if (!el) { send({ type: 'log', message: 'Nothing to tap yet (page ' + window.innerWidth + '×' + window.innerHeight + ')' }); return; }
-    send({ type: 'log', message: 'Starting it without a tap (try ' + tries + '): pressed ' + describe(el) });
+    if (leadsToApp(el)) { send({ type: 'log', message: 'Try ' + tries + ': left ' + how + ' alone, it only opens the app' }); return; }
+    send({ type: 'log', message: 'Starting it without a tap (try ' + tries + '): pressed ' + how + ' (' + describe(el) + ')' });
     tap(el, x, y);
   };
   window.__sf = {
@@ -274,7 +311,7 @@ export const GENERIC_DRIVER = `(function () {
       if (c.type === 'fill') { fill = !!c.on; styleFill(); return; }
       if (c.type === 'mute') { muted = !!c.on; if (video) { video.muted = muted; } return; }
       if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (video && clip) { video.currentTime = clip.start; } return; }
-      if (c.type === 'start') { if (video) { video.play(); } else { tries = 0; askedForTap = false; started = Date.now(); tryStart(); } return; }
+      if (c.type === 'start') { if (video) { video.play(); } else { tries = 0; webPresses = 0; askedForTap = false; started = Date.now(); tryStart(); } return; }
       if (!video) { send({ type: 'error', message: 'No video on the page yet. Tap the video in the page once.' }); return; }
       if (c.type === 'play') {
         var p = video.play();
@@ -296,12 +333,16 @@ export const GENERIC_DRIVER = `(function () {
         if (asking !== consent) {
           consent = asking;
           send({ type: 'consent', showing: asking });
-          if (!asking) { tries = 0; askedForTap = false; started = now; }
+          if (!asking) { tries = 0; webPresses = 0; askedForTap = false; started = now; }
         }
       }
       if (consent) { return; }
-      if (tries < 3 && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
-      else if (tries >= 3 && !askedForTap && now - lastTry > 3000) { askedForTap = true; send({ type: 'needs-tap' }); }
+      if (tries < MAX_TRIES && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
+      else if (tries >= MAX_TRIES && !askedForTap && now - lastTry > 3000) {
+        askedForTap = true;
+        send({ type: 'log', message: 'Buttons on the page: ' + (buttons() || 'none found') });
+        send({ type: 'needs-tap' });
+      }
       return;
     }
     var t = video.currentTime;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandScript, firstLink, instagramCode, resolveInstagramShare, streamExpiry, streamSource } from '../stream.ts';
+import { commandScript, firstLink, GENERIC_DRIVER, instagramCode, resolveInstagramShare, streamExpiry, streamSource, tiktokPage, youtubePage } from '../stream.ts';
 
 test('finds the link inside shared text', () => {
   assert.equal(firstLink('Leg day 🔥 https://www.instagram.com/reel/DAbc123xyz/?igsh=abc, save it!'), 'https://www.instagram.com/reel/DAbc123xyz/?igsh=abc');
@@ -61,4 +61,14 @@ test('a signed stream address says when it stops working', () => {
 
 test('commands reach the page as one line of script', () => {
   assert.equal(commandScript({ type: 'seek', t: 3.5 }), 'window.__sf && window.__sf.cmd({"type":"seek","t":3.5}); true;');
+});
+
+test('the scripts we put into pages are valid JavaScript, with their regex escapes intact', () => {
+  assert.doesNotThrow(() => new Function(GENERIC_DRIVER));
+  for (const html of [youtubePage('dQw4w9WgXcQ'), tiktokPage('7301234567890123456')]) {
+    for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(code));
+  }
+  // Inside a template string a lone backslash vanishes: \s must reach the page as \s, not s.
+  assert.ok(GENERIC_DRIVER.includes('.replace(/\\s+/g'));
+  assert.ok(!GENERIC_DRIVER.includes('.replace(/s+/g'));
 });
