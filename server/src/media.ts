@@ -69,14 +69,42 @@ export async function cutsFromMarks(dir: string, times: number[]): Promise<numbe
   return cuts;
 }
 
+/** Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least). */
+const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 2);
+
+/**
+ * Which of a streamed post's stills Claude sees. The phone sends one a second; these are picked the way
+ * frames are for a downloaded video (frameTimes): at least one per shot, one every STREAM_STILL_EVERY
+ * seconds inside longer shots, at most MAX_FRAMES, so an import costs about the same. Each time wanted
+ * gets the nearest still in its own shot (else the nearest at all).
+ */
+export function pickStills<F extends { t: number }>(frames: F[], cuts: number[], duration: number | null, max = MAX_FRAMES, every = STREAM_STILL_EVERY): F[] {
+  const sorted = [...frames].sort((a, b) => a.t - b.t);
+  if (!sorted.length) return sorted;
+  const total = duration && duration > 0 ? duration : sorted[sorted.length - 1]!.t + 0.5;
+  const wanted = frameTimes(total, cuts, max, every);
+  if (sorted.length <= wanted.length) return sorted;
+  const shotOf = (t: number) => cuts.filter((c) => c <= t).length;
+  const chosen = new Set<F>();
+  for (const t of wanted) {
+    const free = sorted.filter((f) => !chosen.has(f));
+    const same = free.filter((f) => shotOf(f.t) === shotOf(t));
+    const best = (same.length ? same : free).reduce<F | null>((b, f) => (b === null || Math.abs(f.t - t) < Math.abs(b.t - t) ? f : b), null);
+    if (best) chosen.add(best);
+  }
+  return sorted.filter((f) => chosen.has(f));
+}
+
 /**
  * A streamed post, read the same way as a downloaded one from what the phone sent: the stills (and the
  * text printed on them), the caption, and the cuts found in its marks. No video, so no speech.
  */
 export async function readStreamedPost(post: StreamedPost, dir: string, onStage: (s: 'watching') => void): Promise<Media> {
   onStage('watching');
-  const [onScreenText, cuts] = await Promise.all([readOnScreenText(post.frames, dir, null), post.marks?.length ? cutsFromMarks(dir, post.marks) : Promise.resolve([])]);
-  if (post.marks?.length) console.log(`[stream] ${post.marks.length} marks: ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}`);
+  const cuts = post.marks?.length ? await cutsFromMarks(dir, post.marks) : [];
+  const frames = pickStills(post.frames, cuts, post.duration);
+  console.log(`[stream] ${post.marks?.length ?? 0} marks, ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}; Claude sees ${frames.length} of ${post.frames.length} stills`);
+  const onScreenText = await readOnScreenText(frames, dir, null);
   return {
     platform: post.platform,
     title: post.title,
@@ -87,7 +115,7 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     videoFile: null,
     thumbnailFile: null,
     subtitles: null,
-    frames: post.frames,
+    frames,
     cuts,
     onScreenText,
     streamed: true,

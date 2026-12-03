@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { cutsFromMarks, MARKS_DIR } from '../src/media.ts';
+import { cutsFromMarks, MARKS_DIR, pickStills } from '../src/media.ts';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
@@ -37,4 +37,25 @@ test('one shot, or too few marks, has no cuts', { skip: !hasFfmpeg && 'needs ffm
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+const stills = (times: number[]) => times.map((t, i) => ({ file: `frame_${i}.jpg`, t }));
+const secondly = (n: number) => stills(Array.from({ length: n }, (_, i) => i + 0.5));
+
+test('Claude sees a streamed post’s stills picked like a downloaded video’s frames: one per shot, one every 2 s', () => {
+  // Six 5-second shots: two stills each, the ones nearest the middle of each half.
+  const picked = pickStills(secondly(30), [5, 10, 15, 20, 25], 30);
+  assert.deepEqual(picked.map((f) => f.t), [1.5, 3.5, 6.5, 8.5, 11.5, 13.5, 16.5, 18.5, 21.5, 23.5, 26.5, 28.5]);
+  // One take with no cuts: a still every 2 s.
+  assert.equal(pickStills(secondly(30), [], 30).length, 15);
+  // Long videos stay within the cap.
+  assert.ok(pickStills(secondly(40), [], 120).length <= 24);
+  // Fewer stills than wanted: all of them, in order.
+  assert.deepEqual(pickStills(stills([3, 1, 2]), [], 3).map((f) => f.t), [1, 2, 3]);
+  assert.deepEqual(pickStills([], [], 10), []);
+});
+
+test('a picked still stays in the shot it stands for, even when one across the cut is nearer', () => {
+  const picked = pickStills(stills([0.2, 1, 2, 3.2, 4.2, 5, 6, 7, 8, 9]), [3.9], 10, 4, 10);
+  assert.deepEqual(picked.map((f) => f.t), [1, 3.2, 6, 9]);
 });
