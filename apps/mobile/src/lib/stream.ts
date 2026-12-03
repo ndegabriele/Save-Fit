@@ -338,7 +338,7 @@ export function streamSource(text: string, instagramPage: InstagramPage = 'post'
 }
 
 /** The post in an Instagram address, or in the address a login page was asked to go on to (`next`). */
-function postIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
+export function instagramPostIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
   const direct = instagramCode(address);
   if (direct) return direct;
   try {
@@ -356,7 +356,7 @@ function postIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
 export async function resolveInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ kind: 'p' | 'reel'; code: string } | null> {
   try {
     const res = await get(link, { headers: { Accept: 'text/html' } });
-    const direct = res.url ? postIn(res.url) : null;
+    const direct = res.url ? instagramPostIn(res.url) : null;
     if (direct) return direct;
     const html = await res.text();
     const m = html.match(/instagram\.com\\?\/(p|reel|reels|tv)\\?\/([\w-]+)/);

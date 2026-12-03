@@ -31,6 +31,7 @@ import {
   instagramHandle,
   instagramCode,
   instagramPageUrl,
+  instagramPostIn,
   isTikTokShort,
   resolveInstagramShare,
   resolveTikTokShort,
@@ -214,6 +215,8 @@ export default function StreamTestScreen() {
   const account = useAccount((s) => s.account);
 
   const loadId = useRef(0);
+  /** Instagram's embed page for the loaded post, read by the phone (or null when there's no post to read). */
+  const embedRead = useRef<Promise<PostData | null> | null>(null);
   const loadAt = useRef(0);
   const played = useRef(false);
   const found = useRef(false);
@@ -306,6 +309,7 @@ export default function StreamTestScreen() {
     readyKey.current = '';
     held.current = false;
     postLine.current = '';
+    embedRead.current = null;
 
     let next = first;
     let share = NO_FACTS.share;
@@ -382,7 +386,7 @@ export default function StreamTestScreen() {
       void checkTikTokInfo(id, next.id, [videoPage, link]);
       if (own) void checkTikTokPage(id, own);
     }
-    if (code) void checkEmbed(id, code.code);
+    if (code) embedRead.current = checkEmbed(id, code.code);
   };
 
   /** TikTok's page, read by the phone the way a link preview reads it: caption, coach's picture, a photo post's pictures. */
@@ -400,13 +404,45 @@ export default function StreamTestScreen() {
   };
 
   /** The post's public embed page, read by the phone: a carousel's pictures and the coach's picture, should the post's own page not give them. */
-  const checkEmbed = async (id: number, code: string) => {
+  const checkEmbed = async (id: number, code: string): Promise<PostData | null> => {
     const began = Date.now();
     const { data, line } = await readInstagramEmbed(code);
-    if (id !== loadId.current) return;
+    if (id !== loadId.current) return null;
     note({ embed: `${line}, ${Date.now() - began} ms` });
     add(`The post’s embed page, read by the phone: ${line}`);
     if (data) setEmbedPost(data);
+    return data;
+  };
+
+  /**
+   * The post's page asks for a login: Instagram stops showing posts to people who aren't signed in after a
+   * number of views. Its embed page, which Instagram serves to other sites without a login, may still have
+   * the post: a single video plays in our own player from the address it names, and a carousel imports from
+   * it. Only when it has nothing does the page show, for the person to see.
+   */
+  const afterLogin = async (id: number, url: string) => {
+    let read = embedRead.current;
+    if (!read) {
+      // A share link that went straight to the login page still names its post (`next`).
+      const post = instagramPostIn(url);
+      if (post) {
+        setPostUrl(instagramPageUrl(post, 'post'));
+        read = embedRead.current = checkEmbed(id, post.code);
+      }
+    }
+    const data = read ? await read : null;
+    if (id !== loadId.current) return;
+    const videos = data?.items?.filter((i) => i.kind === 'video' && i.video).length ?? 0;
+    if (data?.video && !data.items) {
+      if (ownUrlRef.current) return;
+      add('The post’s embed page names its video: opening that in our own player instead');
+      return openOwn(data.video);
+    }
+    if (data?.items?.length) {
+      const what = data.items.length > 1 ? 'the carousel' : 'the post';
+      return add(`The post’s embed page has ${what}${videos ? ` and the addresses of its ${videos === 1 ? 'video' : `${videos} videos`}` : ''}: Save as workout reads it from there`);
+    }
+    showPage('Instagram showed its login page instead of the post.');
   };
 
   /** What TikTok's page says when it's read in the background. */
@@ -619,9 +655,10 @@ export default function StreamTestScreen() {
       case 'page': {
         const path = m.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] ?? '';
         if (/^\/(accounts\/login|challenge)/.test(path)) {
+          if (facts.login) return;
           note({ login: true });
-          showPage('Instagram showed its login page instead of the post.');
-          return add('Instagram showed its login page instead of the post');
+          add('Instagram showed its login page instead of the post: trying its embed page');
+          return void afterLogin(loadId.current, m.url);
         }
         const post = instagramCode(m.url);
         if (source?.platform === 'instagram' && source.id === null && post) {
