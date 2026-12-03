@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 import { Button, cn, Input, ListGroup, Slider, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
 import { Check, Heart, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
@@ -22,6 +23,7 @@ import { requestVoicePermission, voiceCommandsAvailable } from '@/lib/voice-comm
 import { connectHealth, healthApp, HEALTH_NAME } from '@/lib/health';
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const { toast } = useToast();
@@ -149,6 +151,14 @@ export default function SettingsScreen() {
             <Icon icon={RefreshCw} size={20} />
             <Button.Label>Add sample workouts</Button.Label>
           </Button>
+        </Section>
+
+        <Section title="Testing">
+          <Button variant="tertiary" onPress={() => router.push('/stream-test')}>
+            <Icon icon={Video} size={20} />
+            <Button.Label>Streaming test</Button.Label>
+          </Button>
+          <AppText variant="caption">Plays a post from its own page instead of our server. Temporary.</AppText>
         </Section>
 
         <AppText variant="caption" className="text-center">
