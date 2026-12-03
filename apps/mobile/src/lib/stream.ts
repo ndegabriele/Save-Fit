@@ -15,10 +15,14 @@ export type StreamClip = { start: number; end: number };
 /** Which Instagram page plays a post: the post's own page, or its public embed. */
 export type InstagramPage = 'post' | 'embed';
 
+/** How a TikTok plays: TikTok's official embed player, or the video's own page (the Instagram route). */
+export type TikTokMode = 'player' | 'page';
+
 export type StreamSource =
   /** `id` is null for a share link (instagram.com/share/…) we couldn't read: its page redirects to the post. */
   | { platform: 'instagram'; driver: 'generic'; id: string | null; url: string }
   | { platform: 'tiktok'; driver: 'tiktok'; id: string }
+  | { platform: 'tiktok'; driver: 'generic'; id: string; url: string }
   | { platform: 'youtube'; driver: 'youtube'; id: string }
   | { platform: 'web'; driver: 'generic'; url: string };
 
@@ -81,8 +85,36 @@ export function instagramPageUrl(post: { kind: 'p' | 'reel'; code: string }, pag
   return `https://www.instagram.com/${post.kind}/${post.code}/${page === 'embed' ? 'embed/' : ''}`;
 }
 
+/** The video id in a TikTok address (…/video/{id}, m.tiktok.com/v/{id}.html, player/v1/{id}, embed/v2/{id}), or null. */
+export function tiktokId(address: string): string | null {
+  const m = /tiktok\.com\/(?:@[^/?#]*\/video|video|player\/v1|v|embed(?:\/v2)?)\/(\d{8,25})/i.exec(address);
+  return m ? (m[1] ?? null) : null;
+}
+
+/** TikTok's short share links (vm.tiktok.com/…, vt.tiktok.com/…, tiktok.com/t/…), which redirect to the video. */
+export function isTikTokShort(link: string): boolean {
+  return /^https?:\/\/(?:(?:vm|vt)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+)/i.test(link);
+}
+
+/**
+ * The video behind a TikTok short link. Follows the redirect, or failing that reads the id from the page.
+ * `url` is the video's own address without tracking parameters (or the short link, when only the page named it).
+ */
+export async function resolveTikTokShort(link: string, get: typeof fetch = fetch): Promise<{ id: string; url: string } | null> {
+  try {
+    const res = await get(link, { headers: { Accept: 'text/html' } });
+    const direct = res.url ? tiktokId(res.url) : null;
+    if (direct) return { id: direct, url: res.url.split(/[?#]/)[0] ?? res.url };
+    const html = (await res.text()).replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+    const id = tiktokId(html);
+    return id ? { id, url: link } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Which page and driver plays a link. Null when the text holds no link. */
-export function streamSource(text: string, instagramPage: InstagramPage = 'post'): StreamSource | null {
+export function streamSource(text: string, instagramPage: InstagramPage = 'post', tiktokMode: TikTokMode = 'player'): StreamSource | null {
   const link = firstLink(text.trim());
   if (!link) return null;
   let url: URL;
@@ -101,9 +133,9 @@ export function streamSource(text: string, instagramPage: InstagramPage = 'post'
   }
 
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
-    const at = parts.indexOf('video');
-    const id = at >= 0 ? parts[at + 1] : parts[0] === 'player' ? parts[2] : undefined;
-    if (id && /^\d{8,25}$/.test(id)) return { platform: 'tiktok', driver: 'tiktok', id };
+    const id = tiktokId(url.toString());
+    if (id && tiktokMode === 'page') return { platform: 'tiktok', driver: 'generic', id, url: url.toString().split(/[?#]/)[0] ?? url.toString() };
+    if (id) return { platform: 'tiktok', driver: 'tiktok', id };
   }
 
   if (host === 'youtu.be' || host === 'youtube.com' || host === 'music.youtube.com') {
@@ -236,7 +268,7 @@ export const GENERIC_DRIVER = `(function () {
   };
   var consentShowing = function () {
     var text = (document.body && document.body.innerText) || '';
-    return /Allow all cookies|Decline optional cookies|use of cookies from/i.test(text);
+    return /Allow all cookies|Decline optional cookies|Accept all cookies|Reject all cookies|use of cookies|cookie settings|cookie preferences|manage cookies/i.test(text);
   };
   var describe = function (el) {
     var label = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('role'))) || '';
@@ -264,6 +296,15 @@ export const GENERIC_DRIVER = `(function () {
     }
     return null;
   };
+  var clickable = function (el) {
+    for (var n = el; n && n !== document; n = n.parentNode) {
+      var tag = n.tagName ? n.tagName.toUpperCase() : '', role = (n.getAttribute && n.getAttribute('role')) || '';
+      if (tag === 'A' || tag === 'BUTTON' || role === 'button' || role === 'link') { return n; }
+    }
+    return null;
+  };
+  // A button that answers the site (cookies, terms): only the person may press those.
+  var answersSite = function (el) { return /cookie|allow all|accept|decline|reject|agree|consent/i.test(textOf(clickable(el) || el).slice(0, 80)); };
   var leadsToApp = function (el) {
     for (var n = el; n && n !== document; n = n.parentNode) {
       if (n.tagName && n.tagName.toUpperCase() === 'A' && APP_LINK.test(n.getAttribute('href') || '')) { return true; }
@@ -303,6 +344,7 @@ export const GENERIC_DRIVER = `(function () {
     }
     if (!el) { send({ type: 'log', message: 'Nothing to tap yet (page ' + window.innerWidth + '×' + window.innerHeight + ')' }); return; }
     if (leadsToApp(el)) { send({ type: 'log', message: 'Try ' + tries + ': left ' + how + ' alone, it only opens the app' }); return; }
+    if (answersSite(el)) { send({ type: 'log', message: 'Try ' + tries + ': left ' + how + ' alone, it answers the site (' + textOf(clickable(el) || el).slice(0, 30) + ')' }); return; }
     send({ type: 'log', message: 'Starting it without a tap (try ' + tries + '): pressed ' + how + ' (' + describe(el) + ')' });
     tap(el, x, y);
   };
@@ -401,12 +443,22 @@ export function tiktokPage(id: string): string {
   return `${PAGE_HEAD}<iframe id="p" src="https://www.tiktok.com/player/v1/${id}?${params}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
 ${SEND}
 var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 0, paused = true, last = 0;
+var began = Date.now(), ready = false, timed = false, other = 0;
 var post = function (type, value) { frame.contentWindow.postMessage({ type: type, value: value, 'x-tiktok-player': true }, '*'); };
+var secs = function () { return ((Date.now() - began) / 1000).toFixed(1) + ' s'; };
+frame.addEventListener('load', function () { send({ type: 'log', message: "TikTok's player page loaded after " + secs() }); });
+setTimeout(function () { if (!ready) { send({ type: 'error', message: "TikTok's player hasn't said it's ready after 10 s" + (other ? '' : ', and sent no messages at all') }); } }, 10000);
 window.addEventListener('message', function (e) {
   var m = e.data;
-  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (x) { return; } }
-  if (!m || !m['x-tiktok-player']) { return; }
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (x) { m = null; } }
+  if (!m || !m['x-tiktok-player']) {
+    // Not in the documented shape: log the first few, so a change on TikTok's side shows up.
+    if (other++ < 3) { send({ type: 'log', message: 'Other message from ' + (e.origin || 'the page') + ': ' + String(typeof e.data === 'string' ? e.data : JSON.stringify(e.data)).slice(0, 120) }); }
+    return;
+  }
+  other++;
   if (m.type === 'onCurrentTime') {
+    if (!timed) { timed = true; send({ type: 'log', message: "TikTok's player is reporting its time (" + secs() + ')' }); }
     t = (m.value && m.value.currentTime) || 0;
     d = (m.value && m.value.duration) || d;
     if (clip && loop && (t >= clip.end - 0.05 || t < clip.start - 0.5)) { post('seekTo', clip.start); }
@@ -414,7 +466,7 @@ window.addEventListener('message', function (e) {
     if (n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused }); }
     return;
   }
-  if (m.type === 'onPlayerReady') { send({ type: 'ready', d: d, src: 'official' }); }
+  if (m.type === 'onPlayerReady') { ready = true; send({ type: 'log', message: "TikTok's player is ready after " + secs() }); send({ type: 'ready', d: d, src: 'official' }); }
   if (m.type === 'onStateChange') { paused = m.value !== 1; }
   send({ type: 'event', name: m.type + (m.value !== undefined ? ' ' + JSON.stringify(m.value) : ''), t: t, d: d });
 });

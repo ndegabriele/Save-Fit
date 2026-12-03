@@ -14,12 +14,16 @@ import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import {
+  firstLink,
   instagramCode,
   instagramPageUrl,
+  isTikTokShort,
   resolveInstagramShare,
+  resolveTikTokShort,
   streamExpiry,
   streamSource,
   type InstagramPage,
+  type TikTokMode,
   type StreamClip,
   type StreamCommand,
   type StreamMessage,
@@ -84,6 +88,7 @@ export default function StreamTestScreen() {
   const page = useRef<StreamPlayerHandle>(null);
   const [text, setText] = useState('');
   const [igPage, setIgPage] = useState<InstagramPage>('post');
+  const [ttMode, setTtMode] = useState<TikTokMode>('player');
   const [hidden, setHidden] = useState(true);
   const [source, setSource] = useState<StreamSource | null>(null);
   const [loadKey, setLoadKey] = useState(0);
@@ -134,8 +139,8 @@ export default function StreamTestScreen() {
     setView('page');
   };
 
-  const load = async (value: string, choice: InstagramPage = igPage) => {
-    const first = streamSource(value, choice);
+  const load = async (value: string, choice: InstagramPage = igPage, tt: TikTokMode = ttMode) => {
+    const first = streamSource(value, choice, tt);
     if (!first) return add('No link found in that text');
     const id = ++loadId.current;
     setSource(null);
@@ -174,11 +179,25 @@ export default function StreamTestScreen() {
         add("Couldn't read the share link first, loading it as it is");
       }
     }
+    const link = firstLink(value.trim());
+    if (link && isTikTokShort(link)) {
+      add('Reading the TikTok link…');
+      const video = await resolveTikTokShort(link);
+      if (id !== loadId.current) return;
+      if (video) {
+        next = tt === 'page' ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url } : { platform: 'tiktok', driver: 'tiktok', id: video.id };
+        share = `TikTok link opened as video ${video.id} before loading`;
+        add(`TikTok link opened as video ${video.id}`);
+      } else {
+        share = "couldn't read the TikTok link first, loaded its page as it is";
+        add("Couldn't read the TikTok link first, loading its page as it is");
+      }
+    }
     setFacts({ ...NO_FACTS, share });
     loadAt.current = Date.now();
     setSource(next);
     setLoadKey((k) => k + 1);
-    const where = next.driver !== 'generic' ? 'its official player' : next.platform === 'instagram' ? `its ${choice} page` : 'its own page';
+    const where = next.driver === 'tiktok' ? "TikTok's official player" : next.driver === 'youtube' ? "YouTube's official player" : next.platform === 'instagram' ? `its ${choice} page` : 'its own page';
     add(`Loading ${next.platform} through ${where}${hidden && next.driver === 'generic' ? ', hidden' : ''}`);
   };
 
@@ -381,9 +400,20 @@ export default function StreamTestScreen() {
   };
 
   const copy = async () => {
+    const setup = !source
+      ? 'nothing loaded'
+      : source.platform === 'instagram'
+        ? `Instagram ${igPage} page`
+        : source.platform === 'tiktok'
+          ? source.driver === 'tiktok'
+            ? "TikTok's official player"
+            : 'TikTok page'
+          : source.platform === 'youtube'
+            ? "YouTube's official player"
+            : 'its own page';
     const summary = [
       `Link: ${text.trim()}`,
-      `Setup: ${source?.platform === 'instagram' ? `Instagram ${igPage} page` : 'its own page'}, ${hidden ? 'hidden' : 'shown'}`,
+      `Setup: ${setup}, ${hidden ? 'hidden' : 'shown'}`,
       `Played as: ${source ? `${source.platform}, ${source.driver}` : 'nothing loaded'}`,
       `Share link: ${facts.share}`,
       `Cookie question: ${facts.cookies ? 'asked' : 'not asked'}`,
@@ -441,6 +471,19 @@ export default function StreamTestScreen() {
                 }}
               >
                 <Button.Label>{choice === 'post' ? 'Instagram post page' : 'Instagram embed page'}</Button.Label>
+              </Button>
+            ))}
+            {(['player', 'page'] as const).map((mode) => (
+              <Button
+                key={mode}
+                size="sm"
+                variant={ttMode === mode ? 'primary' : 'secondary'}
+                onPress={() => {
+                  setTtMode(mode);
+                  if (source && text.trim()) void load(text, igPage, mode);
+                }}
+              >
+                <Button.Label>{mode === 'player' ? 'TikTok player' : 'TikTok page'}</Button.Label>
               </Button>
             ))}
             <Button size="sm" variant={hidden ? 'primary' : 'secondary'} onPress={() => setHidden(!hidden)}>

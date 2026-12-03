@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandScript, firstLink, GENERIC_DRIVER, instagramCode, resolveInstagramShare, streamExpiry, streamSource, tiktokPage, youtubePage } from '../stream.ts';
+import { commandScript, firstLink, GENERIC_DRIVER, instagramCode, isTikTokShort, resolveInstagramShare, resolveTikTokShort, streamExpiry, streamSource, tiktokId, tiktokPage, youtubePage } from '../stream.ts';
 
 test('finds the link inside shared text', () => {
   assert.equal(firstLink('Leg day 🔥 https://www.instagram.com/reel/DAbc123xyz/?igsh=abc, save it!'), 'https://www.instagram.com/reel/DAbc123xyz/?igsh=abc');
@@ -71,4 +71,35 @@ test('the scripts we put into pages are valid JavaScript, with their regex escap
   // Inside a template string a lone backslash vanishes: \s must reach the page as \s, not s.
   assert.ok(GENERIC_DRIVER.includes('.replace(/\\s+/g'));
   assert.ok(!GENERIC_DRIVER.includes('.replace(/s+/g'));
+});
+
+test('TikTok addresses give their video id, and short links are spotted', () => {
+  assert.equal(tiktokId('https://www.tiktok.com/@coach/video/7301234567890123456?is_from_webapp=1'), '7301234567890123456');
+  assert.equal(tiktokId('https://m.tiktok.com/v/7301234567890123456.html'), '7301234567890123456');
+  assert.equal(tiktokId('https://www.tiktok.com/player/v1/7301234567890123456'), '7301234567890123456');
+  assert.equal(tiktokId('https://www.tiktok.com/@coach'), null);
+  assert.ok(isTikTokShort('https://vm.tiktok.com/ZNdAbC123/'));
+  assert.ok(isTikTokShort('https://www.tiktok.com/t/ZTAbC123/'));
+  assert.ok(!isTikTokShort('https://www.tiktok.com/@coach/video/7301234567890123456'));
+});
+
+test('a TikTok plays in its official player, or from its own page when asked', () => {
+  assert.deepEqual(streamSource('https://www.tiktok.com/@coach/video/7301234567890123456?lang=en', 'post', 'page'), {
+    platform: 'tiktok',
+    driver: 'generic',
+    id: '7301234567890123456',
+    url: 'https://www.tiktok.com/@coach/video/7301234567890123456',
+  });
+  assert.equal(streamSource('https://m.tiktok.com/v/7301234567890123456.html')?.driver, 'tiktok');
+});
+
+test('a TikTok short link resolves through its redirect, or the id in its page', async () => {
+  const redirected = async () => ({ url: 'https://www.tiktok.com/@coach/video/7301234567890123456?_r=1&_t=abc', text: async () => '' });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', redirected), { id: '7301234567890123456', url: 'https://www.tiktok.com/@coach/video/7301234567890123456' });
+  const inPage = async () => ({ url: 'https://vm.tiktok.com/ZNdAbC123/', text: async () => '{"canonical":"https:\\u002F\\u002Fwww.tiktok.com\\u002F@coach\\u002Fvideo\\u002F7301234567890123456"}' });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', inPage), { id: '7301234567890123456', url: 'https://vm.tiktok.com/ZNdAbC123/' });
+  const offline = async () => {
+    throw new Error('offline');
+  };
+  assert.equal(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', offline), null);
 });
