@@ -9,11 +9,12 @@ import { Pause, Play, Plus, Scissors } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { useClipPosters } from '@/components/workout/clip-posters';
+import { useClipPosters, useItemPosters } from '@/components/workout/clip-posters';
 import { VideoClip } from '@/components/workout/video-clip';
 import { shortDuration, workLabel } from '@/lib/format';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
+import { clipVideo, hasItemVideos } from '@/lib/stream';
 import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
 import type { Block, Category, Exercise, Workout } from '@/lib/types';
 
@@ -52,11 +53,12 @@ export function ExerciseCarousel({
   const { width } = useWindowDimensions();
   const cardW = grid(Math.min(width * 0.52, 260));
   const cardH = grid((cardW * 4) / 3);
-  const video = blockVideo(block, workout);
-  const posters = useClipPosters(
-    video,
-    block.exercises.map((e) => e.clip),
-  );
+  const source = block.source ?? workout.source;
+  // A carousel's clips each come from one of its videos; anything else's from the one video.
+  const carousel = hasItemVideos(source);
+  const clips = block.exercises.map((e) => e.clip);
+  const posters = useClipPosters(carousel ? null : blockVideo(block, workout), clips);
+  const itemPosters = useItemPosters(carousel ? block.exercises.map((e) => clipVideo(e, source)) : [], carousel ? clips : []);
   const offsets = useMemo(() => block.exercises.map((_, i) => i * (cardW + GAP)), [block.exercises, cardW]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -88,8 +90,8 @@ export function ExerciseCarousel({
             n={i + 1}
             ex={ex}
             category={workout.category}
-            video={video}
-            poster={posters[i] ?? null}
+            video={clipVideo(ex, source)}
+            poster={(carousel ? itemPosters[i] : posters[i]) ?? null}
             playing={playing === key}
             onToggle={() => onPlaying(playing === key ? null : key)}
             onInfo={() => onInfo(key)}

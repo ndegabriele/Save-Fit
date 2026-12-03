@@ -21,6 +21,7 @@ import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
 import { uid } from '@/lib/id';
 import { beginStreamImport } from '@/lib/import-runner';
+import { readItemVideos } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
 import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar } from '@/lib/post-data';
 import { describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, type TikTokRead } from '@/lib/post-info';
@@ -724,24 +725,43 @@ export default function StreamTestScreen() {
         caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
         title = pageMeta.title;
       }
-      // A post of pictures: its photos, read once for the import (the first one stays, as the cover).
+      // A post of pictures or a carousel: its photos, read once for the import (the first picture stays, as the
+      // cover), and a carousel's videos read one after another, each move's clip later playing from its own.
       const shots = tiktok ? (tt?.photos ?? []) : pictures;
       const ofPictures = tiktok ? source.driver === 'photos' || shots.length > 0 : photoPost;
-      const kinds: SourceItem[] | null = !ofPictures ? null : tiktok ? shots.map(() => ({ kind: 'photo' })) : items;
+      let kinds: SourceItem[] | null = !ofPictures ? null : tiktok ? shots.map(() => ({ kind: 'photo' })) : items;
+      let itemStarts: number[] = [];
+      let photoUrls = shots;
+      const videos = !tiktok && ofPictures ? (post?.items ?? []).flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video }] : [])) : [];
       if (tiktok && !caption && !shots.length) throw new Error('TikTok gave no caption to make the workout from');
       if (ofPictures) {
         if (!shots.length) throw new Error('The post’s photos aren’t known yet: wait a moment and try again');
-        setSaving('Reading the photos…');
-        const began = Date.now();
-        for (const url of shots.slice(0, MAX_PHOTOS)) {
-          try {
-            photos.push({ uri: await jpegFromWeb(url, 512) });
-          } catch (e) {
-            add(`A photo didn’t load: ${(e as Error).message}`);
-          }
+        if (videos.length && post?.items) {
+          setSaving('Reading the carousel’s videos…');
+          const began = Date.now();
+          const read = await readItemVideos(videos, jpeg, add, MARK_BUDGET_MS);
+          frames.push(...read.frames);
+          marks.push(...read.marks);
+          itemStarts = read.starts;
+          duration = read.total ? Math.round(read.total * 100) / 100 : null;
+          kinds = post.items.map((_, i) => (read.durations.has(i) ? { kind: 'video', d: Math.round(read.durations.get(i)! * 1000) / 1000 } : { kind: 'photo' }));
+          // The photos go as photos; a video that didn't open goes as its cover picture.
+          photoUrls = post.items.flatMap((it, i) => (read.durations.has(i) || !it.image ? [] : [it.image]));
+          add(`Read ${read.durations.size} of ${videos.length} videos (${fmt(read.total)} in all): ${read.frames.length} stills and ${read.marks.length} marks in ${Date.now() - began} ms`);
         }
-        add(`Read ${photos.length} of ${Math.min(shots.length, MAX_PHOTOS)} photos for the import in ${Date.now() - began} ms`);
-        if (!photos.length && !caption) throw new Error('The post’s photos didn’t load');
+        if (photoUrls.length) {
+          setSaving('Reading the photos…');
+          const began = Date.now();
+          for (const url of photoUrls.slice(0, MAX_PHOTOS)) {
+            try {
+              photos.push({ uri: await jpegFromWeb(url, 512) });
+            } catch (e) {
+              add(`A photo didn’t load: ${(e as Error).message}`);
+            }
+          }
+          add(`Read ${photos.length} of ${Math.min(photoUrls.length, MAX_PHOTOS)} photos for the import in ${Date.now() - began} ms`);
+        }
+        if (!photos.length && !frames.length && !caption) throw new Error('The post’s photos didn’t load');
         try {
           cover = await keepPicture(shots[0]!, 'covers', 720);
         } catch (e) {
@@ -799,10 +819,12 @@ export default function StreamTestScreen() {
         }
       } else add('Found no picture of the coach: the workout shows their initials');
       setSaving('Sending…');
-      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, photos, thumbnailUrl: cover, avatarUrl: avatar, items: kinds });
-      add(`Saving as a workout: the server is reading the ${frames.length ? `caption and ${frames.length} stills` : photos.length ? `caption and ${photos.length} photos` : 'caption'}`);
-      // The review screen can play straight away with the address this screen already found.
+      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, photos, itemStarts, thumbnailUrl: cover, avatarUrl: avatar, items: kinds });
+      const sent = [frames.length ? `${frames.length} stills` : null, photos.length ? `${photos.length} photos` : null].filter(Boolean).join(' and ');
+      add(`Saving as a workout: the server is reading the caption${sent ? ` and ${sent}` : ''}`);
+      // The review screen can play straight away with the addresses this screen already found.
       if (!tiktok && !ofPictures && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
+      if (videos[0] && post?.items) useStreamAddresses.getState().found(postUrl, videos[0].uri, post.items.map((it) => (it.kind === 'video' ? (it.video ?? null) : null)));
       router.replace({ pathname: '/import', params: { workout: workoutId } });
     } catch (e) {
       dropFile(cover);
@@ -992,7 +1014,9 @@ export default function StreamTestScreen() {
         {source && (source.platform === 'tiktok' || source.driver === 'generic') ? (
           <Section title="Save as workout">
             <AppText variant="caption">
-              {photoPost
+              {photoPost && post?.items?.some((i) => i.kind === 'video')
+                ? `Makes a workout from the caption and the carousel’s ${post.items.length} items, like a normal import: stills from its videos, read one after another, and its photos. Each move’s clip then plays from its own video. Nothing is kept but the first picture, as the workout’s cover.`
+                : photoPost
                 ? `Makes a workout from the caption and the post’s ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}, like a normal import. The photos stay on ${tiktok ? 'TikTok' : 'Instagram'}: this phone keeps only the first, as the workout’s cover.`
                 : tiktok
                   ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'

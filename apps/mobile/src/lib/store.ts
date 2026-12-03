@@ -5,7 +5,7 @@ import { persist } from 'zustand/middleware';
 import { debouncedJSONStorage } from './persist';
 import { uid } from './id';
 import { mergeWorkouts } from './merge';
-import { mergeSides, normalizeDraft, withAvatar, type WorkoutDraft } from './normalize';
+import { mergeSides, normalizeDraft, withAvatar, withItems, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
 import { dropStreamAddresses } from './stream';
 import { dropFile, LOCAL } from './local-files';
@@ -168,10 +168,13 @@ export const useStore = create<State>()(
 
       completeImport: (id, draft) =>
         get().update(id, (w) => {
-          const done = normalizeDraft(draft, w, uid, Date.now());
+          let done = normalizeDraft(draft, w, uid, Date.now());
           // A streamed post's coach picture was kept on this phone: the server never asks the platform for it.
           const kept = w.source?.streamed ? w.source.creator?.avatarUrl : null;
-          return { ...(kept ? withAvatar(done, kept) : done), needsReview: true };
+          if (kept) done = withAvatar(done, kept);
+          // A streamed carousel or photo post: every part knows its items, and each clip moves to its own video.
+          if (w.source?.streamed && w.source.url && w.source.items?.length) done = withItems(done, w.source.url, w.source.items);
+          return { ...done, needsReview: true };
         }),
 
       failImport: (id, error) =>

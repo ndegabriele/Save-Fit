@@ -1,8 +1,9 @@
 import { useEventListener } from 'expo';
-import { useVideoPlayer, type VideoThumbnail } from 'expo-video';
-import { useState } from 'react';
+import { useVideoPlayer, type VideoPlayer, type VideoThumbnail } from 'expo-video';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { mediaUrl } from '@/lib/api';
+import { openVideo } from '@/lib/item-videos';
 
 type Clip = { start: number; end: number };
 
@@ -37,4 +38,56 @@ export function useClipPosters(uri: string | null | undefined, clips: (Clip | nu
   });
 
   return clips.map((_, i) => frames[i] ?? null);
+}
+
+/**
+ * The same for clips from several videos (a streamed carousel's): one player per video, each opened in
+ * turn and let go once its frames are made. `uris` is each clip's own video.
+ */
+export function useItemPosters(uris: (string | null | undefined)[], clips: (Clip | null | undefined)[]): (VideoThumbnail | null)[] {
+  const key = JSON.stringify([uris, clips.map((c) => (c ? [c.start, c.end] : null))]);
+  const [frames, setFrames] = useState<{ key: string; list: (VideoThumbnail | null)[] }>({ key: '', list: [] });
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const groups = new Map<string, number[]>();
+    uris.forEach((u, i) => {
+      const src = mediaUrl(u);
+      if (src && clips[i]) groups.set(src, [...(groups.get(src) ?? []), i]);
+    });
+    if (!groups.size) return;
+    let live = true;
+    let player: VideoPlayer | null = null;
+    const out: (VideoThumbnail | null)[] = clips.map(() => null);
+    void (async () => {
+      for (const [src, idx] of groups) {
+        if (!live) return;
+        try {
+          player = await openVideo(src);
+          if (!live) return;
+          const thumbs = await player.generateThumbnailsAsync(
+            idx.map((i) => {
+              const c = clips[i]!;
+              return Math.min(c.start + 0.4, (c.start + c.end) / 2);
+            }),
+            { maxWidth: 480 },
+          );
+          idx.forEach((i, k) => (out[i] = thumbs[k] ?? null));
+          if (live) setFrames({ key, list: [...out] });
+        } catch {
+          // That video's cards keep their plain tile.
+        } finally {
+          // The frames stand on their own: the next video opens in a player of its own.
+          player?.release();
+          player = null;
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return clips.map((_, i) => (frames.key === key ? (frames.list[i] ?? null) : null));
 }

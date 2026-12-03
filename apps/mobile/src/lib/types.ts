@@ -36,6 +36,8 @@ export interface Source {
    * platform: an import reads them once, and the workout keeps only its cover.
    */
   items?: SourceItem[] | null;
+  /** The addresses found on this phone for a carousel's videos, by item (null for photos). For showing only: never saved. */
+  itemVideos?: (string | null)[] | null;
   thumbnailUrl?: string | null;
   creator?: Creator | null;
   /** Title of the workout the block came from (for merged workouts). */
@@ -71,8 +73,11 @@ export interface Exercise {
   /** "Avoid" in the how-to card. */
   commonMistakes: string[];
   equipment: string[];
-  /** Segment of the source video that shows this movement. */
-  clip?: { start: number; end: number } | null;
+  /**
+   * Segment of the source video that shows this movement. `item`: for a streamed carousel, which of
+   * its items (Source.items) the clip is in, its times in that video.
+   */
+  clip?: { start: number; end: number; item?: number | null } | null;
 }
 
 export interface Block {

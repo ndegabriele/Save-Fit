@@ -3,7 +3,8 @@ import { ScrollView, useWindowDimensions, View, type ScrollViewInstance } from '
 import { Sheet } from '@/components/ui/sheet';
 import { AppText } from '@/components/ui/text';
 import { ExerciseDetails } from '@/components/workout/exercise-details';
-import { blockVideo, exKey } from '@/components/workout/exercise-carousel';
+import { exKey } from '@/components/workout/exercise-carousel';
+import { clipVideo } from '@/lib/stream';
 import { VideoClip } from '@/components/workout/video-clip';
 import { exerciseMeta } from '@/lib/format';
 import type { Workout } from '@/lib/types';
@@ -20,7 +21,7 @@ export function ExerciseInfoSheet({ workout, openKey, onClose }: { workout: Work
   const { width } = useWindowDimensions();
   // The pager bleeds over the sheet's 20 pt padding, so a page is the full screen width.
   const pageW = width;
-  const items = workout.blocks.flatMap((block) => block.exercises.map((ex) => ({ key: exKey(block, ex), ex, video: blockVideo(block, workout) })));
+  const items = workout.blocks.flatMap((block) => block.exercises.map((ex) => ({ key: exKey(block, ex), ex, video: clipVideo(ex, block.source ?? workout.source) })));
   const [page, setPage] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
 

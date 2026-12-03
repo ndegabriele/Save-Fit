@@ -13,6 +13,7 @@ import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
 import { EquipmentPicker } from '@/components/workout/equipment-picker';
 import { workoutEquipment } from '@/lib/equipment';
 import { useStore, useWorkout } from '@/lib/store';
+import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Exercise } from '@/lib/types';
 
@@ -44,7 +45,7 @@ export default function EditExercise() {
   const block = workout?.blocks.find((b) => b.id === blockId);
   const ex = block?.exercises.find((e) => e.id === exId);
   if (!workout || !block || !ex) return <View className="flex-1 bg-background" />;
-  const video = (block.source ?? workout.source)?.videoUrl ?? null;
+  const video = clipVideo(ex, block.source ?? workout.source);
 
   const patch = (p: Partial<Exercise>) =>
     update(workout.id, (w) => {

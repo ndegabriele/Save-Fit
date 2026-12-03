@@ -10,6 +10,7 @@ import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
 import { SideToggle } from '@/components/workout/side-toggle';
 import { shortDuration, workLabel } from '@/lib/format';
 import { DURATION, EASE_OUT, enterItem } from '@/lib/motion';
+import { clipVideo } from '@/lib/stream';
 import type { Block, Exercise, Workout } from '@/lib/types';
 
 const expand = FadeIn.duration(DURATION.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
@@ -42,7 +43,7 @@ export function ExerciseCard({
   onChange: (p: Partial<Exercise>) => void;
   onMore: () => void;
 }) {
-  const video = (block.source ?? workout.source)?.videoUrl ?? null;
+  const video = clipVideo(ex, block.source ?? workout.source);
   const meta = [ex.sets > 1 ? `${ex.sets} × ${workLabel(ex)}` : workLabel(ex), ex.restSec ? `${shortDuration(ex.restSec)} rest` : null].filter(Boolean).join(' · ');
 
   return (

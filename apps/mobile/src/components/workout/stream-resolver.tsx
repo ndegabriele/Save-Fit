@@ -1,12 +1,13 @@
 import { Button } from 'heroui-native';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
-import { StreamPlayer } from '@/components/workout/stream-player';
-import { streamSource, type StreamMessage } from '@/lib/stream';
+import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
+import { postFromTexts } from '@/lib/post-data';
+import { instagramCode, streamSource, type StreamMessage } from '@/lib/stream';
 import { shortPost, streamLog, useResolverHost, useStreamAddresses, useStreamFinding } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 
@@ -18,7 +19,8 @@ const GIVE_UP_MS = 30_000;
  * own page loads in the background and our driver hands over the address its video plays from, for
  * our own player. One post at a time, what a screen needs before what a tile wants. Nothing pops up by
  * itself: when the site wants the person (a tap, a login), the workout page offers to open the post,
- * and only then does it come up in a sheet. Mounted at the root under the screens, and again inside the
+ * and only then does it come up in a sheet. A carousel's page is read for every video's address instead
+ * of waiting on the first one it plays. Mounted at the root under the screens, and again inside the
  * player (`host`): iOS takes the screens under a full-screen modal out of the window, and a page's
  * video stops there.
  */
@@ -39,18 +41,28 @@ export function StreamResolver({ host = 'root' }: { host?: string }) {
   if (!current) return null;
   const [post, finding] = current;
   // A new key for each try loads the page afresh.
-  return <Finder key={`${post}#${finding.tries ?? 1}`} post={post} asking={finding.state === 'ask'} />;
+  return <Finder key={`${post}#${finding.tries ?? 1}${finding.carousel ? '#carousel' : ''}`} post={post} asking={finding.state === 'ask'} carousel={!!finding.carousel} />;
 }
 
-function Finder({ post, asking }: { post: string; asking: boolean }) {
+function Finder({ post, asking, carousel }: { post: string; asking: boolean; carousel: boolean }) {
   const insets = useSafeAreaInsets();
   const source = useMemo(() => streamSource(post), [post]);
+  const page = useRef<StreamPlayerHandle>(null);
+  /** A carousel's first video, should its page play one before its data comes. */
+  const first = useRef<string | null>(null);
 
   useEffect(() => {
     if (asking) return;
-    const timer = setTimeout(() => useStreamAddresses.getState().again(post, 'The post’s page didn’t show its video in time.'), GIVE_UP_MS);
+    const timer = setTimeout(() => {
+      const { found, again } = useStreamAddresses.getState();
+      // A carousel whose data never came still plays its first video.
+      if (carousel && first.current) {
+        streamLog(`${shortPost(post)}: the page didn’t say where its other videos are; playing its first one`);
+        found(post, first.current);
+      } else again(post, 'The post’s page didn’t show its video in time.');
+    }, GIVE_UP_MS);
     return () => clearTimeout(timer);
-  }, [post, asking]);
+  }, [post, asking, carousel]);
 
   useEffect(() => {
     if (!source || source.driver !== 'generic') useStreamAddresses.getState().fail(post, 'This link has no page to stream from.');
@@ -58,6 +70,21 @@ function Finder({ post, asking }: { post: string; asking: boolean }) {
 
   const onMessage = (m: StreamMessage) => {
     const { found, ask, again } = useStreamAddresses.getState();
+    if (carousel) {
+      // Every video's address is in the page's data: the page itself needn't play anything.
+      if (m.type === 'data') {
+        const items = postFromTexts(m.texts, instagramCode(post)?.code ?? null)?.items?.map((i) => (i.kind === 'video' ? (i.video ?? null) : null));
+        const video = items?.find((a): a is string => !!a);
+        if (!items || !video) return;
+        page.current?.send({ type: 'hold' });
+        return found(post, video, items);
+      }
+      if (m.type === 'ready' && m.src === 'url' && m.url) {
+        first.current ??= m.url;
+        return;
+      }
+      if (m.type === 'needs-tap') return;
+    }
     // What the page did, for the log on the Streaming test screen.
     if (m.type === 'log' || m.type === 'error') streamLog(`${shortPost(post)}: ${m.message}`);
     else if (m.type === 'page') streamLog(`${shortPost(post)}: the page went to ${shortPost(m.url).slice(0, 80)}`);
@@ -72,7 +99,7 @@ function Finder({ post, asking }: { post: string; asking: boolean }) {
   };
 
   if (!source || source.driver !== 'generic') return null;
-  const player = <StreamPlayer source={source} onMessage={onMessage} />;
+  const player = <StreamPlayer ref={page} source={source} onMessage={onMessage} read={carousel} />;
 
   if (asking) {
     return (

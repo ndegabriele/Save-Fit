@@ -1,4 +1,4 @@
-import type { Source, Workout } from './types';
+import type { Exercise, Source, Workout } from './types';
 
 /**
  * Streaming a post from its own web page instead of a copy on our server.
@@ -850,22 +850,45 @@ export const TIKTOK_URI = 'tiktok:';
 export const tiktokUri = (id: string) => `${TIKTOK_URI}${id}`;
 export const tiktokIdOf = (uri: string | null | undefined): string | null => (uri?.startsWith(TIKTOK_URI) ? uri.slice(TIKTOK_URI.length) || null : null);
 
+/** Whether a streamed source is a carousel with videos: each of them is found and plays on its own. */
+export const hasItemVideos = (source: Source | null | undefined): boolean => Boolean(source?.items?.some((i) => i.kind === 'video'));
+
 /**
  * The post a streamed source plays from, or null for a video of ours, a TikTok (its player needs no
- * finding), or a post of pictures (a photo post, a carousel), which has no video to find.
+ * finding), or a post of pictures only (a photo post, a carousel of photos), which has no video to find.
  */
 export function postToFind(source: Source | null | undefined): string | null {
-  if (!source?.streamed || !source.url || tiktokId(source.url) || tiktokPhotoId(source.url) || source.items?.length) return null;
+  if (!source?.streamed || !source.url || tiktokId(source.url) || tiktokPhotoId(source.url)) return null;
+  if (source.items?.length && !hasItemVideos(source)) return null;
   return source.url;
 }
 
-/** A streamed source with the video it plays from right now: the address found, or TikTok's stand-in. */
-export function withStreamVideo(source: Source | null | undefined, addressOf: (post: string) => string | null | undefined): Source | null | undefined {
-  if (!source?.streamed || !source.url || source.items?.length) return source;
+/**
+ * The video an exercise's clip plays from: its part's video, or for a carousel the one of its videos
+ * the clip was cut from (`clip.item`). Null while that video's address isn't known on this phone.
+ */
+export function clipVideo(ex: Pick<Exercise, 'clip'> | null | undefined, source: Source | null | undefined): string | null {
+  const item = ex?.clip?.item;
+  if (item != null && source?.items?.length) return source.itemVideos?.[item] ?? null;
+  return source?.videoUrl ?? null;
+}
+
+/**
+ * A streamed source with the video it plays from right now: the address found, or TikTok's stand-in. A
+ * carousel's videos each get theirs (`itemVideos`), and its first video stands for the post.
+ */
+export function withStreamVideo(
+  source: Source | null | undefined,
+  addressOf: (post: string) => string | null | undefined,
+  itemsOf: (post: string) => (string | null)[] | null | undefined = () => null,
+): Source | null | undefined {
+  if (!source?.streamed || !source.url || (source.items?.length && !hasItemVideos(source))) return source;
   const id = tiktokId(source.url);
   if (id) return { ...source, videoUrl: tiktokUri(id) };
   const address = addressOf(source.url);
-  return address ? { ...source, videoUrl: address } : source;
+  const items = hasItemVideos(source) ? itemsOf(source.url) : null;
+  if (!address && !items) return source;
+  return { ...source, ...(address ? { videoUrl: address } : {}), ...(items ? { itemVideos: items } : {}) };
 }
 
 /** Whether a workout plays from the original post instead of a copy of ours. */
@@ -874,8 +897,8 @@ export const isStreamed = (w: Pick<Workout, 'source' | 'blocks'>): boolean => Bo
 /** A workout without the addresses found on this phone: what gets saved. Videos of ours are kept. */
 export function dropStreamAddresses(w: Workout): Workout {
   const strip = (s: Source | null | undefined) => {
-    if (!s?.streamed || s.videoUrl == null) return s;
-    const { videoUrl: _found, ...rest } = s;
+    if (!s?.streamed || (s.videoUrl == null && s.itemVideos == null)) return s;
+    const { videoUrl: _found, itemVideos: _items, ...rest } = s;
     return rest;
   };
   if (!isStreamed(w)) return w;

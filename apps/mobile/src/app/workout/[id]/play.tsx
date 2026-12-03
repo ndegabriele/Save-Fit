@@ -30,6 +30,7 @@ import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from 
 import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
+import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import { useVoiceCommands, type VoiceCommand } from '@/lib/voice-commands';
 import { saveToHealth } from '@/lib/health';
@@ -227,7 +228,8 @@ function Player() {
   const step = p.step;
   const exercise = step?.kind === 'work' ? step.exercise : (step?.next ?? null);
   const source = step?.block.source ?? workout.source;
-  const video = settings.showVideo && source?.videoUrl && exercise?.clip ? source.videoUrl : null;
+  // A carousel's clip plays from the one of its videos it was cut from.
+  const video = settings.showVideo && exercise?.clip ? clipVideo(exercise, source) : null;
   // Sized so the whole controls view fits on one screen, no scrolling.
   // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
   // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).

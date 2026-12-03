@@ -1,4 +1,4 @@
-import type { Block, BlockKind, Category, Creator, Difficulty, Exercise, Workout } from './types';
+import type { Block, BlockKind, Category, Creator, Difficulty, Exercise, SourceItem, Workout } from './types';
 
 /**
  * Every imported workout has the same shape, so every workout page looks the same.
@@ -33,9 +33,10 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 
 export function normalizeExercise(e: Partial<Exercise>, newId: () => string): Exercise {
   const mode = e.mode === 'reps' || e.mode === 'distance' ? e.mode : 'time';
+  const item = e.clip?.item;
   const clip =
     e.clip && typeof e.clip.start === 'number' && typeof e.clip.end === 'number' && e.clip.end > e.clip.start
-      ? { start: e.clip.start, end: e.clip.end }
+      ? { start: e.clip.start, end: e.clip.end, ...(typeof item === 'number' && Number.isInteger(item) && item >= 0 ? { item } : {}) }
       : null;
   return {
     id: e.id ?? newId(),
@@ -158,5 +159,42 @@ export function withAvatar(w: Workout, avatarUrl: string): Workout {
     creators: w.creators.map(give),
     source: w.source?.creator ? { ...w.source, creator: give(w.source.creator) } : w.source,
     blocks: w.blocks.map((b) => (b.source?.creator ? { ...b, source: { ...b.source, creator: give(b.source.creator) } } : b)),
+  };
+}
+
+const r2 = (t: number) => Math.round(t * 100) / 100;
+
+/**
+ * A streamed carousel's workout as it's kept: each part that comes from the post knows its items (so
+ * nothing looks for a video a post of pictures doesn't have), and each clip, which the import timed
+ * along the post's videos played one after another, moves to the video it was cut from (`item`), with
+ * its times in that video. A clip running past the end of its video stops there.
+ */
+export function withItems(w: Workout, url: string, items: SourceItem[]): Workout {
+  const videos = items.flatMap((it, i) => (it.kind === 'video' && (it.d ?? 0) > 0 ? [{ i, d: it.d as number }] : []));
+  const starts: number[] = [];
+  let total = 0;
+  for (const v of videos) {
+    starts.push(total);
+    total += v.d;
+  }
+  const place = (clip: Exercise['clip']): Exercise['clip'] => {
+    if (!clip || clip.item != null || !videos.length) return clip;
+    let k = videos.findIndex((v, j) => clip.start < starts[j]! + v.d - 0.05);
+    if (k < 0) k = videos.length - 1;
+    const start = Math.max(0, clip.start - starts[k]!);
+    const end = Math.min(videos[k]!.d, clip.end - starts[k]!);
+    return end - start >= 0.3 ? { start: r2(start), end: r2(end), item: videos[k]!.i } : null;
+  };
+  const mine = (s: Block['source']) => Boolean(s?.streamed && s.url === url);
+  const whole = mine(w.source);
+  return {
+    ...w,
+    source: whole ? { ...w.source, items } : w.source,
+    blocks: w.blocks.map((b) =>
+      mine(b.source) || (!b.source && whole)
+        ? { ...b, source: b.source ? { ...b.source, items } : b.source, exercises: b.exercises.map((e) => ({ ...e, clip: place(e.clip) })) }
+        : b,
+    ),
   };
 }

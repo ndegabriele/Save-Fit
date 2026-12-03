@@ -34,7 +34,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
 import { ClipTrimmer } from '@/components/workout/clip-trimmer';
-import { blockVideo, ExerciseCarousel, exKey } from '@/components/workout/exercise-carousel';
+import { ExerciseCarousel, exKey } from '@/components/workout/exercise-carousel';
 import { ExerciseInfoSheet } from '@/components/workout/exercise-info-sheet';
 import { WorkoutHistory } from '@/components/workout/history';
 import { CreatorAvatar, CreatorRow } from '@/components/ui/avatar';
@@ -44,7 +44,7 @@ import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } 
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
 import { CATEGORY_BG } from '@/lib/theme';
-import { isStreamed } from '@/lib/stream';
+import { clipVideo, isStreamed } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block } from '@/lib/types';
 import { StreamNotice } from '@/components/workout/stream-resolver';
@@ -73,7 +73,8 @@ export default function WorkoutDetail() {
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
   const trimming = trimKey ? workout.blocks.flatMap((b) => b.exercises.map((ex) => ({ b, ex }))).find(({ b, ex }) => exKey(b, ex) === trimKey) : undefined;
-  const trimVideo = trimming ? blockVideo(trimming.b, workout) : null;
+  // A carousel's clip is trimmed in the one of its videos it comes from.
+  const trimVideo = trimming ? clipVideo(trimming.ex, trimming.b.source ?? workout.source) : null;
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
 
   return (
@@ -215,7 +216,10 @@ export default function WorkoutDetail() {
             useStore.getState().update(workout.id, (w) => ({
               ...w,
               updatedAt: Date.now(),
-              blocks: w.blocks.map((bl) => (bl.id !== b.id ? bl : { ...bl, exercises: bl.exercises.map((e) => (e.id === ex.id ? { ...e, clip } : e)) })),
+              // The clip stays in the video it was trimmed in.
+              blocks: w.blocks.map((bl) =>
+                bl.id !== b.id ? bl : { ...bl, exercises: bl.exercises.map((e) => (e.id === ex.id ? { ...e, clip: ex.clip?.item != null ? { ...clip, item: ex.clip.item } : clip } : e)) },
+              ),
             }));
             setTrimKey(null);
           }}

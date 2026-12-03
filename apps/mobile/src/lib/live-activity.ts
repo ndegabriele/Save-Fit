@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { mediaUrl } from './api';
 import { keepAlive, setWorkoutMuted } from './feedback';
 import { distanceLabel, stopwatch } from './format';
+import { clipVideo } from './stream';
 import type { Step } from './sequence';
 import type { Workout } from './types';
 import type { usePlayer } from './use-player';
@@ -225,7 +226,7 @@ function thumbFor(workout: Workout, step: Step | undefined): Thumb | undefined {
   if (step?.kind !== 'work') return undefined;
   const source = step.block.source ?? workout.source;
   const clip = step.exercise.clip;
-  const video = mediaUrl(source?.videoUrl);
+  const video = mediaUrl(clipVideo(step.exercise, source));
   if (video && clip) return { uri: video, at: clip.start + Math.min(1, Math.max(0, clip.end - clip.start) / 2) };
   const image = mediaUrl(source?.thumbnailUrl);
   return image ? { uri: image } : undefined;

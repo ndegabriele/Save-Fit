@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { kv } from './kv';
 import { debouncedJSONStorage } from './persist';
-import { postToFind, streamExpiry, tiktokId, withStreamVideo } from './stream';
+import { hasItemVideos, postToFind, streamExpiry, tiktokId, withStreamVideo } from './stream';
 import type { Workout } from './types';
 
 /**
@@ -56,15 +56,27 @@ export const shortPost = (post: string) => post.replace(/^https?:\/\/(www\.)?/, 
 /**
  * Where finding one post's video stands. `ask`: the site wants the person (a tap, a login), which waits
  * until they choose to open the post (`show`): nothing ever pops up by itself. `tries`: page loads so
- * far. `quiet`: only a library tile wants it.
+ * far. `quiet`: only a library tile wants it. `carousel`: the post has several items, so its page's data
+ * is read for each video's address (`items`, by item, null for photos) instead of the page's first video.
  */
-export type Finding = { state: 'finding' | 'ask' | 'ready' | 'failed'; address?: string; until?: number; error?: string; at: number; tries?: number; quiet?: boolean; show?: boolean };
+export type Finding = {
+  state: 'finding' | 'ask' | 'ready' | 'failed';
+  address?: string;
+  items?: (string | null)[];
+  until?: number;
+  error?: string;
+  at: number;
+  tries?: number;
+  quiet?: boolean;
+  show?: boolean;
+  carousel?: boolean;
+};
 
 type StreamAddresses = {
   posts: Record<string, Finding>;
-  /** Find this post's video, unless a fresh enough address is already known. `quiet`: for a library tile. */
-  want: (post: string, quiet?: boolean) => void;
-  found: (post: string, address: string) => void;
+  /** Find this post's video, unless a fresh enough address is already known. `quiet`: for a library tile. `carousel`: every video of it. */
+  want: (post: string, quiet?: boolean, carousel?: boolean) => void;
+  found: (post: string, address: string, items?: (string | null)[]) => void;
   ask: (post: string) => void;
   /** The person chose to open the post's page to answer it (the workout page's button). */
   show: (post: string) => void;
@@ -88,7 +100,7 @@ const fresh = (f: Finding | undefined): f is Finding & { address: string } => Bo
 /** The addresses worth keeping: found and still working for a while. */
 export function keepable(posts: Record<string, Finding>): Record<string, Finding> {
   const out: Record<string, Finding> = {};
-  for (const [post, f] of Object.entries(posts)) if (fresh(f)) out[post] = { state: 'ready', address: f.address, until: f.until, at: f.at };
+  for (const [post, f] of Object.entries(posts)) if (fresh(f)) out[post] = { state: 'ready', address: f.address, until: f.until, at: f.at, ...(f.items ? { items: f.items } : {}) };
   return out;
 }
 
@@ -98,10 +110,16 @@ export const useStreamAddresses = create<StreamAddresses>()(
       const put = (post: string, f: Finding) => set({ posts: { ...get().posts, [post]: f } });
       return {
         posts: {},
-        want: (post, quiet = false) => {
+        want: (post, quiet = false, carousel = false) => {
           const f = get().posts[post];
-          if (f?.state === 'ready' && fresh(f)) return;
+          // A carousel needs every video's address: one found for its first video only isn't enough.
+          if (f?.state === 'ready' && fresh(f) && (!carousel || f.items)) return;
           if (f?.state === 'finding' || f?.state === 'ask') {
+            // A carousel's page is read for every video instead of waiting on its first one.
+            if (carousel && !f.carousel) {
+              put(post, { ...f, state: 'finding', show: false, carousel, quiet: f.quiet && quiet, tries: 1, at: Date.now() });
+              return;
+            }
             // A screen needs it now: it may ask the person after all.
             if (f.quiet && !quiet) put(post, { ...f, quiet: false });
             return;
@@ -110,12 +128,15 @@ export const useStreamAddresses = create<StreamAddresses>()(
           if (f?.state === 'failed' && (quiet || !f.quiet)) return;
           streamLog(`Finding the video of ${shortPost(post)}${quiet ? ' for its tile' : ''}`);
           // Keep the old address playing while the new one is found.
-          put(post, { state: 'finding', address: f?.address, until: f?.until, at: Date.now(), tries: 1, quiet });
+          put(post, { state: 'finding', address: f?.address, items: f?.items, until: f?.until, at: Date.now(), tries: 1, quiet, ...(carousel ? { carousel } : {}) });
         },
-        found: (post, address) => {
-          const until = streamExpiry(address)?.getTime() ?? Date.now() + DEFAULT_LIFE_MS;
-          streamLog(`Found the video of ${shortPost(post)}; it works for ${Math.round((until - Date.now()) / 3_600_000)} h`);
-          put(post, { state: 'ready', address, until, at: Date.now() });
+        found: (post, address, items) => {
+          // A carousel works until the first of its videos' addresses runs out.
+          const ends = [address, ...(items ?? [])].filter((a): a is string => !!a).map((a) => streamExpiry(a)?.getTime() ?? Date.now() + DEFAULT_LIFE_MS);
+          const until = Math.min(...ends);
+          const videos = items?.filter(Boolean).length ?? 0;
+          streamLog(`Found ${videos > 1 ? `the ${videos} videos` : 'the video'} of ${shortPost(post)}; ${videos > 1 ? 'they work' : 'it works'} for ${Math.round((until - Date.now()) / 3_600_000)} h`);
+          put(post, { state: 'ready', address, until, at: Date.now(), ...(items ? { items } : {}) });
         },
         ask: (post) => {
           const f = get().posts[post];
@@ -149,7 +170,8 @@ export const useStreamAddresses = create<StreamAddresses>()(
         },
         retry: (post) => {
           streamLog(`Trying ${shortPost(post)} again`);
-          put(post, { state: 'finding', at: Date.now(), tries: 1 });
+          const carousel = get().posts[post]?.carousel;
+          put(post, { state: 'finding', at: Date.now(), tries: 1, ...(carousel ? { carousel } : {}) });
         },
         forget: () => {
           streamLog('Forgot every saved video address');
@@ -191,6 +213,13 @@ function postsOf(workout: Workout | undefined): string[] {
   return [...new Set([workout.source, ...workout.blocks.map((b) => b.source)].map(postToFind).filter((p): p is string => Boolean(p)))];
 }
 
+/** The posts of a workout that are carousels with videos: each of their videos is found. */
+function carouselsOf(workout: Workout | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const s of workout ? [workout.source, ...workout.blocks.map((b) => b.source)] : []) if (s?.url && hasItemVideos(s) && postToFind(s)) out.add(s.url);
+  return out;
+}
+
 /**
  * The workout as the screens play it: streamed parts get the video address found on this phone, so
  * the clip players, stills and trimmer work unchanged. For showing only: saving goes through the
@@ -198,19 +227,26 @@ function postsOf(workout: Workout | undefined): string[] {
  */
 export function useResolvedWorkout<W extends Workout | undefined>(workout: W): W {
   const posts = useStreamAddresses((s) => s.posts);
-  const wanted = postsOf(workout).join('\n');
+  const carousels = carouselsOf(workout);
+  const wanted = postsOf(workout)
+    .map((p) => (carousels.has(p) ? `${p}\tcarousel` : p))
+    .join('\n');
   useEffect(() => {
     if (!wanted) return;
     const { want } = useStreamAddresses.getState();
-    for (const post of wanted.split('\n')) want(post);
+    for (const line of wanted.split('\n')) {
+      const [post, carousel] = line.split('\t');
+      if (post) want(post, false, Boolean(carousel));
+    }
   }, [wanted]);
   return useMemo(() => {
     if (!workout || (!wanted.length && !hasTikTok(workout))) return workout;
     const addressOf = (post: string) => posts[post]?.address;
+    const itemsOf = (post: string) => posts[post]?.items;
     return {
       ...workout,
-      source: withStreamVideo(workout.source, addressOf),
-      blocks: workout.blocks.map((b) => (b.source?.streamed ? { ...b, source: withStreamVideo(b.source, addressOf) } : b)),
+      source: withStreamVideo(workout.source, addressOf, itemsOf),
+      blocks: workout.blocks.map((b) => (b.source?.streamed ? { ...b, source: withStreamVideo(b.source, addressOf, itemsOf) } : b)),
     } as W;
   }, [workout, posts, wanted]);
 }
@@ -236,11 +272,12 @@ const TILE_WAIT_MS = 1_200;
  */
 export function useTileStream(workout: Workout, onScreen: boolean): string | null {
   const post = postsOf(workout)[0] ?? null;
+  const carousel = post ? carouselsOf(workout).has(post) : false;
   const finding = useStreamAddresses((s) => (post ? s.posts[post] : undefined));
   useEffect(() => {
     if (!post || !onScreen) return;
-    const timer = setTimeout(() => useStreamAddresses.getState().want(post, true), TILE_WAIT_MS);
+    const timer = setTimeout(() => useStreamAddresses.getState().want(post, true, carousel), TILE_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [post, onScreen]);
+  }, [post, onScreen, carousel]);
   return finding?.address && (finding.until ?? 0) > Date.now() ? finding.address : null;
 }
