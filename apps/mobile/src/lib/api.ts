@@ -165,6 +165,8 @@ export interface StreamedPostInput {
   text?: string | null;
   /** Stills from our own player: JPEG files on the phone with their times in the video. */
   frames?: { uri: string; t: number }[];
+  /** Marks: tiny stills several times a second, only for the server to find the camera cuts in. */
+  marks?: { uri: string; t: number }[];
 }
 
 /**
@@ -185,6 +187,9 @@ export async function startStreamImport(input: StreamedPostInput): Promise<Impor
   const frames = input.frames ?? [];
   frames.forEach((f, i) => form.append('frames', filePart(f.uri, `frame_${i}.jpg`, 'image/jpeg')));
   form.append('times', JSON.stringify(frames.map((f) => f.t)));
+  const marks = input.marks ?? [];
+  marks.forEach((m, i) => form.append('marks', filePart(m.uri, `mark_${i}.jpg`, 'image/jpeg')));
+  if (marks.length) form.append('markTimes', JSON.stringify(marks.map((m) => m.t)));
   // No Content-Type: fetch sets the multipart boundary itself.
   const { 'Content-Type': _json, ...rest } = headers();
   return json<ImportJob>(await request(`${base}/v1/imports/stream`, { method: 'POST', headers: { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: form }, 2 * 60_000));

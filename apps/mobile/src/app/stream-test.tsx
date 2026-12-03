@@ -33,6 +33,7 @@ import {
   resolveTikTokShort,
   streamExpiry,
   streamFrameTimes,
+  streamMarkTimes,
   streamSource,
   tiktokHandle,
   tiktokId,
@@ -54,6 +55,12 @@ async function jpeg(still: VideoThumbnail, compress: number): Promise<string> {
   const image = await ImageManipulator.manipulate(still).renderAsync();
   return (await image.saveAsync({ format: SaveFormat.JPEG, compress })).uri;
 }
+
+/** Where a still really landed in the video (the frame it shows). */
+const stillTime = (still: VideoThumbnail) => (Number.isFinite(still.actualTime) ? still.actualTime : still.requestedTime);
+
+/** Longest the phone spends taking marks for finding the cuts: whatever it has by then is sent. */
+const MARK_BUDGET_MS = 12_000;
 
 /** Deletes a temporary file; it's in the cache anyway, so a failure doesn't matter. */
 const discard = (uri: string) => {
@@ -526,6 +533,7 @@ export default function StreamTestScreen() {
     if (!canImport(account)) return getMore(account);
     const tiktok = source.platform === 'tiktok';
     const frames: { uri: string; t: number }[] = [];
+    const marks: { uri: string; t: number }[] = [];
     let cover: string | null = null;
     try {
       let caption: string | null;
@@ -570,13 +578,24 @@ export default function StreamTestScreen() {
         setSaving('Taking stills…');
         const began = Date.now();
         const stills = await own.generateThumbnailsAsync(streamFrameTimes(duration), { maxWidth: 512 });
-        for (const still of stills) frames.push({ uri: await jpeg(still, 0.7), t: Math.round((Number.isFinite(still.actualTime) ? still.actualTime : still.requestedTime) * 10) / 10 });
+        for (const still of stills) frames.push({ uri: await jpeg(still, 0.7), t: Math.round(stillTime(still) * 10) / 10 });
         add(`Took ${frames.length} stills for the import in ${Date.now() - began} ms`);
+        // Marks: tiny stills four times a second, only for the server to find the camera cuts in, which
+        // clip edges then snap to (as for a downloaded video). Never more than the time budget allows.
+        setSaving('Finding the camera cuts…');
+        const markBegan = Date.now();
+        const wanted = streamMarkTimes(duration);
+        for (let i = 0; i < wanted.length && Date.now() - markBegan < MARK_BUDGET_MS; i += 40) {
+          const batch = await own.generateThumbnailsAsync(wanted.slice(i, i + 40), { maxWidth: 64 });
+          const files = await Promise.all(batch.map((m) => jpeg(m, 0.5)));
+          batch.forEach((m, k) => marks.push({ uri: files[k]!, t: Math.round(stillTime(m) * 1000) / 1000 }));
+        }
+        add(`Took ${marks.length} of ${wanted.length} marks for finding the camera cuts in ${Date.now() - markBegan} ms`);
         const [big] = await own.generateThumbnailsAsync([Math.min(1.5, duration / 2)], { maxWidth: 720 });
         if (big) cover = await keepFile(await jpeg(big, 0.8), 'covers', `${uid()}.jpg`);
       }
       setSaving('Sending…');
-      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, thumbnailUrl: cover });
+      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, thumbnailUrl: cover });
       add(`Saving as a workout: the server is reading the ${frames.length ? `caption and ${frames.length} stills` : 'caption'}`);
       // The review screen can play straight away with the address this screen already found.
       if (!tiktok && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
@@ -590,7 +609,7 @@ export default function StreamTestScreen() {
         getMore(latest);
       } else add(`Couldn't save it as a workout: ${(e as Error).message}`);
     } finally {
-      for (const f of frames) discard(f.uri);
+      for (const f of [...frames, ...marks]) discard(f.uri);
       setSaving(null);
     }
   };

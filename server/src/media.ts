@@ -37,15 +37,46 @@ export interface StreamedPost {
   duration: number | null;
   /** Stills saved in the job folder, with their times in the video. */
   frames: { file: string; t: number }[];
+  /** Times of the marks (see cutsFromMarks), in order; mark i is saved as markFile(i). */
+  marks?: number[];
+}
+
+/** Where a streamed job keeps the phone's marks until the workout is written. */
+export const MARKS_DIR = 'marks';
+export const markFile = (i: number) => path.join(MARKS_DIR, `${String(i).padStart(4, '0')}.jpg`);
+/** ffmpeg's scene score (0 to 1) above which two marks belong to different shots: the same as for a downloaded video. */
+const MARK_SCENE = Number(process.env.MARK_SCENE || 0.3);
+
+/**
+ * Where a streamed post's video cuts to a new shot, from its marks: tiny stills the phone took from its
+ * own player four times a second (no video ever reaches the server). ffmpeg's scene detection runs on
+ * them as on a downloaded video. A cut lies somewhere between two marks, so it's put halfway, an eighth
+ * of a second off at most, and clip edges snap to it just the same (clips.ts).
+ */
+export async function cutsFromMarks(dir: string, times: number[]): Promise<number[]> {
+  if (times.length < 3) return [];
+  // One mark per "second" of the sequence, so each one's place is its index.
+  const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-framerate', '1', '-start_number', '0', '-i', path.join(dir, MARKS_DIR, '%04d.jpg'), '-vf', `select='gt(scene,${MARK_SCENE})',showinfo`, '-f', 'null', '-'], 60_000);
+  if (r.code !== 0) return [];
+  const cuts: number[] = [];
+  for (const m of r.stderr.matchAll(/pts_time:([\d.]+)/g)) {
+    const i = Math.round(Number(m[1]));
+    if (!(i > 0 && i < times.length)) continue;
+    const t = Math.round(((times[i - 1]! + times[i]!) / 2) * 10) / 10;
+    // Ignore flashes and fast montage cuts under a second apart, as for a downloaded video.
+    if (t > 0.5 && (cuts.length === 0 || t - cuts[cuts.length - 1]! >= 1)) cuts.push(t);
+  }
+  return cuts;
 }
 
 /**
- * A streamed post, read the same way as a downloaded one from what the phone sent: the stills
- * (and the text printed on them) and the caption. No video, so no scene cuts or speech.
+ * A streamed post, read the same way as a downloaded one from what the phone sent: the stills (and the
+ * text printed on them), the caption, and the cuts found in its marks. No video, so no speech.
  */
 export async function readStreamedPost(post: StreamedPost, dir: string, onStage: (s: 'watching') => void): Promise<Media> {
   onStage('watching');
-  const onScreenText = await readOnScreenText(post.frames, dir, null);
+  const [onScreenText, cuts] = await Promise.all([readOnScreenText(post.frames, dir, null), post.marks?.length ? cutsFromMarks(dir, post.marks) : Promise.resolve([])]);
+  if (post.marks?.length) console.log(`[stream] ${post.marks.length} marks: ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}`);
   return {
     platform: post.platform,
     title: post.title,
@@ -57,7 +88,7 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     thumbnailFile: null,
     subtitles: null,
     frames: post.frames,
-    cuts: [],
+    cuts,
     onScreenText,
     streamed: true,
   };

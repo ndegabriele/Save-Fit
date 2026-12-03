@@ -3,7 +3,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promi
 import path from 'node:path';
 import { convertToWorkout } from './convert.ts';
 import { convertLocally } from './local.ts';
-import { detectPlatform, fetchAvatar, fetchMedia, readStreamedPost, readUploadedVideo, type Media, type StreamedPost } from './media.ts';
+import { detectPlatform, fetchAvatar, fetchMedia, MARKS_DIR, readStreamedPost, readUploadedVideo, type Media, type StreamedPost } from './media.ts';
 import type { ClaudeWorkout } from './schema.ts';
 import { refund, type Charge } from './accounts.ts';
 
@@ -139,7 +139,9 @@ async function runJob(id: string) {
   } finally {
     keys.delete(id);
     // The phone's stills were only for writing the workout: nothing of a streamed post stays here.
-    if (job.stream) await Promise.all(job.stream.frames.map((f) => rm(path.join(dir, f.file), { force: true }))).catch(() => {});
+    if (job.stream) {
+      await Promise.all([...job.stream.frames.map((f) => rm(path.join(dir, f.file), { force: true })), rm(path.join(dir, MARKS_DIR), { recursive: true, force: true })]).catch(() => {});
+    }
   }
 }
 

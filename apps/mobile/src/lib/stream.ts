@@ -248,16 +248,28 @@ export function tiktokHandle(address: string | null | undefined): string | null 
 }
 
 /**
- * When to take stills for the import from our own player: one every `every` seconds, further apart in
- * long videos so there are at most `max`, and never fewer than 4. The same budget the server uses
- * for a downloaded video, so an import costs about the same.
+ * When to take stills for the import from our own player: one a second, so Claude sees each move
+ * start and stop, further apart in long videos so there are at most `max` (about $0.0012 each), and
+ * never fewer than 4.
  */
-export function streamFrameTimes(duration: number, max = 24, every = 2): number[] {
+export function streamFrameTimes(duration: number, max = 40, every = 1): number[] {
   if (!(duration > 0)) return [];
   let step = every;
   while (duration / step > max) step *= 1.25;
   const n = Math.max(4, Math.min(max, Math.floor(duration / step)));
   return Array.from({ length: n }, (_, i) => Math.round(Math.min(duration - 0.1, ((i + 0.5) * duration) / n) * 10) / 10);
+}
+
+/**
+ * When to take marks: tiny stills the server finds the video's camera cuts in (they never go to Claude),
+ * four a second so a cut lands within an eighth of a second, further apart in long videos so there
+ * are at most `max`. All inside the video, so each is the exact frame asked for.
+ */
+export function streamMarkTimes(duration: number, max = 240, every = 0.25): number[] {
+  if (!(duration > 1)) return [];
+  const n = Math.min(max, Math.floor(duration / every));
+  const step = duration / n;
+  return Array.from({ length: n }, (_, i) => Math.round((i + 0.5) * step * 1000) / 1000);
 }
 
 /** Which page and driver plays a link. Null when the text holds no link. */

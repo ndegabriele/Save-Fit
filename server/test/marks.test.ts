@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { cutsFromMarks, MARKS_DIR } from '../src/media.ts';
+
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+
+/** Marks as the phone takes them: 4 a second, 64 px wide, from a made-up video with these shots. */
+async function marksOf(shots: string[], seconds: number[]): Promise<{ dir: string; times: number[] }> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'marks-'));
+  await mkdir(path.join(dir, MARKS_DIR));
+  const inputs = shots.flatMap((s, i) => ['-f', 'lavfi', '-i', `${s}=size=360x640:rate=30,trim=duration=${seconds[i]}`]);
+  const join = `${shots.map((_, i) => `[${i}:v]`).join('')}concat=n=${shots.length}:v=1:a=0,fps=4,scale=64:-2`;
+  const r = spawnSync('ffmpeg', ['-v', 'error', ...inputs, '-filter_complex', join, '-q:v', '8', '-start_number', '0', path.join(dir, MARKS_DIR, '%04d.jpg')]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const count = Math.round(seconds.reduce((a, b) => a + b, 0) * 4);
+  return { dir, times: Array.from({ length: count }, (_, i) => (i + 0.5) * 0.25) };
+}
+
+test('a streamed post’s cuts are found in its marks, halfway between the two marks around each', { skip: !hasFfmpeg && 'needs ffmpeg' }, async () => {
+  const { dir, times } = await marksOf(['testsrc2', 'mandelbrot', 'testsrc2'], [3, 2.5, 2]);
+  try {
+    assert.deepEqual(await cutsFromMarks(dir, times), [3, 5.5]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('one shot, or too few marks, has no cuts', { skip: !hasFfmpeg && 'needs ffmpeg' }, async () => {
+  const { dir, times } = await marksOf(['testsrc2'], [4]);
+  try {
+    assert.deepEqual(await cutsFromMarks(dir, times), []);
+    assert.deepEqual(await cutsFromMarks(dir, times.slice(0, 2)), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

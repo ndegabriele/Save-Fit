@@ -18,6 +18,7 @@ import {
   resolveTikTokShort,
   streamExpiry,
   streamFrameTimes,
+  streamMarkTimes,
   streamSource,
   tiktokHandle,
   tiktokId,
@@ -207,19 +208,30 @@ test("a TikTok address names the coach when it has their handle", () => {
   assert.equal(tiktokHandle(null), null);
 });
 
-test('stills for a streamed import: one every 2 s, at most 24, at least 4, inside the video', () => {
+test('stills for a streamed import: one a second, at most 40, at least 4, inside the video', () => {
   assert.deepEqual(streamFrameTimes(0), []);
   assert.deepEqual(streamFrameTimes(Number.NaN), []);
-  const short = streamFrameTimes(6);
+  const short = streamFrameTimes(3);
   assert.equal(short.length, 4);
-  assert.deepEqual(short, [0.8, 2.3, 3.8, 5.3]);
-  assert.equal(streamFrameTimes(30).length, 15);
+  assert.deepEqual(short, [0.4, 1.1, 1.9, 2.6]);
+  assert.deepEqual(streamFrameTimes(6), [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]);
+  assert.equal(streamFrameTimes(30).length, 30);
   const long = streamFrameTimes(600);
-  assert.ok(long.length <= 24 && long.length >= 20, `${long.length} stills`);
+  assert.ok(long.length <= 40 && long.length >= 32, `${long.length} stills`);
   for (const times of [short, streamFrameTimes(30), long]) {
     assert.ok(times.every((t, i) => t > 0 && (i === 0 || t > times[i - 1])), 'in order, after the start');
   }
   assert.ok(long.at(-1) < 600);
+});
+
+test('marks for finding the cuts: four a second, at most 240, all inside the video', () => {
+  assert.deepEqual(streamMarkTimes(0), []);
+  assert.deepEqual(streamMarkTimes(Number.NaN), []);
+  assert.deepEqual(streamMarkTimes(2), [0.125, 0.375, 0.625, 0.875, 1.125, 1.375, 1.625, 1.875]);
+  assert.equal(streamMarkTimes(30).length, 120);
+  const long = streamMarkTimes(90);
+  assert.equal(long.length, 240);
+  assert.ok(long.every((t, i) => t > 0 && t < 90 && (i === 0 || t > long[i - 1])), 'in order, inside the video');
 });
 
 test("clips and the trimmer get TikTok's player without its controls", () => {

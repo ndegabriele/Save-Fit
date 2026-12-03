@@ -2,13 +2,13 @@ import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { createReadStream } from 'node:fs';
-import { stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
-import { detectPlatform, isHandle, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
+import { detectPlatform, isHandle, MARKS_DIR, markFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
@@ -104,6 +104,21 @@ app.post('/v1/imports/upload', async (c) => {
 
 const MAX_STREAM_FRAMES = Number(process.env.MAX_STREAM_FRAMES || 40);
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+/** Marks: tiny stills, several a second, only for finding where the video cuts (never sent to Claude). */
+const MAX_STREAM_MARKS = Number(process.env.MAX_STREAM_MARKS || 400);
+const MAX_MARK_BYTES = 64 * 1024;
+const isJpeg = (b: Buffer) => b[0] === 0xff && b[1] === 0xd8;
+/** A JSON list of times in the video, or null when it isn't one. */
+const timesOf = (raw: string, count: number): number[] | null => {
+  let times: unknown;
+  try {
+    times = JSON.parse(raw || '[]');
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(times) || times.length !== count || times.some((t) => typeof t !== 'number' || !Number.isFinite(t) || t < 0)) return null;
+  return times as number[];
+};
 
 /**
  * A post the phone streams instead of the server downloading it, as form data: "url" (the post),
@@ -120,18 +135,20 @@ app.post('/v1/imports/stream', async (c) => {
   const files = ([] as unknown[]).concat(body.frames ?? []).filter((f): f is File => f instanceof File);
   if (files.length > MAX_STREAM_FRAMES) return c.json({ error: `Send at most ${MAX_STREAM_FRAMES} stills.` }, 400);
   if (files.some((f) => f.size > MAX_FRAME_BYTES)) return c.json({ error: 'A still is too big.' }, 413);
-  let times: unknown = [];
-  try {
-    times = JSON.parse(field('times') || '[]');
-  } catch {
-    return c.json({ error: 'Each still needs its time in the video.' }, 400);
-  }
-  if (!Array.isArray(times) || times.length !== files.length || times.some((t) => typeof t !== 'number' || !Number.isFinite(t) || t < 0)) {
-    return c.json({ error: 'Each still needs its time in the video.' }, 400);
-  }
+  const times = timesOf(field('times'), files.length);
+  if (!times) return c.json({ error: 'Each still needs its time in the video.' }, 400);
+  const markFiles = ([] as unknown[]).concat(body.marks ?? []).filter((f): f is File => f instanceof File);
+  if (markFiles.length > MAX_STREAM_MARKS) return c.json({ error: `Send at most ${MAX_STREAM_MARKS} marks.` }, 400);
+  if (markFiles.some((f) => f.size > MAX_MARK_BYTES)) return c.json({ error: 'A mark is too big.' }, 413);
+  const markTimes = timesOf(field('markTimes'), markFiles.length);
+  if (!markTimes) return c.json({ error: 'Each mark needs its time in the video.' }, 400);
   const bytes = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
   // JPEG only: the stills go to Claude as image/jpeg.
-  if (bytes.some((b) => b[0] !== 0xff || b[1] !== 0xd8)) return c.json({ error: 'Stills must be JPEG images.' }, 400);
+  if (!bytes.every(isJpeg)) return c.json({ error: 'Stills must be JPEG images.' }, 400);
+  const markBytes = await Promise.all(markFiles.map(async (f) => Buffer.from(await f.arrayBuffer())));
+  if (!markBytes.every(isJpeg)) return c.json({ error: 'Marks must be JPEG images.' }, 400);
+  // In time order, the order ffmpeg reads them in.
+  const marks = markTimes.map((t, i) => ({ t: Math.round(t * 100) / 100, bytes: markBytes[i]! })).sort((a, b) => a.t - b.t);
   const caption = field('caption').slice(0, 10_000) || null;
   const text = field('text').slice(0, 10_000) || null;
   if (!caption && !text && !files.length) return c.json({ error: 'Send the caption or some stills.' }, 400);
@@ -139,7 +156,7 @@ app.post('/v1/imports/stream', async (c) => {
   if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
   const duration = Number(field('duration'));
   const handle = field('handle').replace(/^@/, '');
-  const frames = (times as number[]).map((t, i) => ({ file: `frame_${String(i).padStart(3, '0')}.jpg`, t: Math.round(t * 10) / 10 }));
+  const frames = times.map((t, i) => ({ file: `frame_${String(i).padStart(3, '0')}.jpg`, t: Math.round(t * 10) / 10 }));
   const post: StreamedPost = {
     platform: detectPlatform(url),
     caption,
@@ -147,9 +164,14 @@ app.post('/v1/imports/stream', async (c) => {
     handle: handle && isHandle(handle) ? handle : null,
     duration: Number.isFinite(duration) && duration > 0 ? duration : null,
     frames,
+    marks: marks.length ? marks.map((m) => m.t) : undefined,
   };
   const write = async (dir: string) => {
     await Promise.all(frames.map((f, i) => writeFile(path.join(dir, f.file), bytes[i]!)));
+    if (marks.length) {
+      await mkdir(path.join(dir, MARKS_DIR), { recursive: true });
+      await Promise.all(marks.map((m, i) => writeFile(path.join(dir, markFile(i)), m.bytes)));
+    }
   };
   const paid = await chargeImport(c);
   if (paid instanceof Response) return paid;

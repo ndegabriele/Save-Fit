@@ -140,6 +140,9 @@ test('a streamed import is checked before anything is charged or stored', async 
     const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'f.png', { type: 'image/png' });
     assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('frames', png), f.append('times', '[1]')))).error, /JPEG/);
     assert.match((await send((f) => f.append('url', 'https://www.instagram.com/reel/abc/'))).error, /caption or some stills/);
+    // Marks (tiny stills for finding the cuts) need their times too, and must be JPEG.
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('caption', 'Legs'), f.append('marks', jpeg()), f.append('markTimes', '[]')))).error, /mark needs its time/);
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('caption', 'Legs'), f.append('marks', png), f.append('markTimes', '[0.1]')))).error, /Marks must be JPEG/);
     // Everything in order: it gets as far as needing a Claude key (no key in tests), so nothing ran.
     const ok = await send((f) => {
       f.append('url', 'https://www.instagram.com/reel/abc/');
@@ -147,6 +150,10 @@ test('a streamed import is checked before anything is charged or stored', async 
       f.append('frames', jpeg());
       f.append('frames', jpeg());
       f.append('times', '[1.24, 4]');
+      f.append('marks', jpeg());
+      f.append('marks', jpeg());
+      f.append('marks', jpeg());
+      f.append('markTimes', '[0.125, 0.375, 0.625]');
     });
     assert.equal(ok.status, 400);
     assert.match(ok.error, /Claude API key/);
