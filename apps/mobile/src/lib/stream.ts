@@ -29,6 +29,8 @@ export type StreamSource =
   /** `bare`: without TikTok's own controls, under a clip player or trimmer of ours. */
   | { platform: 'tiktok'; driver: 'tiktok'; id: string; bare?: boolean }
   | { platform: 'tiktok'; driver: 'generic'; id: string; url: string }
+  /** A TikTok photo post: pictures with music, no video for any player (its pictures come from its page's data). */
+  | { platform: 'tiktok'; driver: 'photos'; id: string; url: string }
   | { platform: 'youtube'; driver: 'youtube'; id: string }
   | { platform: 'web'; driver: 'generic'; url: string };
 
@@ -42,7 +44,9 @@ export type StreamCommand =
   | { type: 'mute'; on: boolean }
   | { type: 'rate'; r: number }
   | { type: 'still' }
-  | { type: 'fill'; on: boolean };
+  | { type: 'fill'; on: boolean }
+  /** Stop trying to start a video: the post has none to start (a photo post or a carousel). */
+  | { type: 'hold' };
 
 export type StreamMessage =
   /** `src`: how the page plays it ('url' = a plain address our own player could also stream, 'blob', 'official'). */
@@ -56,8 +60,12 @@ export type StreamMessage =
   | { type: 'needs-tap' }
   /** Where the page ended up after its redirects (a share link's post, or a login page). */
   | { type: 'page'; url: string }
-  /** The page's own title and description (Instagram puts the caption there). */
-  | { type: 'meta'; title: string | null; description: string | null }
+  /** The page's own title and description (Instagram puts the caption there), and its preview picture. */
+  | { type: 'meta'; title: string | null; description: string | null; image?: string | null }
+  /** Data about the post the page holds or fetched (see POST_READER), as text: read with lib/post-data. */
+  | { type: 'data'; from: string; texts: string[] }
+  /** Profile pictures the page shows, with what each says it is ("maya.moves's profile picture"). */
+  | { type: 'avatars'; list: { url: string; alt: string }[] }
   | { type: 'error'; message: string }
   | { type: 'log'; message: string };
 
@@ -110,23 +118,41 @@ export function tiktokId(address: string): string | null {
   return m ? (m[1] ?? null) : null;
 }
 
+/** The photo post's id in a TikTok address (tiktok.com/@maya.moves/photo/{id}), or null. */
+export function tiktokPhotoId(address: string): string | null {
+  return /tiktok\.com\/@[^/?#]*\/photo\/(\d{8,25})/i.exec(address)?.[1] ?? null;
+}
+
+/** The post in a TikTok address: a video, or a photo post (pictures with music). */
+export function tiktokPost(address: string): { kind: 'video' | 'photo'; id: string } | null {
+  const photo = tiktokPhotoId(address);
+  if (photo) return { kind: 'photo', id: photo };
+  const video = tiktokId(address);
+  return video ? { kind: 'video', id: video } : null;
+}
+
 /** TikTok's short share links (vm.tiktok.com/…, vt.tiktok.com/…, tiktok.com/t/…), which redirect to the video. */
 export function isTikTokShort(link: string): boolean {
   return /^https?:\/\/(?:(?:vm|vt)\.tiktok\.com\/[\w-]+|(?:www\.|m\.)?tiktok\.com\/t\/[\w-]+)/i.test(link);
 }
 
 /**
- * The video behind a TikTok short link. Follows the redirect, or failing that reads the id from the page.
- * `url` is the video's own address without tracking parameters (or the short link, when only the page named it).
+ * The post behind a TikTok short link: a video or a photo post. Follows the redirect, or failing that reads
+ * the page's own address (then any post's) from the page. `url` is the post's own address without tracking
+ * parameters (or the short link, when only the page named it).
  */
-export async function resolveTikTokShort(link: string, get: typeof fetch = fetch): Promise<{ id: string; url: string } | null> {
+export async function resolveTikTokShort(link: string, get: typeof fetch = fetch): Promise<{ kind: 'video' | 'photo'; id: string; url: string } | null> {
   try {
     const res = await get(link, { headers: { Accept: 'text/html' } });
-    const direct = res.url ? tiktokId(res.url) : null;
-    if (direct) return { id: direct, url: res.url.split(/[?#]/)[0] ?? res.url };
+    const direct = res.url ? tiktokPost(res.url) : null;
+    if (direct) return { ...direct, url: res.url.split(/[?#]/)[0] ?? res.url };
     const html = (await res.text()).replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
-    const id = tiktokId(html);
-    return id ? { id, url: link } : null;
+    // Other posts' links come later in the page: its own address first.
+    const own = metaFromHtml(html, 'og:url') ?? /<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)/i.exec(html)?.[1] ?? null;
+    const named = own ? tiktokPost(own) : null;
+    if (named && own) return { ...named, url: own.split(/[?#]/)[0] ?? own };
+    const any = tiktokPost(html);
+    return any ? { ...any, url: link } : null;
   } catch {
     return null;
   }
@@ -187,7 +213,8 @@ export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Pr
         author: text('author_unique_id') ?? text('author_name'),
       };
       if (!info.caption && !info.cover) {
-        tried.push(`${page}: answered with no caption or cover (${body.slice(0, 160)})`);
+        // What it did answer, by name: the start of its embed code says nothing.
+        tried.push(`${page}: answered with no caption or cover (it has ${Object.keys(j).join(', ') || 'nothing'})`);
         continue;
       }
       tried.push(`${page}: found`);
@@ -241,9 +268,9 @@ export function instagramHandle(description: string | null | undefined): string 
   return description ? (/comments?\s+-\s+([\w.]+)\s+on\s/i.exec(description)?.[1] ?? null) : null;
 }
 
-/** The coach's handle in a TikTok video address (tiktok.com/@maya.moves/video/…). */
+/** The coach's handle in a TikTok post address (tiktok.com/@maya.moves/video/…, …/photo/…). */
 export function tiktokHandle(address: string | null | undefined): string | null {
-  const handle = address ? /tiktok\.com\/@([\w.]+)\/video\//i.exec(address)?.[1] : undefined;
+  const handle = address ? /tiktok\.com\/@([\w.]+)\/(?:video|photo)\//i.exec(address)?.[1] : undefined;
   return handle || null;
 }
 
@@ -292,6 +319,8 @@ export function streamSource(text: string, instagramPage: InstagramPage = 'post'
   }
 
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
+    const photo = tiktokPhotoId(url.toString());
+    if (photo) return { platform: 'tiktok', driver: 'photos', id: photo, url: url.toString().split(/[?#]/)[0] ?? url.toString() };
     const id = tiktokId(url.toString());
     if (id && tiktokMode === 'page') return { platform: 'tiktok', driver: 'generic', id, url: url.toString().split(/[?#]/)[0] ?? url.toString() };
     if (id && tiktokMode === 'direct') return { platform: 'tiktok', driver: 'generic', id, url: tiktokPlayerUrl(id) };
@@ -366,7 +395,7 @@ export const GENERIC_DRIVER = `(function () {
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now(), jumping = false;
   var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
-  var cookies = false, cookieLooks = 0, declines = 0;
+  var cookies = false, cookieLooks = 0, declines = 0, held = false;
   var MAX_TRIES = 4;
   // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
   var WEB_ON = /^(continue (on|to|in) (the )?(web|browser)|weiter im (web|browser)|continuar (en|na) (la )?web|continuer sur (le )?web|continua (sul|nel) web|verder (op|in) (het )?web)$/i;
@@ -551,7 +580,8 @@ export const GENERIC_DRIVER = `(function () {
       if (c.type === 'fill') { fill = !!c.on; styleFill(); return; }
       if (c.type === 'mute') { muted = !!c.on; if (video) { video.muted = muted; } return; }
       if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (video && clip) { video.currentTime = clip.start; } return; }
-      if (c.type === 'start') { if (video) { video.play(); } else { tries = 0; webPresses = 0; askedForTap = false; started = Date.now(); tryStart(); } return; }
+      if (c.type === 'hold') { held = true; send({ type: 'log', message: 'This post has no video to start: stopped trying' }); return; }
+      if (c.type === 'start') { if (video) { video.play(); } else { held = false; tries = 0; webPresses = 0; askedForTap = false; started = Date.now(); tryStart(); } return; }
       if (!video) { send({ type: 'error', message: 'No video on the page yet. Tap the video in the page once.' }); return; }
       if (c.type === 'play') {
         var p = video.play();
@@ -593,8 +623,8 @@ export const GENERIC_DRIVER = `(function () {
           }
         }
       }
-      // Nothing else is pressed while the site is asking.
-      if (cookies) { return; }
+      // Nothing else is pressed while the site is asking, or once the post turns out to have no video.
+      if (cookies || held) { return; }
       if (tries < MAX_TRIES && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
       else if (tries >= MAX_TRIES && !askedForTap && now - lastTry > 3000) {
         askedForTap = true;
@@ -611,6 +641,108 @@ export const GENERIC_DRIVER = `(function () {
   send({ type: 'log', message: 'Driver running on ' + location.host + location.pathname + ' (' + window.innerWidth + '×' + window.innerHeight + ')' });
   return true;
 })();`;
+
+/**
+ * Reads what a post's page knows about the post, alongside the driver: data the page holds or fetched
+ * that names the post (Instagram's carousels and coach, TikTok's photo posts and coach), the profile
+ * pictures it shows, and its preview tags. It only reads: lib/post-data makes sense of what it sends.
+ * Plain ES5 on purpose: it runs inside other sites.
+ */
+export const POST_READER = `(function () {
+  if (window.__sfReader) { return true; }
+  window.__sfReader = true;
+  var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var path = location.pathname;
+  var ids = path.match(/\\/(?:p|reel|reels|tv)\\/([\\w-]+)/) || path.match(/\\/(?:video|photo)\\/(\\d+)/);
+  var code = ids ? ids[1] : '';
+  var KEYS = /carousel_media|edge_sidecar_to_children|profile_pic_url|image_versions2|display_url|avatarLarger|imagePost/;
+  // "maya.moves's profile picture", in the languages we've seen.
+  var ALT = /profile picture|profile photo|foto del perfil|photo de profil|profilbild|immagine del profilo|foto del profilo|profielfoto|foto do perfil/i;
+  var seen = {}, looks = 0, shown = '', metaSent = '';
+  var offer = function (text, from) {
+    if (typeof text !== 'string' || text.length < 20 || text.length > 4000000) { return; }
+    if (code && text.indexOf(code) < 0) { return; }
+    if (!KEYS.test(text)) { return; }
+    var key = text.length + ':' + text.slice(0, 80) + text.slice(-80);
+    if (seen[key]) { return; }
+    seen[key] = true;
+    send({ type: 'data', from: from, texts: [text] });
+  };
+  var metaOf = function (p) {
+    var el = document.querySelector('meta[property="' + p + '"]') || document.querySelector('meta[name="' + p + '"]');
+    return el ? el.getAttribute('content') : null;
+  };
+  var look = function () {
+    looks++;
+    try {
+      // Answers the page fetched (kept by CAPTURE_HOOK) and data written into the page.
+      var got = window.__sfData || [];
+      while (got.length) { var d = got.shift(); offer(d.text, d.url || 'an answer the page fetched'); }
+      var scripts = document.querySelectorAll('script[type="application/json"]');
+      for (var i = 0; i < scripts.length; i++) { offer(scripts[i].textContent, 'the page' + (scripts[i].id ? ' (' + scripts[i].id + ')' : '')); }
+      var list = [], imgs = document.querySelectorAll('img[alt]');
+      for (var j = 0; j < imgs.length && list.length < 8; j++) {
+        var alt = imgs[j].getAttribute('alt') || '', src = imgs[j].currentSrc || imgs[j].src || '';
+        if (ALT.test(alt) && /^https?:/.test(src)) { list.push({ url: src, alt: alt.slice(0, 120) }); }
+      }
+      var k = JSON.stringify(list);
+      if (list.length && k !== shown) { shown = k; send({ type: 'avatars', list: list }); }
+      var m = { type: 'meta', title: metaOf('og:title') || document.title || null, description: metaOf('og:description') || metaOf('description'), image: metaOf('og:image') };
+      var mk = JSON.stringify(m);
+      if ((m.description || m.image) && mk !== metaSent) { metaSent = mk; send(m); }
+    } catch (e) {}
+    if (looks < 25) { setTimeout(look, looks < 10 ? 1000 : 3000); }
+  };
+  look();
+  return true;
+})();`;
+
+/**
+ * Runs before an Instagram page's own scripts: keeps a copy of the answers it fetches that describe a
+ * post (a carousel's pictures and videos, the coach's picture), for POST_READER to send on. The page's
+ * requests go through untouched. Plain ES5 on purpose.
+ */
+export const CAPTURE_HOOK = `(function () {
+  if (window.__sfHook) { return; }
+  window.__sfHook = true;
+  var data = window.__sfData = [], total = 0;
+  var WANT = /carousel_media|edge_sidecar_to_children|profile_pic_url/;
+  var keep = function (url, text) {
+    try {
+      if (typeof text !== 'string' || total + text.length > 8000000 || !WANT.test(text)) { return; }
+      total += text.length;
+      data.push({ url: String(url || '').slice(0, 160), text: text });
+    } catch (e) {}
+  };
+  try {
+    var f = window.fetch;
+    if (f) {
+      window.fetch = function () {
+        var p = f.apply(this, arguments);
+        try {
+          p.then(function (r) {
+            try {
+              var type = (r.headers && r.headers.get('content-type')) || '';
+              if (/json|javascript|text\\/plain|text\\/html/i.test(type)) { r.clone().text().then(function (t) { keep(r.url, t); }, function () {}); }
+            } catch (e) {}
+          }, function () {});
+        } catch (e) {}
+        return p;
+      };
+    }
+  } catch (e) {}
+  try {
+    var X = window.XMLHttpRequest && window.XMLHttpRequest.prototype, xsend = X && X.send;
+    if (xsend) {
+      X.send = function () {
+        var x = this;
+        try { x.addEventListener('load', function () { try { if (!x.responseType || x.responseType === 'text') { keep(x.responseURL, x.responseText); } } catch (e) {} }); } catch (e) {}
+        return xsend.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+})();
+true;`;
 
 const PAGE_HEAD = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:100%;height:100%;border:0}</style></head><body>`;
@@ -718,15 +850,18 @@ export const TIKTOK_URI = 'tiktok:';
 export const tiktokUri = (id: string) => `${TIKTOK_URI}${id}`;
 export const tiktokIdOf = (uri: string | null | undefined): string | null => (uri?.startsWith(TIKTOK_URI) ? uri.slice(TIKTOK_URI.length) || null : null);
 
-/** The post a streamed source plays from, or null for a video of ours (or a TikTok, which needs no finding). */
+/**
+ * The post a streamed source plays from, or null for a video of ours, a TikTok (its player needs no
+ * finding), or a post of pictures (a photo post, a carousel), which has no video to find.
+ */
 export function postToFind(source: Source | null | undefined): string | null {
-  if (!source?.streamed || !source.url || tiktokId(source.url)) return null;
+  if (!source?.streamed || !source.url || tiktokId(source.url) || tiktokPhotoId(source.url) || source.items?.length) return null;
   return source.url;
 }
 
 /** A streamed source with the video it plays from right now: the address found, or TikTok's stand-in. */
 export function withStreamVideo(source: Source | null | undefined, addressOf: (post: string) => string | null | undefined): Source | null | undefined {
-  if (!source?.streamed || !source.url) return source;
+  if (!source?.streamed || !source.url || source.items?.length) return source;
   const id = tiktokId(source.url);
   if (id) return { ...source, videoUrl: tiktokUri(id) };
   const address = addressOf(source.url);

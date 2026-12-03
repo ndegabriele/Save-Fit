@@ -6,24 +6,26 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
 import { Button, Input, TextField } from 'heroui-native';
-import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
+import { CreatorAvatar } from '@/components/ui/avatar';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
+import { PageReader } from '@/components/workout/page-reader';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
 import { uid } from '@/lib/id';
 import { beginStreamImport } from '@/lib/import-runner';
-import { dropFile, keepDownload, keepFile } from '@/lib/local-files';
+import { dropFile, keepFile } from '@/lib/local-files';
+import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar } from '@/lib/post-data';
+import { describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, type TikTokRead } from '@/lib/post-info';
 import {
-  captionFromHtml,
   firstLink,
-  imageFromHtml,
   instagramCaption,
   instagramHandle,
   instagramCode,
@@ -36,10 +38,10 @@ import {
   streamMarkTimes,
   streamSource,
   tiktokHandle,
-  tiktokId,
   tiktokInfo,
   tiktokInfoPages,
   tiktokPlayerUrl,
+  tiktokPost,
   type InstagramPage,
   type TikTokInfo,
   type TikTokMode,
@@ -49,6 +51,7 @@ import {
   type StreamSource,
 } from '@/lib/stream';
 import { shortPost, useStreamAddresses, useStreamLog } from '@/lib/stream-video';
+import type { SourceItem } from '@/lib/types';
 
 /** A still from our own player as a JPEG file on the phone: what the server reads. */
 async function jpeg(still: VideoThumbnail, compress: number): Promise<string> {
@@ -61,6 +64,31 @@ const stillTime = (still: VideoThumbnail) => (Number.isFinite(still.actualTime) 
 
 /** Longest the phone spends taking marks for finding the cuts: whatever it has by then is sent. */
 const MARK_BUDGET_MS = 12_000;
+
+/** A carousel's or photo post's pictures the server reads (it takes 20 at most). */
+const MAX_PHOTOS = 20;
+
+/** Longest TikTok's page is read in the background when the phone's own request got nothing from it. */
+const READ_PAGE_MS = 25_000;
+
+/** What TikTok told us so far, each detail from wherever it came first. */
+const NO_TIKTOK: TikTokRead = { status: null, caption: null, handle: null, name: null, avatar: null, photos: null, cover: null, duration: null, preview: null, previewImage: null };
+const fillTikTok = (have: TikTokRead | null, more: Partial<TikTokRead>): TikTokRead => {
+  const out: TikTokRead = { ...NO_TIKTOK, ...(have ?? {}) };
+  for (const [k, v] of Object.entries(more) as [keyof TikTokRead, never][]) if (out[k] == null && v != null) out[k] = v;
+  return out;
+};
+
+/** Of two readings of a post's data, the one that says more: a carousel's pictures first, then the coach's picture. */
+const morePost = (have: PostData | null, more: PostData): PostData => {
+  if (!have) return more;
+  const best = (more.items?.length ?? 0) > (have.items?.length ?? 0) ? more : have;
+  const other = best === have ? more : have;
+  return { ...best, video: best.video ?? other.video, caption: best.caption ?? other.caption, owner: best.owner?.avatar ? best.owner : (other.owner ?? best.owner) };
+};
+
+/** "an answer the page fetched (graphql/query)" for the log. */
+const fromWhere = (from: string) => (/^https?:/.test(from) ? `an answer the page fetched (${from.replace(/^https?:\/\/[^/]+\//, '').split('?')[0]?.slice(0, 40)})` : from);
 
 /** Deletes a temporary file; it's in the cache anyway, so a failure doesn't matter. */
 const discard = (uri: string) => {
@@ -111,6 +139,11 @@ type Facts = {
   /** TikTok's public embed info: caption, cover and author, without its player. */
   info: string;
   cover: string;
+  /** TikTok's page, read on the phone. */
+  ttPage: string;
+  /** What the post's page and its embed page said about it (a carousel, the coach). */
+  post: string;
+  embed: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -125,6 +158,9 @@ const NO_FACTS: Facts = {
   ownStill: false,
   info: 'not asked',
   cover: 'not shown',
+  ttPage: 'not read',
+  post: 'nothing yet',
+  embed: 'not read',
 };
 
 /**
@@ -164,6 +200,16 @@ export default function StreamTestScreen() {
   const [postUrl, setPostUrl] = useState<string | null>(null);
   const [pageMeta, setPageMeta] = useState<{ title: string | null; description: string | null }>({ title: null, description: null });
   const [saving, setSaving] = useState<string | null>(null);
+  /** What the post's page says about it (Instagram): a carousel's pictures and videos, the coach's picture. */
+  const [pagePost, setPagePost] = useState<PostData | null>(null);
+  /** The same from the post's public embed page, read on the phone. */
+  const [embedPost, setEmbedPost] = useState<PostData | null>(null);
+  /** Profile pictures the post's page shows. */
+  const [shownAvatars, setShownAvatars] = useState<ShownAvatar[]>([]);
+  /** What TikTok's page says about the post: caption, coach, a photo post's pictures. */
+  const [ttPage, setTtPage] = useState<TikTokRead | null>(null);
+  /** TikTok's page being read in the background, when the phone's own request got nothing from it. */
+  const [readUrl, setReadUrl] = useState<string | null>(null);
   const account = useAccount((s) => s.account);
 
   const loadId = useRef(0);
@@ -174,6 +220,8 @@ export default function StreamTestScreen() {
   const ownUrlRef = useRef<string | null>(null);
   const tookOver = useRef<string | null>(null);
   const ownLast = useRef(0);
+  const held = useRef(false);
+  const postLine = useRef('');
 
   const own = useVideoPlayer(ownUrl ? { uri: ownUrl } : null, (p) => {
     p.muted = true;
@@ -187,6 +235,32 @@ export default function StreamTestScreen() {
   const generic = source?.driver === 'generic';
   const onOwn = view === 'own';
   const clock: Clock = onOwn ? ownClock : status;
+  const tiktok = source?.platform === 'tiktok';
+  /** What the post is, from its page's data or else its embed page's: a carousel's pictures beat a bare mention. */
+  const post = pagePost?.items ? pagePost : embedPost?.items ? embedPost : (pagePost ?? embedPost);
+  /** A post of pictures (a photo post or, until each video can play on its own, a carousel): imported from its caption and photos. */
+  const photoPost = tiktok ? source?.driver === 'photos' || !!ttPage?.photos?.length : !!post?.items?.length;
+  const pictures = (tiktok ? (ttPage?.photos ?? []) : (post?.items ?? []).map((i) => i.image)).filter((u): u is string => !!u);
+  const items: SourceItem[] | null = !photoPost ? null : tiktok ? pictures.map(() => ({ kind: 'photo' })) : (post?.items ?? []).map((i) => ({ kind: i.kind, d: i.d ?? null }));
+  const coachHandle = tiktok ? (tiktokHandle(postUrl) ?? ttPage?.handle ?? ttInfo?.author ?? null) : (instagramHandle(pageMeta.description) ?? post?.owner?.handle ?? null);
+  /** The coach's picture and where it was found: kept on the phone with the workout. */
+  const coach: { url: string; from: string } | null = (() => {
+    if (tiktok) return ttPage?.avatar ? { url: ttPage.avatar, from: 'TikTok’s page' } : null;
+    if (pagePost?.owner?.avatar) return { url: pagePost.owner.avatar, from: 'the post’s page data' };
+    const shown = pickAvatar(shownAvatars, coachHandle);
+    if (shown) return { url: shown, from: 'the post’s page' };
+    return embedPost?.owner?.avatar ? { url: embedPost.owner.avatar, from: 'the post’s embed page' } : null;
+  })();
+
+  // A post of pictures has no video to start: the page stops trying, and nothing asks for a tap.
+  useEffect(() => {
+    if (!photoPost || held.current) return;
+    held.current = true;
+    if (source?.driver === 'generic') page.current?.send({ type: 'hold' });
+    setAsk(null);
+    add(tiktok ? 'A photo post: it’s imported from its caption and photos' : `This post is ${describePost(post).split(',')[0]}: it’s imported from its caption and photos`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoPost]);
 
   /** Show the page to the person: only they can answer the site or tap its video. */
   const showPage = (why: string) => {
@@ -221,9 +295,16 @@ export default function StreamTestScreen() {
     setTtInfo(null);
     setPostUrl(null);
     setPageMeta({ title: null, description: null });
+    setPagePost(null);
+    setEmbedPost(null);
+    setShownAvatars([]);
+    setTtPage(null);
+    setReadUrl(null);
     played.current = false;
     found.current = false;
     readyKey.current = '';
+    held.current = false;
+    postLine.current = '';
 
     let next = first;
     let share = NO_FACTS.share;
@@ -249,13 +330,15 @@ export default function StreamTestScreen() {
       if (video) {
         videoPage = video.url;
         next =
-          tt === 'page'
-            ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url }
-            : tt === 'direct'
-              ? { platform: 'tiktok', driver: 'generic', id: video.id, url: tiktokPlayerUrl(video.id) }
-              : { platform: 'tiktok', driver: 'tiktok', id: video.id };
-        share = `TikTok link opened as video ${video.id} before loading`;
-        add(`TikTok link opened as video ${video.id}`);
+          video.kind === 'photo'
+            ? { platform: 'tiktok', driver: 'photos', id: video.id, url: video.url }
+            : tt === 'page'
+              ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url }
+              : tt === 'direct'
+                ? { platform: 'tiktok', driver: 'generic', id: video.id, url: tiktokPlayerUrl(video.id) }
+                : { platform: 'tiktok', driver: 'tiktok', id: video.id };
+        share = `TikTok link opened as ${video.kind === 'photo' ? 'photo post' : 'video'} ${video.id} before loading`;
+        add(`TikTok link opened as ${video.kind === 'photo' ? 'photo post' : 'video'} ${video.id}`);
       } else {
         share = "couldn't read the TikTok link first, loaded its page as it is";
         add("Couldn't read the TikTok link first, loading its page as it is");
@@ -263,19 +346,19 @@ export default function StreamTestScreen() {
     }
     setFacts({ ...NO_FACTS, share });
     const code = next.platform === 'instagram' ? instagramCode(next.url) : null;
-    setPostUrl(
+    const own =
       next.platform === 'instagram'
         ? code
           ? instagramPageUrl(code, 'post')
           : next.url
         : next.platform === 'tiktok'
-          ? videoPage && tiktokId(videoPage)
+          ? videoPage && tiktokPost(videoPage)
             ? videoPage
-            : link && tiktokId(link)
+            : link && tiktokPost(link)
               ? (link.split(/[?#]/)[0] ?? link)
               : `https://www.tiktok.com/@/video/${next.id}`
-          : link,
-    );
+          : link;
+    setPostUrl(own);
     loadAt.current = Date.now();
     setSource(next);
     setLoadKey((k) => k + 1);
@@ -289,9 +372,65 @@ export default function StreamTestScreen() {
             : next.platform === 'tiktok' && next.url.includes('/player/v1/')
               ? "TikTok's player, opened directly"
               : 'its own page';
-    add(`Loading ${next.platform} through ${where}${pageShown && next.driver === 'generic' ? ', with its page showing' : ''}`);
-    if (next.platform === 'tiktok') void checkTikTokInfo(id, next.id, [videoPage, link]);
+    add(
+      next.driver === 'photos'
+        ? 'This TikTok is a photo post: reading its pictures from TikTok’s page'
+        : `Loading ${next.platform} through ${where}${pageShown && next.driver === 'generic' ? ', with its page showing' : ''}`,
+    );
+    if (next.platform === 'tiktok') {
+      void checkTikTokInfo(id, next.id, [videoPage, link]);
+      if (own) void checkTikTokPage(id, own);
+    }
+    if (code) void checkEmbed(id, code.code);
   };
+
+  /** TikTok's page, read by the phone the way a link preview reads it: caption, coach's picture, a photo post's pictures. */
+  const checkTikTokPage = async (id: number, url: string) => {
+    const began = Date.now();
+    const { page: read, line } = await readTikTokPage(url);
+    if (id !== loadId.current) return;
+    note({ ttPage: `read by the phone: ${line}, ${Date.now() - began} ms` });
+    add(`TikTok’s page, read by the phone: ${line}`);
+    if (read) setTtPage((p) => fillTikTok(p, read));
+    if (read?.caption || read?.photos) return;
+    // Nothing to make a workout from: read it in the background as a browser would.
+    setReadUrl(url);
+    add('Reading TikTok’s page in the background instead…');
+  };
+
+  /** The post's public embed page, read by the phone: a carousel's pictures and the coach's picture, should the post's own page not give them. */
+  const checkEmbed = async (id: number, code: string) => {
+    const began = Date.now();
+    const { data, line } = await readInstagramEmbed(code);
+    if (id !== loadId.current) return;
+    note({ embed: `${line}, ${Date.now() - began} ms` });
+    add(`The post’s embed page, read by the phone: ${line}`);
+    if (data) setEmbedPost(data);
+  };
+
+  /** What TikTok's page says when it's read in the background. */
+  const onReader = (m: StreamMessage) => {
+    if (m.type === 'data') {
+      const found = tiktokFromTexts(m.texts);
+      if (!found) return add(`TikTok’s page in the background sent data we couldn’t read (${fromWhere(m.from)})`);
+      setTtPage((p) => fillTikTok(p, found));
+      note({ ttPage: `read in the background: ${describeTikTok(found)}` });
+      add(`TikTok’s page in the background: ${describeTikTok(found)}`);
+      if (found.caption || found.photos) setReadUrl(null);
+    } else if (m.type === 'meta') {
+      setTtPage((p) => fillTikTok(p, { preview: m.description, previewImage: m.image ?? null }));
+      if (m.description) add(`TikTok’s page in the background has a preview caption (${m.description.length} characters)`);
+    } else if (m.type === 'log' || m.type === 'error') add(`TikTok’s page in the background: ${m.message}`);
+  };
+
+  useEffect(() => {
+    if (!readUrl) return;
+    const timer = setTimeout(() => {
+      setReadUrl(null);
+      add('Stopped reading TikTok’s page in the background');
+    }, READ_PAGE_MS);
+    return () => clearTimeout(timer);
+  }, [readUrl]);
 
   /** TikTok's public embed info: the caption and cover image an import and a card could use without TikTok's video. */
   const checkTikTokInfo = async (id: number, video: string, links: (string | null)[]) => {
@@ -448,10 +587,34 @@ export default function StreamTestScreen() {
         }
         if (ask?.includes('cookies')) setAsk(null);
         return add('Cookie question answered');
-      case 'needs-tap':
+      case 'needs-tap': {
+        // A post of pictures has nothing to start.
+        if (photoPost) return;
+        // The post's data names its video: our own player can open it without the page playing it.
+        const named = post?.video;
+        if (named && !ownUrlRef.current) {
+          add('Couldn’t start it without a tap, but the post’s data names its video: opening that in our own player');
+          return openOwn(named);
+        }
         note({ tapAsked: true });
         showPage('Tap the video in the page once to start it.');
         return add("Couldn't start it without a tap: showing the page so you can tap it");
+      }
+      case 'data': {
+        if (source?.platform === 'tiktok') return onReader(m);
+        const code = (postUrl ? instagramCode(postUrl)?.code : null) ?? (source?.platform === 'instagram' ? source.id : null);
+        const read = postFromTexts(m.texts, code);
+        if (!read) return;
+        setPagePost((p) => morePost(p, read));
+        const line = describePost(read);
+        if (line === postLine.current) return;
+        postLine.current = line;
+        note({ post: `${line}, from ${fromWhere(m.from)}` });
+        return add(`The post’s page has its data (${fromWhere(m.from)}): ${line}`);
+      }
+      case 'avatars':
+        setShownAvatars(m.list);
+        return add(`The post’s page shows ${m.list.length === 1 ? 'a profile picture' : `${m.list.length} profile pictures`}: ${m.list.map((a) => a.alt).join('; ').slice(0, 160)}`);
       case 'page': {
         const path = m.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] ?? '';
         if (/^\/(accounts\/login|challenge)/.test(path)) {
@@ -468,6 +631,7 @@ export default function StreamTestScreen() {
         return;
       }
       case 'meta':
+        if (source?.platform === 'tiktok') setTtPage((p) => fillTikTok(p, { preview: m.description, previewImage: m.image ?? null }));
         setPageMeta({ title: m.title, description: m.description });
         note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
         return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
@@ -525,56 +689,78 @@ export default function StreamTestScreen() {
 
   /**
    * Makes a workout of the post the way an import does, without keeping its video: the server gets the
-   * caption and stills from our own player (TikTok: its caption only), and the workout streams the post.
-   * Then the usual import progress and review screen take over.
+   * caption and stills from our own player (TikTok: its caption only; a post of pictures: its photos), and
+   * the workout streams the post. The cover and the coach's picture are kept on the phone. Then the usual
+   * import progress and review screen take over.
    */
   const saveAsWorkout = async () => {
     if (!source || !postUrl || saving) return;
     if (!canImport(account)) return getMore(account);
-    const tiktok = source.platform === 'tiktok';
     const frames: { uri: string; t: number }[] = [];
     const marks: { uri: string; t: number }[] = [];
+    const photos: { uri: string }[] = [];
     let cover: string | null = null;
+    let avatar: string | null = null;
     try {
       let caption: string | null;
       let title: string | null = null;
-      let handle: string | null;
-      let duration: number | null;
+      let handle = coachHandle;
+      let duration: number | null = null;
+      let tt = ttPage;
       if (tiktok) {
         setSaving('Reading the caption…');
-        caption = ttInfo?.caption ?? pageMeta.description;
-        let image = ttInfo?.cover ?? null;
-        if (!caption || !image) {
-          // TikTok's embed info gave nothing: the video's page itself, as a link preview reads it.
-          try {
-            const res = await fetch(postUrl, { headers: { Accept: 'text/html' } });
-            const html = await res.text();
-            const fromPage = captionFromHtml(html);
-            const picture = imageFromHtml(html);
-            add(`TikTok page for the import: ${res.status}, ${fromPage ? `caption ${fromPage.length} characters` : 'no caption'}, ${picture ? 'a cover' : 'no cover'}`);
-            caption ??= fromPage;
-            image ??= picture;
-          } catch (e) {
-            add(`Couldn't read the TikTok page: ${(e as Error).message}`);
+        if (!ttInfo?.caption && !tt?.caption && !tt?.photos) {
+          // Nothing from TikTok yet: its page once more, as a link preview reads it.
+          const { page: read, line } = await readTikTokPage(postUrl);
+          add(`TikTok’s page for the import: ${line}`);
+          if (read) {
+            tt = fillTikTok(tt, read);
+            setTtPage(tt);
           }
         }
-        if (!caption) throw new Error('TikTok gave no caption to make the workout from');
-        handle = tiktokHandle(postUrl) ?? ttInfo?.author ?? null;
-        duration = status.d || null;
+        caption = ttInfo?.caption ?? tt?.caption ?? tt?.preview ?? pageMeta.description;
+        handle = tiktokHandle(postUrl) ?? tt?.handle ?? ttInfo?.author ?? null;
+      } else {
+        caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
+        title = pageMeta.title;
+      }
+      // A post of pictures: its photos, read once for the import (the first one stays, as the cover).
+      const shots = tiktok ? (tt?.photos ?? []) : pictures;
+      const ofPictures = tiktok ? source.driver === 'photos' || shots.length > 0 : photoPost;
+      const kinds: SourceItem[] | null = !ofPictures ? null : tiktok ? shots.map(() => ({ kind: 'photo' })) : items;
+      if (tiktok && !caption && !shots.length) throw new Error('TikTok gave no caption to make the workout from');
+      if (ofPictures) {
+        if (!shots.length) throw new Error('The post’s photos aren’t known yet: wait a moment and try again');
+        setSaving('Reading the photos…');
+        const began = Date.now();
+        for (const url of shots.slice(0, MAX_PHOTOS)) {
+          try {
+            photos.push({ uri: await jpegFromWeb(url, 512) });
+          } catch (e) {
+            add(`A photo didn’t load: ${(e as Error).message}`);
+          }
+        }
+        add(`Read ${photos.length} of ${Math.min(shots.length, MAX_PHOTOS)} photos for the import in ${Date.now() - began} ms`);
+        if (!photos.length && !caption) throw new Error('The post’s photos didn’t load');
+        try {
+          cover = await keepPicture(shots[0]!, 'covers', 720);
+        } catch (e) {
+          add(`The cover didn’t save: ${(e as Error).message}`);
+        }
+      } else if (tiktok) {
+        duration = status.d || tt?.duration || null;
+        const image = ttInfo?.cover ?? tt?.cover ?? tt?.previewImage ?? null;
         if (image) {
           try {
-            cover = await keepDownload(image, 'covers', `${uid()}.jpg`);
+            cover = await keepPicture(image, 'covers', 720);
           } catch (e) {
-            add(`TikTok's cover didn't save: ${(e as Error).message}`);
+            add(`TikTok’s cover didn’t save: ${(e as Error).message}`);
           }
         }
       } else {
         if (!ownReady) throw new Error('Wait until our own player has the video');
         duration = own.duration || status.d || null;
         if (!duration) throw new Error('The video has no length yet');
-        caption = instagramCaption(pageMeta.description);
-        title = pageMeta.title;
-        handle = instagramHandle(pageMeta.description);
         setSaving('Taking stills…');
         const began = Date.now();
         const stills = await own.generateThumbnailsAsync(streamFrameTimes(duration), { maxWidth: 512 });
@@ -594,14 +780,33 @@ export default function StreamTestScreen() {
         const [big] = await own.generateThumbnailsAsync([Math.min(1.5, duration / 2)], { maxWidth: 720 });
         if (big) cover = await keepFile(await jpeg(big, 0.8), 'covers', `${uid()}.jpg`);
       }
+      // The coach's picture, kept on the phone with the workout: their initials show without it.
+      setSaving('Getting the coach’s picture…');
+      let picture = tiktok ? (tt?.avatar ?? null) : (coach?.url ?? null);
+      let from = tiktok ? 'TikTok’s page' : (coach?.from ?? '');
+      if (!picture && handle) {
+        const profile = await profilePicture(tiktok ? 'tiktok' : 'instagram', handle.replace(/^@/, ''));
+        add(`The coach’s profile page, read by the phone: ${profile.line}`);
+        picture = profile.url;
+        from = 'their profile page';
+      }
+      if (picture) {
+        try {
+          avatar = await keepPicture(picture, 'avatars', 320);
+          add(`Kept the coach’s picture, from ${from}`);
+        } catch (e) {
+          add(`The coach’s picture didn’t save: ${(e as Error).message}`);
+        }
+      } else add('Found no picture of the coach: the workout shows their initials');
       setSaving('Sending…');
-      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, thumbnailUrl: cover });
-      add(`Saving as a workout: the server is reading the ${frames.length ? `caption and ${frames.length} stills` : 'caption'}`);
+      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, photos, thumbnailUrl: cover, avatarUrl: avatar, items: kinds });
+      add(`Saving as a workout: the server is reading the ${frames.length ? `caption and ${frames.length} stills` : photos.length ? `caption and ${photos.length} photos` : 'caption'}`);
       // The review screen can play straight away with the address this screen already found.
-      if (!tiktok && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
+      if (!tiktok && !ofPictures && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
       router.replace({ pathname: '/import', params: { workout: workoutId } });
     } catch (e) {
       dropFile(cover);
+      dropFile(avatar);
       if (e instanceof ApiError && e.code === 'allowance') {
         const latest = (e.body.account as Account | undefined) ?? account;
         if (e.body.account) setAccount(e.body.account as Account);
@@ -609,7 +814,7 @@ export default function StreamTestScreen() {
         getMore(latest);
       } else add(`Couldn't save it as a workout: ${(e as Error).message}`);
     } finally {
-      for (const f of [...frames, ...marks]) discard(f.uri);
+      for (const f of [...frames, ...marks, ...photos]) discard(f.uri);
       setSaving(null);
     }
   };
@@ -640,7 +845,11 @@ export default function StreamTestScreen() {
       `Our own player: ${facts.own}; film strip ${facts.strip}; address works until ${facts.expires}`,
       `Watching: ${onOwn ? 'our own player' : 'the page'}, ${fmt(clock.t)} of ${clock.d ? fmt(clock.d) : 'unknown'}`,
       `Caption from the page: ${facts.caption}`,
-      ...(source?.platform === 'tiktok' ? [`TikTok embed info: ${facts.info}`, `TikTok cover image: ${facts.cover}`] : []),
+      `Post: ${postLabel}`,
+      `Coach picture: ${coach ? `found on ${coach.from}` : 'not found yet'}${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}`,
+      ...(tiktok
+        ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`]
+        : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
       `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
@@ -651,17 +860,28 @@ export default function StreamTestScreen() {
   };
 
   const covered = !!source && generic && !pageShown && !ask && !onOwn && !pageVideo;
-  const coverState = !ttInfo
-    ? facts.info === NO_FACTS.info
+  const ttCover = ttInfo?.cover ?? ttPage?.cover ?? ttPage?.previewImage ?? null;
+  const ttCaption = ttInfo?.caption ? { text: ttInfo.caption, from: 'TikTok’s embed info' } : ttPage?.caption ? { text: ttPage.caption, from: 'TikTok’s page data' } : ttPage?.preview ? { text: ttPage.preview, from: 'TikTok’s page preview' } : null;
+  const coverState = !ttCover
+    ? facts.info === NO_FACTS.info || facts.ttPage === NO_FACTS.ttPage
       ? 'Asking TikTok…'
-      : 'No answer'
-    : !ttInfo.cover
-      ? 'No cover'
-      : facts.cover.startsWith('shown')
-        ? 'Cover shown'
-        : facts.cover.startsWith('refused')
-          ? 'Cover refused'
-          : 'Loading the cover…';
+      : 'No cover'
+    : facts.cover.startsWith('shown')
+      ? 'Cover shown'
+      : facts.cover.startsWith('refused')
+        ? 'Cover refused'
+        : 'Loading the cover…';
+  const postLabel = tiktok
+    ? source?.driver === 'photos' || ttPage?.photos?.length
+      ? `Photo post, ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}`
+      : 'Video'
+    : !post
+      ? 'Reading it…'
+      : !post.items
+        ? 'One video'
+        : post.items.length === 1
+          ? 'One photo'
+          : `Carousel of ${post.items.length}`;
   const coverText = !status.ready ? 'Getting the video from the post…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The post’s page is loaded. Show it with the button above.';
 
   return (
@@ -728,8 +948,10 @@ export default function StreamTestScreen() {
         ) : null}
 
         <View className="overflow-hidden rounded-3xl bg-black" style={{ height: 460 }}>
-          {source ? (
-            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} />
+          {source?.driver === 'photos' ? (
+            <Pictures urls={pictures} empty="Reading the photo post from TikTok’s page…" />
+          ) : source ? (
+            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} read />
           ) : (
             <View className="flex-1 items-center justify-center px-8">
               <AppText variant="body" className="text-center text-white/70">
@@ -737,7 +959,11 @@ export default function StreamTestScreen() {
               </AppText>
             </View>
           )}
-          {covered ? (
+          {covered && photoPost ? (
+            <View style={StyleSheet.absoluteFill} className="bg-black">
+              <Pictures urls={pictures} empty="Reading the post’s pictures…" />
+            </View>
+          ) : covered ? (
             <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black px-8">
               <AppText variant="body" className="text-center text-white/70">
                 {coverText}
@@ -766,13 +992,43 @@ export default function StreamTestScreen() {
         {source && (source.platform === 'tiktok' || source.driver === 'generic') ? (
           <Section title="Save as workout">
             <AppText variant="caption">
-              {source.platform === 'tiktok'
-                ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'
-                : 'Makes a workout from the caption and stills of our own player, like a normal import. Nothing of the video is kept: the workout streams the post.'}
+              {photoPost
+                ? `Makes a workout from the caption and the post’s ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}, like a normal import. The photos stay on ${tiktok ? 'TikTok' : 'Instagram'}: this phone keeps only the first, as the workout’s cover.`
+                : tiktok
+                  ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'
+                  : 'Makes a workout from the caption and stills of our own player, like a normal import. Nothing of the video is kept: the workout streams the post.'}
             </AppText>
-            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (source.platform !== 'tiktok' && !ownReady)}>
+            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (!tiktok && !ownReady && !photoPost)}>
               <Button.Label>{saving ?? 'Save as workout'}</Button.Label>
             </Button>
+          </Section>
+        ) : null}
+
+        {source && source.platform !== 'youtube' ? (
+          <Section title="The post" right={<AppText variant="label">{postLabel}</AppText>}>
+            <View className="flex-row items-center gap-3">
+              <CreatorAvatar creator={{ name: coachHandle?.replace(/^@/, '') ?? '?', handle: coachHandle, avatarUrl: coach?.url ?? null }} size={56} className="border-0" />
+              <AppText variant="caption" className="flex-1">
+                {coach
+                  ? `The coach’s picture, from ${coach.from}${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}. Saving keeps it on this phone with the workout.`
+                  : `No picture of the coach yet${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}. Saving also looks at their profile page; without one, the workout shows their initials.`}
+              </AppText>
+            </View>
+            {!tiktok && post?.items && post.items.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                {post.items.map((item, i) => (
+                  <View key={`${i}-${item.image}`} className="gap-1">
+                    {item.image ? <Image source={{ uri: item.image }} style={{ width: 72, height: 96, borderRadius: 12 }} contentFit="cover" /> : <View style={{ width: 72, height: 96, borderRadius: 12 }} className="bg-surface" />}
+                    <AppText variant="label" className="text-[11px]">
+                      {item.kind === 'video' ? `Video${item.d ? ` ${fmt(item.d)}` : ''}` : 'Photo'}
+                    </AppText>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+            <AppText variant="caption" selectable>
+              {tiktok ? `TikTok’s page: ${facts.ttPage}` : `From its page: ${facts.post}. Its embed page: ${facts.embed}.`}
+            </AppText>
           </Section>
         ) : null}
 
@@ -860,9 +1116,9 @@ export default function StreamTestScreen() {
 
         {source?.platform === 'tiktok' ? (
           <Section title="TikTok cover and caption" right={<AppText variant="label">{coverState}</AppText>}>
-            {ttInfo?.cover ? (
+            {ttCover ? (
               <Image
-                source={{ uri: ttInfo.cover }}
+                source={{ uri: ttCover }}
                 style={{ width: 152, height: 268, borderRadius: 20 }}
                 contentFit="cover"
                 onLoad={({ source: image }) => {
@@ -876,7 +1132,11 @@ export default function StreamTestScreen() {
               />
             ) : null}
             <AppText variant="caption" selectable>
-              {!ttInfo ? (facts.info === NO_FACTS.info ? 'Asking TikTok for its embed info…' : `No embed info: ${facts.info}`) : ttInfo.caption ? (ttInfo.caption.length > 600 ? `${ttInfo.caption.slice(0, 600)}…` : ttInfo.caption) : 'The embed info has no caption.'}
+              {ttCaption
+                ? `From ${ttCaption.from}: ${ttCaption.text.length > 600 ? `${ttCaption.text.slice(0, 600)}…` : ttCaption.text}`
+                : facts.info === NO_FACTS.info && facts.ttPage === NO_FACTS.ttPage
+                  ? 'Asking TikTok…'
+                  : `No caption yet. Embed info: ${facts.info}. TikTok’s page: ${facts.ttPage}.`}
             </AppText>
           </Section>
         ) : null}
@@ -921,7 +1181,31 @@ export default function StreamTestScreen() {
 
         <SavedVideos />
       </ScrollView>
+      {readUrl ? <PageReader key={readUrl} url={readUrl} onMessage={onReader} /> : null}
     </Screen>
+  );
+}
+
+/** A post's pictures side by side, one at a time: what the import reads for a photo post or a carousel. */
+function Pictures({ urls, empty }: { urls: string[]; empty: string }) {
+  const { width } = useWindowDimensions();
+  // The player's box: the screen less its side margins.
+  const w = width - 40;
+  if (!urls.length) {
+    return (
+      <View className="flex-1 items-center justify-center px-8">
+        <AppText variant="body" className="text-center text-white/70">
+          {empty}
+        </AppText>
+      </View>
+    );
+  }
+  return (
+    <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+      {urls.map((u, i) => (
+        <Image key={`${i}-${u}`} source={{ uri: u }} style={{ width: w, height: 460 }} contentFit="contain" />
+      ))}
+    </ScrollView>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type ComponentType, type Ref } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
-import { commandScript, GENERIC_DRIVER, tiktokPage, WRAPPER_ORIGIN, youtubePage, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
+import { CAPTURE_HOOK, commandScript, GENERIC_DRIVER, POST_READER, tiktokPage, WRAPPER_ORIGIN, youtubePage, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
 
 export type StreamPlayerHandle = { send: (c: StreamCommand) => void };
 
@@ -13,8 +13,21 @@ const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref
  * Plays a post from its own web page on the phone: nothing is downloaded or kept. The page's video
  * answers our commands (play, pause, seek, loop a clip, mute, still) and reports its time, whichever
  * site it comes from (see lib/stream). Links inside the page never take the player away from the post.
+ * `read`: also send what the page knows about the post (a carousel's pictures, the coach's picture).
  */
-export function StreamPlayer({ ref, source, onMessage, style }: { ref?: Ref<StreamPlayerHandle>; source: StreamSource; onMessage: (m: StreamMessage) => void; style?: StyleProp<ViewStyle> }) {
+export function StreamPlayer({
+  ref,
+  source,
+  onMessage,
+  style,
+  read = false,
+}: {
+  ref?: Ref<StreamPlayerHandle>;
+  source: StreamSource;
+  onMessage: (m: StreamMessage) => void;
+  style?: StyleProp<ViewStyle>;
+  read?: boolean;
+}) {
   const web = useRef<WebViewRef>(null);
   const loaded = useRef(false);
 
@@ -44,7 +57,9 @@ export function StreamPlayer({ ref, source, onMessage, style }: { ref?: Ref<Stre
       allowsFullscreenVideo={false}
       allowsLinkPreview={false}
       setSupportMultipleWindows={false}
-      injectedJavaScript={source.driver === 'generic' ? GENERIC_DRIVER : undefined}
+      // Only posts (/p/…) can be carousels: a reel's page, which plays as proven, is left exactly as it was.
+      injectedJavaScriptBeforeContentLoaded={read && source.platform === 'instagram' && /instagram\.com\/p\//.test(source.url) ? CAPTURE_HOOK : undefined}
+      injectedJavaScript={source.driver === 'generic' ? (read ? `${GENERIC_DRIVER}\n${POST_READER}` : GENERIC_DRIVER) : undefined}
       onMessage={(e) => {
         try {
           onMessage(JSON.parse(e.nativeEvent.data) as StreamMessage);

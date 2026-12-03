@@ -111,7 +111,7 @@ test('toDraft keeps clip times for a streamed post, with no video or picture of 
         steps: ['a'], cues: [], commonMistakes: [], equipment: [],
         clipStartSec: 2, clipEndSec: 6 }] }],
     },
-    { platform: 'instagram', title: null, caption: 'Legs', uploader: null, handle: 'maya.moves', duration: 30, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [], streamed: true },
+    { platform: 'instagram', title: null, caption: 'Legs', uploader: null, handle: 'maya.moves', duration: 30, videoFile: null, thumbnailFile: null, subtitles: null, frames: [{ file: 'frame_000.jpg', t: 3 }], cuts: [], streamed: true },
     { id: 'job1', url: 'https://www.instagram.com/reel/abc/' },
   );
   assert.deepEqual(draft.source, { url: 'https://www.instagram.com/reel/abc/', streamed: true, creator: draft.creators[0] });
@@ -120,6 +120,23 @@ test('toDraft keeps clip times for a streamed post, with no video or picture of 
   assert.equal(draft.creators[0]?.handle, '@maya.moves');
   assert.deepEqual(draft.blocks[0]?.exercises[0]?.clip, { start: 2, end: 6 });
   assert.equal((draft.blocks[0]?.source as { streamed?: boolean }).streamed, true);
+});
+
+test('a streamed photo post has no clips, whatever the model says: there is no video', () => {
+  const draft = toDraft(
+    {
+      isWorkout: true, notWorkoutReason: null, title: 'Legs', category: 'strength', difficulty: 'beginner',
+      creatorName: null, creatorHandle: null, equipment: [], targetMuscles: [], tips: [], assumptions: [],
+      blocks: [{ title: 'Main', kind: 'main', rounds: 3, restBetweenRoundsSec: 60, exercises: [{
+        name: 'Squat', mode: 'reps', durationSec: null, reps: 12, sets: 1, restSec: 0, perSide: false,
+        steps: ['a'], cues: [], commonMistakes: [], equipment: [],
+        clipStartSec: 0, clipEndSec: 1 }] }],
+    },
+    { platform: 'tiktok', title: null, caption: 'Legs', uploader: null, handle: 'maya.moves', duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [], streamed: true, photos: [{ file: 'photo_00.jpg' }] },
+    { id: 'job2', url: 'https://www.tiktok.com/@maya.moves/photo/7350000000000000000' },
+  );
+  assert.equal(draft.blocks[0]?.exercises[0]?.clip, null);
+  assert.equal(draft.source.streamed, true);
 });
 
 test('a streamed import is checked before anything is charged or stored', async () => {
@@ -143,6 +160,11 @@ test('a streamed import is checked before anything is charged or stored', async 
     // Marks (tiny stills for finding the cuts) need their times too, and must be JPEG.
     assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('caption', 'Legs'), f.append('marks', jpeg()), f.append('markTimes', '[]')))).error, /mark needs its time/);
     assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('caption', 'Legs'), f.append('marks', png), f.append('markTimes', '[0.1]')))).error, /Marks must be JPEG/);
+    // A carousel's photos must be JPEG, and its videos' start times a list.
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/p/abc/'), f.append('photos', png)))).error, /Photos must be JPEG/);
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/p/abc/'), f.append('caption', 'Legs'), f.append('itemStarts', '12')))).error, /videos start at/);
+    // Photos alone are enough to write a workout from.
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/p/abc/'), f.append('photos', jpeg())))).error, /Claude API key/);
     // Everything in order: it gets as far as needing a Claude key (no key in tests), so nothing ran.
     const ok = await send((f) => {
       f.append('url', 'https://www.instagram.com/reel/abc/');
@@ -154,6 +176,8 @@ test('a streamed import is checked before anything is charged or stored', async 
       f.append('marks', jpeg());
       f.append('marks', jpeg());
       f.append('markTimes', '[0.125, 0.375, 0.625]');
+      f.append('photos', jpeg());
+      f.append('itemStarts', '[3]');
     });
     assert.equal(ok.status, 400);
     assert.match(ok.error, /Claude API key/);

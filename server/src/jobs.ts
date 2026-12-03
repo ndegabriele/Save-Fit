@@ -140,7 +140,8 @@ async function runJob(id: string) {
     keys.delete(id);
     // The phone's stills were only for writing the workout: nothing of a streamed post stays here.
     if (job.stream) {
-      await Promise.all([...job.stream.frames.map((f) => rm(path.join(dir, f.file), { force: true })), rm(path.join(dir, MARKS_DIR), { recursive: true, force: true })]).catch(() => {});
+      const sent = [...job.stream.frames.map((f) => f.file), ...(job.stream.photos ?? [])];
+      await Promise.all([...sent.map((f) => rm(path.join(dir, f), { force: true })), rm(path.join(dir, MARKS_DIR), { recursive: true, force: true })]).catch(() => {});
     }
   }
 }
@@ -161,6 +162,8 @@ export function toDraft(w: ClaudeWorkout, media: Media, job: Pick<Job, 'id' | 'u
   // each exercise keeps its clip's times in that original.
   const streamed = Boolean(media.streamed);
   const files = streamed ? { streamed: true } : { videoUrl, thumbnailUrl };
+  // Clips need a video: a streamed photo post has none.
+  const timeline = Boolean(videoUrl || (streamed && media.frames.length > 0));
   const source = { url: job.url, ...files, creator, workoutTitle: w.title };
   return {
     title: w.title,
@@ -191,7 +194,7 @@ export function toDraft(w: ClaudeWorkout, media: Media, job: Pick<Job, 'id' | 'u
         cues: e.cues,
         commonMistakes: e.commonMistakes,
         equipment: e.equipment,
-        clip: (videoUrl || streamed) && e.clipStartSec != null && e.clipEndSec != null && e.clipEndSec > e.clipStartSec ? { start: e.clipStartSec, end: e.clipEndSec } : null,
+        clip: timeline && e.clipStartSec != null && e.clipEndSec != null && e.clipEndSec > e.clipStartSec ? { start: e.clipStartSec, end: e.clipEndSec } : null,
       })),
     })),
   };

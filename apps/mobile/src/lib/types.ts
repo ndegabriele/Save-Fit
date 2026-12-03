@@ -31,11 +31,22 @@ export interface Source {
    * (see lib/stream-video), and clips are times in that original.
    */
   streamed?: boolean;
+  /**
+   * A streamed carousel's or photo post's pictures and videos, in order. Their pictures stay on the
+   * platform: an import reads them once, and the workout keeps only its cover.
+   */
+  items?: SourceItem[] | null;
   thumbnailUrl?: string | null;
   creator?: Creator | null;
   /** Title of the workout the block came from (for merged workouts). */
   workoutTitle?: string | null;
   workoutId?: string | null;
+}
+
+/** One picture or video of a streamed post (a video's length in seconds). */
+export interface SourceItem {
+  kind: 'photo' | 'video';
+  d?: number | null;
 }
 
 export interface Exercise {

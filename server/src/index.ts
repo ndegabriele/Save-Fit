@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
-import { detectPlatform, isHandle, MARKS_DIR, markFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
+import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
@@ -107,16 +107,18 @@ const MAX_FRAME_BYTES = 2 * 1024 * 1024;
 /** Marks: tiny stills, several a second, only for finding where the video cuts (never sent to Claude). */
 const MAX_STREAM_MARKS = Number(process.env.MAX_STREAM_MARKS || 400);
 const MAX_MARK_BYTES = 64 * 1024;
+/** A carousel's or photo post's pictures (Instagram allows 20, TikTok 35: the first 20 are plenty). */
+const MAX_STREAM_PHOTOS = Number(process.env.MAX_STREAM_PHOTOS || 20);
 const isJpeg = (b: Buffer) => b[0] === 0xff && b[1] === 0xd8;
-/** A JSON list of times in the video, or null when it isn't one. */
-const timesOf = (raw: string, count: number): number[] | null => {
+/** A JSON list of times in the video (of `count` times, when given), or null when it isn't one. */
+const timesOf = (raw: string, count?: number): number[] | null => {
   let times: unknown;
   try {
     times = JSON.parse(raw || '[]');
   } catch {
     return null;
   }
-  if (!Array.isArray(times) || times.length !== count || times.some((t) => typeof t !== 'number' || !Number.isFinite(t) || t < 0)) return null;
+  if (!Array.isArray(times) || (count !== undefined && times.length !== count) || times.some((t) => typeof t !== 'number' || !Number.isFinite(t) || t < 0)) return null;
   return times as number[];
 };
 
@@ -124,7 +126,10 @@ const timesOf = (raw: string, count: number): number[] | null => {
  * A post the phone streams instead of the server downloading it, as form data: "url" (the post),
  * "caption", "title", "handle", "duration", "text" (the user's notes), and stills the phone took from
  * its own player ("frames", JPEG files, with their times in the video as a JSON array in "times").
- * The server never fetches the video, and deletes the stills once the workout is written.
+ * Marks ("marks" + "markTimes") are tiny stills for finding the camera cuts. A carousel or photo post
+ * also sends its pictures ("photos", JPEG, in order), and a carousel with several videos the times the
+ * second, third… video start at in the one timeline its stills use ("itemStarts", a JSON array).
+ * The server never fetches the video, and deletes everything the phone sent once the workout is written.
  */
 app.post('/v1/imports/stream', async (c) => {
   const body = await c.req.parseBody({ all: true }).catch(() => null);
@@ -142,16 +147,23 @@ app.post('/v1/imports/stream', async (c) => {
   if (markFiles.some((f) => f.size > MAX_MARK_BYTES)) return c.json({ error: 'A mark is too big.' }, 413);
   const markTimes = timesOf(field('markTimes'), markFiles.length);
   if (!markTimes) return c.json({ error: 'Each mark needs its time in the video.' }, 400);
+  const photoFiles = ([] as unknown[]).concat(body.photos ?? []).filter((f): f is File => f instanceof File);
+  if (photoFiles.length > MAX_STREAM_PHOTOS) return c.json({ error: `Send at most ${MAX_STREAM_PHOTOS} photos.` }, 400);
+  if (photoFiles.some((f) => f.size > MAX_FRAME_BYTES)) return c.json({ error: 'A photo is too big.' }, 413);
+  const starts = timesOf(field('itemStarts'));
+  if (!starts || starts.length > MAX_STREAM_PHOTOS) return c.json({ error: 'Send the times the carousel’s videos start at as a list.' }, 400);
   const bytes = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
   // JPEG only: the stills go to Claude as image/jpeg.
   if (!bytes.every(isJpeg)) return c.json({ error: 'Stills must be JPEG images.' }, 400);
   const markBytes = await Promise.all(markFiles.map(async (f) => Buffer.from(await f.arrayBuffer())));
   if (!markBytes.every(isJpeg)) return c.json({ error: 'Marks must be JPEG images.' }, 400);
+  const photoBytes = await Promise.all(photoFiles.map(async (f) => Buffer.from(await f.arrayBuffer())));
+  if (!photoBytes.every(isJpeg)) return c.json({ error: 'Photos must be JPEG images.' }, 400);
   // In time order, the order ffmpeg reads them in.
   const marks = markTimes.map((t, i) => ({ t: Math.round(t * 100) / 100, bytes: markBytes[i]! })).sort((a, b) => a.t - b.t);
   const caption = field('caption').slice(0, 10_000) || null;
   const text = field('text').slice(0, 10_000) || null;
-  if (!caption && !text && !files.length) return c.json({ error: 'Send the caption or some stills.' }, 400);
+  if (!caption && !text && !files.length && !photoFiles.length) return c.json({ error: 'Send the caption or some stills.' }, 400);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
   if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
   const duration = Number(field('duration'));
@@ -165,9 +177,12 @@ app.post('/v1/imports/stream', async (c) => {
     duration: Number.isFinite(duration) && duration > 0 ? duration : null,
     frames,
     marks: marks.length ? marks.map((m) => m.t) : undefined,
+    photos: photoBytes.length ? photoBytes.map((_, i) => photoFile(i)) : undefined,
+    itemStarts: starts.length ? [...starts].sort((a, b) => a - b) : undefined,
   };
   const write = async (dir: string) => {
     await Promise.all(frames.map((f, i) => writeFile(path.join(dir, f.file), bytes[i]!)));
+    await Promise.all(photoBytes.map((b, i) => writeFile(path.join(dir, photoFile(i)), b)));
     if (marks.length) {
       await mkdir(path.join(dir, MARKS_DIR), { recursive: true });
       await Promise.all(marks.map((m, i) => writeFile(path.join(dir, markFile(i)), m.bytes)));

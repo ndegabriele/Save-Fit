@@ -5,7 +5,9 @@ import {
   commandScript,
   dropStreamAddresses,
   firstLink,
+  CAPTURE_HOOK,
   GENERIC_DRIVER,
+  POST_READER,
   imageFromHtml,
   instagramCaption,
   instagramCode,
@@ -27,7 +29,9 @@ import {
   tiktokInfoPages,
   tiktokInfoUrl,
   tiktokPage,
+  tiktokPhotoId,
   tiktokPlayerUrl,
+  tiktokPost,
   tiktokUri,
   withStreamVideo,
   youtubePage,
@@ -132,9 +136,17 @@ test('a TikTok plays in its official player, or from its own page when asked', (
 
 test('a TikTok short link resolves through its redirect, or the id in its page', async () => {
   const redirected = async () => ({ url: 'https://www.tiktok.com/@coach/video/7301234567890123456?_r=1&_t=abc', text: async () => '' });
-  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', redirected), { id: '7301234567890123456', url: 'https://www.tiktok.com/@coach/video/7301234567890123456' });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', redirected), { kind: 'video', id: '7301234567890123456', url: 'https://www.tiktok.com/@coach/video/7301234567890123456' });
   const inPage = async () => ({ url: 'https://vm.tiktok.com/ZNdAbC123/', text: async () => '{"canonical":"https:\\u002F\\u002Fwww.tiktok.com\\u002F@coach\\u002Fvideo\\u002F7301234567890123456"}' });
-  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', inPage), { id: '7301234567890123456', url: 'https://vm.tiktok.com/ZNdAbC123/' });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', inPage), { kind: 'video', id: '7301234567890123456', url: 'https://vm.tiktok.com/ZNdAbC123/' });
+  // A photo post: its own address, not the videos the page links to.
+  const photo = async () => ({ url: 'https://www.tiktok.com/@coach/photo/7301234567890123999?_r=1', text: async () => '' });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', photo), { kind: 'photo', id: '7301234567890123999', url: 'https://www.tiktok.com/@coach/photo/7301234567890123999' });
+  const named = async () => ({
+    url: 'https://vm.tiktok.com/ZNdAbC123/',
+    text: async () => '<meta property="og:url" content="https://www.tiktok.com/@coach/photo/7301234567890123999"><a href="https://www.tiktok.com/@other/video/7301234567890000001">',
+  });
+  assert.deepEqual(await resolveTikTokShort('https://vm.tiktok.com/ZNdAbC123/', named), { kind: 'photo', id: '7301234567890123999', url: 'https://www.tiktok.com/@coach/photo/7301234567890123999' });
   const offline = async () => {
     throw new Error('offline');
   };
@@ -165,7 +177,7 @@ test("TikTok's embed info gives the caption, cover and author, from the first pa
   assert.equal(asked[0], tiktokInfoUrl('https://www.tiktok.com/@coach/video/1'));
   // What it did say is kept, so a test on the phone shows why.
   const empty = async () => answer(200, { title: '', provider_name: 'TikTok' });
-  assert.deepEqual(await tiktokInfo(['https://a/'], empty), { info: null, tried: ['https://a/: answered with no caption or cover ({"title":"","provider_name":"TikTok"})'] });
+  assert.deepEqual(await tiktokInfo(['https://a/'], empty), { info: null, tried: ['https://a/: answered with no caption or cover (it has title, provider_name)'] });
   const page = async () => answer(200, '<html>Verify you are human</html>');
   assert.deepEqual(await tiktokInfo(['https://a/'], page), { info: null, tried: ['https://a/: answered with something other than JSON (<html>Verify you are human</html>)'] });
   const offline = async () => {
@@ -247,6 +259,8 @@ test('a streamed workout keeps the post, never the address found for it', () => 
   assert.equal(postToFind(ig), ig.url);
   assert.equal(postToFind(tt), null, 'TikTok plays in its own player: nothing to find');
   assert.equal(postToFind(ours), null, 'a video of ours is not streamed');
+  assert.equal(postToFind({ ...ig, items: [{ kind: 'photo' }, { kind: 'photo' }] }), null, 'a carousel of pictures has no video to find');
+  assert.equal(postToFind({ url: 'https://www.tiktok.com/@coach/photo/7301234567890123999', streamed: true }), null, 'a TikTok photo post has no video');
 
   const found = 'https://instagram.fmla1-1.fna.fbcdn.net/v/t50/video.mp4?oe=6750A1B2';
   const shown = withStreamVideo(ig, (post) => (post === ig.url ? found : null));
@@ -269,3 +283,25 @@ test('a streamed workout keeps the post, never the address found for it', () => 
   assert.equal(dropStreamAddresses(plain), plain, 'nothing streamed: the same workout');
 });
 
+
+test('TikTok photo posts are told apart from videos, and have no player', () => {
+  assert.equal(tiktokPhotoId('https://www.tiktok.com/@maya.moves/photo/7301234567890123999?lang=en'), '7301234567890123999');
+  assert.equal(tiktokPhotoId('https://www.tiktok.com/@maya.moves/video/7301234567890123456'), null);
+  assert.deepEqual(tiktokPost('https://www.tiktok.com/@maya.moves/photo/7301234567890123999'), { kind: 'photo', id: '7301234567890123999' });
+  assert.deepEqual(tiktokPost('https://www.tiktok.com/@maya.moves/video/7301234567890123456'), { kind: 'video', id: '7301234567890123456' });
+  assert.equal(tiktokPost('https://www.tiktok.com/@maya.moves'), null);
+  assert.equal(tiktokHandle('https://www.tiktok.com/@maya.moves/photo/7301234567890123999'), 'maya.moves');
+  assert.deepEqual(streamSource('https://www.tiktok.com/@maya.moves/photo/7301234567890123999?lang=en'), {
+    platform: 'tiktok',
+    driver: 'photos',
+    id: '7301234567890123999',
+    url: 'https://www.tiktok.com/@maya.moves/photo/7301234567890123999',
+  });
+});
+
+test('the page reader and the answer keeper are plain scripts a page can run', () => {
+  assert.doesNotThrow(() => new Function(POST_READER));
+  assert.doesNotThrow(() => new Function(CAPTURE_HOOK));
+  assert.doesNotThrow(() => new Function(`${GENERIC_DRIVER}\n${POST_READER}`));
+  assert.match(GENERIC_DRIVER, /c\.type === 'hold'/);
+});

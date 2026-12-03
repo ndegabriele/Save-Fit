@@ -117,6 +117,7 @@ How to structure it:
   - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
   - When one shot holds several moves (filmed in one take), start at the first frame that clearly shows this move and end at the last frame that clearly shows it. When unsure, keep the tighter range: a slightly shorter clip is fine, a clip with part of another move is not.
   - Leave both null if no frame shows the move on its own.
+  - Some posts are carousels: pictures labelled "Photo N of the post", and/or several videos played one after another (each video's start is a scene cut). A photo often names one exercise and its numbers, so use it, but clips only ever come from video frames: a move shown only in a photo has null clip times.
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
 - Credit the creator (creatorName, creatorHandle) from the metadata or what the video shows.
 - Every workout has the same shape, so the app can show them all the same way. Always fill every field; never leave one null or empty when it can be reasoned out:
@@ -232,10 +233,12 @@ export function describePost(media: Media, extraText: string | null, sourceUrl: 
     media.title ? `Title: ${media.title}` : null,
     media.duration ? `Video length: ${Math.round(media.duration)}s` : null,
     media.cuts.length ? `Scene cuts at (s): ${media.cuts.join(', ')}` : null,
+    media.photos?.length ? `Photos in the post: ${media.photos.length}${media.frames.length ? ', besides the video' : ', and no video'}` : null,
     media.caption ? `Caption:\n${media.caption}` : null,
     extraText ? `Text the user shared or added:\n${extraText}` : null,
     media.subtitles ? `${media.ownVideo ? 'What the user says in the video (transcribed, with times; may have typos)' : 'Spoken/subtitle text'}:\n${media.subtitles}` : null,
     media.onScreenText ? `${ON_SCREEN_HEADING}\n${media.onScreenText}` : null,
+    media.photoText ? `Text on the post's photos (may have typos):\n${media.photoText}` : null,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -261,6 +264,12 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   for (const frame of media.frames) {
     const data = (await readFile(path.join(dir, frame.file))).toString('base64');
     content.push({ type: 'text', text: `Frame at ${frame.t}s${shotLabel(frame.t, media)}` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+  }
+  // A carousel's pictures: no time in any video, so never a clip.
+  for (const [i, photo] of (media.photos ?? []).entries()) {
+    const data = (await readFile(path.join(dir, photo.file))).toString('base64');
+    content.push({ type: 'text', text: `Photo ${i + 1} of the post (a picture, not part of a video: no clip comes from it)` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
   }
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });

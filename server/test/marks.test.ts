@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { cutsFromMarks, MARKS_DIR, pickStills } from '../src/media.ts';
+import { cutsFromMarks, joinCuts, MARKS_DIR, pickStills } from '../src/media.ts';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
@@ -58,4 +58,10 @@ test('Claude sees a streamed post’s stills picked like a downloaded video’s 
 test('a picked still stays in the shot it stands for, even when one across the cut is nearer', () => {
   const picked = pickStills(stills([0.2, 1, 2, 3.2, 4.2, 5, 6, 7, 8, 9]), [3.9], 10, 4, 10);
   assert.deepEqual(picked.map((f) => f.t), [1, 3.2, 6, 9]);
+});
+
+test('where a carousel’s videos join is always a cut, and a found cut next to a join is that join', () => {
+  assert.deepEqual(joinCuts([4.2, 12.1, 20], [12]), [4.2, 12, 20]);
+  assert.deepEqual(joinCuts([], [0, 9.96, 21.5]), [10, 21.5]);
+  assert.deepEqual(joinCuts([3, 8], []), [3, 8]);
 });

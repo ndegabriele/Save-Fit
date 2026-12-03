@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertPublicUrl, safeFetch } from './net.ts';
-import { readOnScreenText } from './ocr.ts';
+import { readOnScreenText, readPhotosText } from './ocr.ts';
 import { transcribe } from './transcribe.ts';
 
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
@@ -26,6 +26,10 @@ export interface Media {
   ownVideo?: boolean;
   /** The phone streams this post: the server never had the video, only stills the phone sent. */
   streamed?: boolean;
+  /** Pictures in the post that aren't part of any video (a photo post, a carousel's photos), in order. */
+  photos?: { file: string }[];
+  /** Text printed on those pictures, read by OCR. */
+  photoText?: string | null;
 }
 
 /** What the phone sends for a post it streams: the caption and stills from its own player, never the video. */
@@ -39,7 +43,17 @@ export interface StreamedPost {
   frames: { file: string; t: number }[];
   /** Times of the marks (see cutsFromMarks), in order; mark i is saved as markFile(i). */
   marks?: number[];
+  /** A carousel's photos, saved in the job folder, in post order. */
+  photos?: string[];
+  /**
+   * A carousel with several videos: they play one after another as one timeline (like a downloaded
+   * carousel's joined video), and these are the times the second, third… start at: always cuts.
+   */
+  itemStarts?: number[];
 }
+
+/** File names of a streamed post's photos in the job folder. */
+export const photoFile = (i: number) => `photo_${String(i).padStart(2, '0')}.jpg`;
 
 /** Where a streamed job keeps the phone's marks until the workout is written. */
 export const MARKS_DIR = 'marks';
@@ -67,6 +81,13 @@ export async function cutsFromMarks(dir: string, times: number[]): Promise<numbe
     if (t > 0.5 && (cuts.length === 0 || t - cuts[cuts.length - 1]! >= 1)) cuts.push(t);
   }
   return cuts;
+}
+
+/** Cuts found in the marks plus where carousel videos join, in order; a found cut this close to a join is that join. */
+export function joinCuts(found: number[], joins: number[]): number[] {
+  const all = [...joins.filter((t) => t > 0).map((t) => Math.round(t * 10) / 10)];
+  for (const c of found) if (!all.some((j) => Math.abs(j - c) < 0.6)) all.push(c);
+  return [...new Set(all)].sort((a, b) => a - b);
 }
 
 /** Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least). */
@@ -101,10 +122,15 @@ export function pickStills<F extends { t: number }>(frames: F[], cuts: number[],
  */
 export async function readStreamedPost(post: StreamedPost, dir: string, onStage: (s: 'watching') => void): Promise<Media> {
   onStage('watching');
-  const cuts = post.marks?.length ? await cutsFromMarks(dir, post.marks) : [];
-  const frames = pickStills(post.frames, cuts, post.duration);
-  console.log(`[stream] ${post.marks?.length ?? 0} marks, ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}; Claude sees ${frames.length} of ${post.frames.length} stills`);
+  const found = post.marks?.length ? await cutsFromMarks(dir, post.marks) : [];
+  // Where one carousel video ends and the next starts is a cut for sure.
+  const cuts = joinCuts(found, post.itemStarts ?? []);
+  const photos = (post.photos ?? []).map((file) => ({ file }));
+  // A carousel's photos count toward what Claude sees, so a mixed one costs about the same.
+  const frames = pickStills(post.frames, cuts, post.duration, Math.max(8, MAX_FRAMES - photos.length));
+  console.log(`[stream] ${post.marks?.length ?? 0} marks, ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}; Claude sees ${frames.length} of ${post.frames.length} stills${photos.length ? ` and ${photos.length} photos` : ''}`);
   const onScreenText = await readOnScreenText(frames, dir, null);
+  const photoText = await readPhotosText(photos.map((p) => p.file), dir);
   return {
     platform: post.platform,
     title: post.title,
@@ -119,6 +145,8 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     cuts,
     onScreenText,
     streamed: true,
+    photos,
+    photoText,
   };
 }
 

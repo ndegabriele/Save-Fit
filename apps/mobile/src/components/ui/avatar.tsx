@@ -1,6 +1,7 @@
 import { grid } from '@/lib/grid';
 import { Image } from 'expo-image';
 import { cn } from 'heroui-native';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
@@ -16,6 +17,13 @@ function hash(s: string): number {
   return Math.abs(h);
 }
 
+/** The coach's picture to show, or null for their initials: none saved, or it didn't load (a picture kept on a phone the workout was copied from). */
+function usePicture(path: string | null | undefined): [string | null, () => void] {
+  const src = mediaUrl(path);
+  const [failed, setFailed] = useState<string | null>(null);
+  return [src && src !== failed ? src : null, () => setFailed(src)];
+}
+
 export function initials(creator: Creator): string {
   const base = (creator.name || creator.handle || '?').replace(/^@/, '').trim();
   const parts = base.split(/[\s._-]+/).filter(Boolean);
@@ -24,7 +32,7 @@ export function initials(creator: Creator): string {
 
 /** Round profile picture of a coach; falls back to coloured initials. */
 export function CreatorAvatar({ creator, size = 32, className }: { creator: Creator; size?: number; className?: string }) {
-  const src = mediaUrl(creator.avatarUrl);
+  const [src, failed] = usePicture(creator.avatarUrl);
   const i = hash((creator.handle || creator.name || '').toLowerCase()) % FILLS.length;
   return (
     <View
@@ -34,7 +42,7 @@ export function CreatorAvatar({ creator, size = 32, className }: { creator: Crea
       importantForAccessibility="no-hide-descendants"
     >
       {src ? (
-        <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} />
+        <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} onError={failed} />
       ) : (
         <AppText className={cn('font-semibold', INKS[i])} style={{ fontSize: Math.round(size * 0.38) }}>
           {initials(creator)}
@@ -115,8 +123,8 @@ export function CreatorRow({
  */
 export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators: Creator[]; onMedia?: boolean; inkClass?: string; size?: number }) {
   const first = creators[0];
+  const [src, failed] = usePicture(first?.avatarUrl);
   if (!first) return null;
-  const src = mediaUrl(first.avatarUrl);
   const i = hash((first.handle || first.name || '').toLowerCase()) % FILLS.length;
   const name = first.name || first.handle?.replace(/^@/, '') || 'Coach';
   const extra = creators.length - 1;
@@ -127,7 +135,7 @@ export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators
         style={{ width: size, height: size }}
       >
         {src ? (
-          <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} />
+          <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} onError={failed} />
         ) : (
           <AppText variant="number" className={onMedia ? 'text-white' : (inkClass ?? INKS[i])} style={{ fontSize: grid(size * 0.36), lineHeight: grid(size * 0.44) }}>
             {initials(first)}

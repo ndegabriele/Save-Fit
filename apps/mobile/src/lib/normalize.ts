@@ -1,4 +1,4 @@
-import type { Block, BlockKind, Category, Difficulty, Exercise, Workout } from './types';
+import type { Block, BlockKind, Category, Creator, Difficulty, Exercise, Workout } from './types';
 
 /**
  * Every imported workout has the same shape, so every workout page looks the same.
@@ -144,5 +144,19 @@ export function normalizeDraft(
     error: null,
     updatedAt: now,
     timesCompleted: base.timesCompleted ?? 0,
+  };
+}
+
+/**
+ * The workout with a picture for each of its coaches who has none: one the phone kept for a streamed
+ * post (the server never asks the platform for it). A coach's own picture is never replaced.
+ */
+export function withAvatar(w: Workout, avatarUrl: string): Workout {
+  const give = (c: Creator): Creator => (c.avatarUrl ? c : { ...c, avatarUrl });
+  return {
+    ...w,
+    creators: w.creators.map(give),
+    source: w.source?.creator ? { ...w.source, creator: give(w.source.creator) } : w.source,
+    blocks: w.blocks.map((b) => (b.source?.creator ? { ...b, source: { ...b.source, creator: give(b.source.creator) } } : b)),
   };
 }

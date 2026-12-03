@@ -5,12 +5,12 @@ import { persist } from 'zustand/middleware';
 import { debouncedJSONStorage } from './persist';
 import { uid } from './id';
 import { mergeWorkouts } from './merge';
-import { mergeSides, normalizeDraft, type WorkoutDraft } from './normalize';
+import { mergeSides, normalizeDraft, withAvatar, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
 import { dropStreamAddresses } from './stream';
 import { dropFile, LOCAL } from './local-files';
 import { STARTER_LINKS } from './starter-links';
-import type { Exercise, Session, Workout } from './types';
+import type { Exercise, Session, SourceItem, Workout } from './types';
 import { snapTime, type Plan } from './plan';
 
 export interface Settings {
@@ -54,7 +54,14 @@ interface State {
   /** Adds back any sample workout that isn't in the library; returns how many. */
   addMissingSamples: () => number;
   /** `stream`: the post plays from the original (never a copy of ours), with a picture the phone took. */
-  addProcessing: (input: { url?: string | null; text?: string | null; jobId: string; uploadJobId?: string | null; stream?: { thumbnailUrl?: string | null } | null }) => string;
+  addProcessing: (input: {
+    url?: string | null;
+    text?: string | null;
+    jobId: string;
+    uploadJobId?: string | null;
+    /** A streamed post: the cover and the coach's picture kept on this phone, and a carousel's items. */
+    stream?: { thumbnailUrl?: string | null; avatarUrl?: string | null; items?: SourceItem[] | null } | null;
+  }) => string;
   completeImport: (id: string, draft: WorkoutDraft) => void;
   failImport: (id: string, error: string) => void;
   setStage: (id: string, stage: string) => void;
@@ -136,7 +143,16 @@ export const useStore = create<State>()(
           blocks: [],
           tips: [],
           assumptions: [],
-          source: stream ? { url: url ?? null, streamed: true, thumbnailUrl: stream.thumbnailUrl ?? null } : { url: url ?? null },
+          // The coach's picture waits in the source until the import names the coach (completeImport).
+          source: stream
+            ? {
+                url: url ?? null,
+                streamed: true,
+                thumbnailUrl: stream.thumbnailUrl ?? null,
+                ...(stream.items?.length ? { items: stream.items } : {}),
+                ...(stream.avatarUrl ? { creator: { name: '', avatarUrl: stream.avatarUrl } } : {}),
+              }
+            : { url: url ?? null },
           sharedText: text ?? null,
           uploadJobId: uploadJobId ?? null,
           status: 'processing',
@@ -151,7 +167,12 @@ export const useStore = create<State>()(
       },
 
       completeImport: (id, draft) =>
-        get().update(id, (w) => ({ ...normalizeDraft(draft, w, uid, Date.now()), needsReview: true })),
+        get().update(id, (w) => {
+          const done = normalizeDraft(draft, w, uid, Date.now());
+          // A streamed post's coach picture was kept on this phone: the server never asks the platform for it.
+          const kept = w.source?.streamed ? w.source.creator?.avatarUrl : null;
+          return { ...(kept ? withAvatar(done, kept) : done), needsReview: true };
+        }),
 
       failImport: (id, error) =>
         get().update(id, (w) => ({ ...w, status: 'failed', error, jobId: null, updatedAt: Date.now() })),
@@ -281,7 +302,10 @@ function stripOld(e: Exercise): Exercise {
   return Object.fromEntries(Object.entries(e).filter(([k]) => !OLD_FIELDS.includes(k))) as unknown as Exercise;
 }
 
-/** Files of a workout's kept on this phone (streamed posts' covers). */
+/** Files of a workout's kept on this phone (streamed posts' covers and coaches' pictures). */
 function keptFiles(w: Workout): string[] {
-  return [w.source, ...w.blocks.map((b) => b.source)].map((s) => s?.thumbnailUrl).filter((p): p is string => Boolean(p?.startsWith(LOCAL)));
+  const sources = [w.source, ...w.blocks.map((b) => b.source)];
+  return [...sources.map((s) => s?.thumbnailUrl), ...sources.map((s) => s?.creator?.avatarUrl), ...w.creators.map((c) => c.avatarUrl)].filter((p): p is string =>
+    Boolean(p?.startsWith(LOCAL)),
+  );
 }

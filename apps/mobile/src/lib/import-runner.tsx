@@ -3,6 +3,7 @@ import { ensureAccount } from './account';
 import { getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
 import { haptic, play } from './feedback';
 import { useStore } from './store';
+import type { SourceItem } from './types';
 
 const POLL_MS = 2500;
 /** A job still running after this long is stuck (server crashed mid-way, laptop asleep...). */
@@ -27,14 +28,22 @@ export async function beginImport(input: { url?: string | null; text?: string | 
 }
 
 /**
- * Starts the import of a post the phone streams (its caption and stills, never the video) and adds its
- * "processing" card, which keeps the picture the phone took. The workout plays from the original post.
+ * Starts the import of a post the phone streams (its caption and stills or photos, never the video) and
+ * adds its "processing" card, which keeps the cover and the coach's picture the phone kept. The workout
+ * plays from the original post.
  */
-export async function beginStreamImport(input: StreamedPostInput & { thumbnailUrl?: string | null }): Promise<string> {
+export async function beginStreamImport(
+  input: StreamedPostInput & { thumbnailUrl?: string | null; avatarUrl?: string | null; items?: SourceItem[] | null },
+): Promise<string> {
   await ensureAccount();
   const job = await startStreamImport(input);
   void ensureAccount();
-  return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id, stream: { thumbnailUrl: input.thumbnailUrl ?? null } });
+  return useStore.getState().addProcessing({
+    url: input.url,
+    text: input.text,
+    jobId: job.id,
+    stream: { thumbnailUrl: input.thumbnailUrl ?? null, avatarUrl: input.avatarUrl ?? null, items: input.items ?? null },
+  });
 }
 
 /** Starts a failed import again. Never throws: a server that can't be reached shows on the card instead. */

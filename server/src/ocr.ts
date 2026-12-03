@@ -70,6 +70,19 @@ async function ocrImage(file: string): Promise<string[] | null> {
   return r.code === 0 ? cleanOcrLines(r.stdout) : [];
 }
 
+/** Text printed on a post's photos (a carousel's pictures), as "Photo 2: line | line". */
+export async function readPhotosText(files: string[], dir: string): Promise<string | null> {
+  if (process.env.OCR === 'off' || !files.length) return null;
+  const out: string[] = [];
+  for (const [i, file] of files.entries()) {
+    const lines = await ocrImage(path.join(dir, file));
+    if (lines === null) return null;
+    if (lines.length) out.push(`Photo ${i + 1}: ${lines.join(' | ')}`);
+  }
+  console.log(`[ocr] read ${out.length} of ${files.length} photos with text`);
+  return out.length ? out.join('\n').slice(0, MAX_CHARS) : null;
+}
+
 /**
  * On-screen text at each frame time. `video` is the downloaded video in `dir` (null for photo
  * posts, then the frame images themselves are read).
