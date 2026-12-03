@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { File as PhoneFile, UploadType } from 'expo-file-system';
 import { LOCAL, localFileUri } from './local-files';
 import type { WorkoutDraft } from './normalize';
 import { loadAiKey } from './ai-key';
@@ -105,21 +106,51 @@ export async function startUploadImport(input: { video?: LocalVideo | null; from
   const base = apiUrl();
   if (!base) throw new Error('No server configured. Add the server address in Settings.');
   const key = await loadAiKey();
-  const form = new FormData();
+  // No Content-Type: the multipart boundary is set by whoever builds the body.
+  const { 'Content-Type': _json, ...rest } = headers();
+  const sent = { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) };
   if (input.video) {
     const ext = input.video.uri.match(/\.(mp4|mov|m4v|3gp|webm)(?:\?|$)/i)?.[1]?.toLowerCase() ?? 'mp4';
-    // React Native's FormData takes a file as { uri, name, type }.
-    form.append('video', { uri: input.video.uri, name: `video.${ext}`, type: ext === 'mov' ? 'video/quicktime' : `video/${ext}` } as unknown as Blob);
-  } else if (input.fromJob) {
-    form.append('fromJob', input.fromJob);
+    // Sent straight from the file by the system, so a long video never has to fit in memory.
+    // (Expo's fetch refuses React Native's { uri, name, type } form parts.)
+    const res = await new PhoneFile(input.video.uri).upload(`${base}/v1/imports/upload`, {
+      httpMethod: 'POST',
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'video',
+      mimeType: ext === 'mov' ? 'video/quicktime' : `video/${ext}`,
+      parameters: input.text ? { text: input.text } : {},
+      headers: sent,
+    });
+    return uploadJson<ImportJob>(res);
   }
+  const form = new FormData();
+  if (input.fromJob) form.append('fromJob', input.fromJob);
   if (input.text) form.append('text', input.text);
-  // No Content-Type: fetch sets the multipart boundary itself.
-  const { 'Content-Type': _json, ...rest } = headers();
-  // A long video over Wi-Fi takes a while to send.
-  return json<ImportJob>(
-    await request(`${base}/v1/imports/upload`, { method: 'POST', headers: { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: form }, 10 * 60_000),
-  );
+  return json<ImportJob>(await request(`${base}/v1/imports/upload`, { method: 'POST', headers: sent, body: form }, 60_000));
+}
+
+/** A file upload's answer, read like json(): an ApiError when the server says no. */
+function uploadJson<T>(res: { status: number; body: string }): T {
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = JSON.parse(res.body) as Record<string, unknown>;
+  } catch {}
+  if (res.status < 200 || res.status >= 300) {
+    const message = typeof body?.error === 'string' ? body.error : `Server error (${res.status})`;
+    throw new ApiError(message, res.status, typeof body?.code === 'string' ? body.code : null, body ?? {});
+  }
+  if (!body) throw new Error('That address answered, but not like a Save Fit server.');
+  return body as T;
+}
+
+/**
+ * A file on the phone as a form part, for small files (its bytes are read into memory). The app's
+ * fetch is Expo's, which reads a part through bytes() and refuses a bare { uri, name, type }
+ * ("Unsupported FormDataPart implementation"); the uri is kept for React Native's own fetch.
+ */
+function filePart(uri: string, name: string, type: string): Blob {
+  const file = new PhoneFile(uri);
+  return { uri, name, type, bytes: () => file.bytes() } as unknown as Blob;
 }
 
 /** What the phone hands the server for a post it streams: never the video, only its caption and stills. */
@@ -152,8 +183,7 @@ export async function startStreamImport(input: StreamedPostInput): Promise<Impor
   }
   if (input.duration) form.append('duration', String(input.duration));
   const frames = input.frames ?? [];
-  // React Native's FormData takes a file as { uri, name, type }.
-  frames.forEach((f, i) => form.append('frames', { uri: f.uri, name: `frame_${i}.jpg`, type: 'image/jpeg' } as unknown as Blob));
+  frames.forEach((f, i) => form.append('frames', filePart(f.uri, `frame_${i}.jpg`, 'image/jpeg')));
   form.append('times', JSON.stringify(frames.map((f) => f.t)));
   // No Content-Type: fetch sets the multipart boundary itself.
   const { 'Content-Type': _json, ...rest } = headers();
