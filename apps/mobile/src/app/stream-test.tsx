@@ -22,8 +22,11 @@ import {
   resolveTikTokShort,
   streamExpiry,
   streamSource,
+  tiktokInfo,
+  tiktokInfoPages,
   tiktokPlayerUrl,
   type InstagramPage,
+  type TikTokInfo,
   type TikTokMode,
   type StreamClip,
   type StreamCommand,
@@ -47,6 +50,10 @@ const HOW: Record<string, string> = {
 
 const STRIP_FRAMES = 10;
 
+/** "Thu 14:05 (in 34 h)" */
+const expiresAt = (until: Date | null) =>
+  until ? `${until.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} (in ${Math.round((until.getTime() - Date.now()) / 3_600_000)} h)` : 'unknown';
+
 type Clock = { t: number; d: number; paused: boolean };
 type PageStatus = Clock & { ready: boolean; how: string | null; url: string | null };
 const PAGE_EMPTY: PageStatus = { ready: false, how: null, url: null, t: 0, d: 0, paused: true };
@@ -64,6 +71,9 @@ type Facts = {
   strip: string;
   expires: string;
   ownStill: boolean;
+  /** TikTok's public embed info: caption, cover and author, without its player. */
+  info: string;
+  cover: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -76,6 +86,8 @@ const NO_FACTS: Facts = {
   strip: 'not made',
   expires: 'unknown',
   ownStill: false,
+  info: 'not asked',
+  cover: 'not shown',
 };
 
 /**
@@ -109,6 +121,7 @@ export default function StreamTestScreen() {
   const [ownStill, setOwnStill] = useState<VideoThumbnail | null>(null);
   const [strip, setStrip] = useState<VideoThumbnail[]>([]);
   const [facts, setFacts] = useState<Facts>(NO_FACTS);
+  const [ttInfo, setTtInfo] = useState<TikTokInfo | null>(null);
   const [log, setLog] = useState<string[]>([]);
 
   const loadId = useRef(0);
@@ -163,6 +176,7 @@ export default function StreamTestScreen() {
     setPageStill(null);
     setOwnStill(null);
     setStrip([]);
+    setTtInfo(null);
     played.current = false;
     found.current = false;
     readyKey.current = '';
@@ -183,11 +197,13 @@ export default function StreamTestScreen() {
       }
     }
     const link = firstLink(value.trim());
+    let videoPage: string | null = null;
     if (link && isTikTokShort(link)) {
       add('Reading the TikTok link…');
       const video = await resolveTikTokShort(link);
       if (id !== loadId.current) return;
       if (video) {
+        videoPage = video.url;
         next =
           tt === 'page'
             ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url }
@@ -216,14 +232,33 @@ export default function StreamTestScreen() {
               ? "TikTok's player, opened directly"
               : 'its own page';
     add(`Loading ${next.platform} through ${where}${hidden && next.driver === 'generic' ? ', hidden' : ''}`);
+    if (next.platform === 'tiktok') void checkTikTokInfo(id, next.id, [videoPage, link]);
+  };
+
+  /** TikTok's public embed info: the caption and cover image an import and a card could use without TikTok's video. */
+  const checkTikTokInfo = async (id: number, video: string, links: (string | null)[]) => {
+    const began = Date.now();
+    const { info, tried } = await tiktokInfo(tiktokInfoPages(video, links));
+    if (id !== loadId.current) return;
+    const ms = Date.now() - began;
+    if (!info) {
+      note({ info: `no answer (${tried.join('; ')})` });
+      return add(`TikTok's embed info gave nothing: ${tried.join('; ')}`);
+    }
+    setTtInfo(info);
+    const caption = info.caption ? `caption ${info.caption.length} characters` : 'no caption';
+    const cover = info.cover ? `cover ${info.coverWidth ?? '?'}×${info.coverHeight ?? '?'} until ${expiresAt(streamExpiry(info.cover))}` : 'no cover';
+    note({ info: `${caption}, ${cover}, by ${info.author ?? 'unknown'}, ${ms} ms, from ${info.page}` });
+    add(`TikTok's embed info answered in ${ms} ms: ${caption}, ${cover}, by ${info.author ?? 'unknown'}`);
+    if (tried.length > 1) add(`Embed info tried first: ${tried.slice(0, -1).join('; ')}`);
+    if (info.caption) add(`Embed caption: ${info.caption.slice(0, 90)}${info.caption.length > 90 ? '…' : ''}`);
   };
 
   /** The page plays a plain address: open the same address in our own player. */
   const openOwn = (url: string) => {
     ownUrlRef.current = url;
     setOwnUrl(url);
-    const until = streamExpiry(url);
-    const expires = until ? `${until.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} (in ${Math.round((until.getTime() - Date.now()) / 3_600_000)} h)` : 'unknown';
+    const expires = expiresAt(streamExpiry(url));
     note({ own: 'loading', expires });
     let host = '';
     try {
@@ -448,7 +483,8 @@ export default function StreamTestScreen() {
       `Page: ${status.ready ? 'ready' : 'not ready'}, ${HOW[status.how ?? 'none']}`,
       `Our own player: ${facts.own}; film strip ${facts.strip}; address works until ${facts.expires}`,
       `Watching: ${onOwn ? 'our own player' : 'the page'}, ${fmt(clock.t)} of ${clock.d ? fmt(clock.d) : 'unknown'}`,
-      `Caption: ${facts.caption}`,
+      `Caption from the page: ${facts.caption}`,
+      ...(source?.platform === 'tiktok' ? [`TikTok embed info: ${facts.info}`, `TikTok cover image: ${facts.cover}`] : []),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
       `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
@@ -459,6 +495,17 @@ export default function StreamTestScreen() {
   };
 
   const covered = !!source && generic && hidden && !ask && !onOwn && !pageVideo;
+  const coverState = !ttInfo
+    ? facts.info === NO_FACTS.info
+      ? 'Asking TikTok…'
+      : 'No answer'
+    : !ttInfo.cover
+      ? 'No cover'
+      : facts.cover.startsWith('shown')
+        ? 'Cover shown'
+        : facts.cover.startsWith('refused')
+          ? 'Cover refused'
+          : 'Loading the cover…';
   const coverText = !status.ready ? 'Starting the video in a hidden page…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The page is hidden.';
 
   return (
@@ -639,6 +686,29 @@ export default function StreamTestScreen() {
             <Button size="sm" variant="secondary" onPress={() => void makeStrip(clip)}>
               <Button.Label>{clip ? 'Make it for the clip' : 'Make it again'}</Button.Label>
             </Button>
+          </Section>
+        ) : null}
+
+        {source?.platform === 'tiktok' ? (
+          <Section title="TikTok cover and caption" right={<AppText variant="label">{coverState}</AppText>}>
+            {ttInfo?.cover ? (
+              <Image
+                source={{ uri: ttInfo.cover }}
+                style={{ width: 152, height: 268, borderRadius: 20 }}
+                contentFit="cover"
+                onLoad={({ source: image }) => {
+                  note({ cover: `shown, ${image.width}×${image.height}` });
+                  add(`TikTok's cover image loaded in our app (${image.width}×${image.height})`);
+                }}
+                onError={({ error }) => {
+                  note({ cover: `refused: ${error}` });
+                  add(`TikTok's cover image didn't load in our app: ${error}`);
+                }}
+              />
+            ) : null}
+            <AppText variant="caption" selectable>
+              {!ttInfo ? (facts.info === NO_FACTS.info ? 'Asking TikTok for its embed info…' : `No embed info: ${facts.info}`) : ttInfo.caption ? (ttInfo.caption.length > 600 ? `${ttInfo.caption.slice(0, 600)}…` : ttInfo.caption) : 'The embed info has no caption.'}
+            </AppText>
           </Section>
         ) : null}
 

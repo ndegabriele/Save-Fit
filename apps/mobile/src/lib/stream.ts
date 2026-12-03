@@ -127,6 +127,66 @@ export async function resolveTikTokShort(link: string, get: typeof fetch = fetch
   }
 }
 
+/** What TikTok's public embed info says about a video: its caption, a cover image and the author. */
+export type TikTokInfo = {
+  caption: string | null;
+  cover: string | null;
+  coverWidth: number | null;
+  coverHeight: number | null;
+  author: string | null;
+};
+
+/** The address of TikTok's public embed info (oEmbed) for a video page. */
+export function tiktokInfoUrl(page: string): string {
+  return `https://www.tiktok.com/oembed?url=${encodeURIComponent(page)}`;
+}
+
+/**
+ * The video pages TikTok's embed info might know a video by, best first: the addresses we have for it
+ * (tracking parameters dropped), then the bare `@/video/{id}` form that works without the author's name.
+ */
+export function tiktokInfoPages(id: string, links: (string | null | undefined)[]): string[] {
+  const pages = links.filter((l): l is string => !!l).map((l) => l.split(/[?#]/)[0] ?? l);
+  return [...new Set([...pages, `https://www.tiktok.com/@/video/${id}`])];
+}
+
+/**
+ * TikTok's public embed info for a video (developers.tiktok.com/doc/embed-videos): the caption, a cover
+ * image and the author, with no player and no cookies. TikTok publishes it for embedding, unlike the
+ * video's own address. Tries each page in turn and says how each went.
+ */
+export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Promise<{ info: (TikTokInfo & { page: string }) | null; tried: string[] }> {
+  const tried: string[] = [];
+  for (const page of pages) {
+    try {
+      const res = await get(tiktokInfoUrl(page), { headers: { Accept: 'application/json' } });
+      if (!res.ok) {
+        tried.push(`${page}: ${res.status}`);
+        continue;
+      }
+      const j = (await res.json()) as Record<string, unknown>;
+      const text = (k: string) => (typeof j[k] === 'string' && j[k] ? (j[k] as string) : null);
+      const num = (k: string) => (typeof j[k] === 'number' ? (j[k] as number) : null);
+      const info: TikTokInfo = {
+        caption: text('title'),
+        cover: text('thumbnail_url'),
+        coverWidth: num('thumbnail_width'),
+        coverHeight: num('thumbnail_height'),
+        author: text('author_unique_id') ?? text('author_name'),
+      };
+      if (!info.caption && !info.cover) {
+        tried.push(`${page}: answered with no caption or cover`);
+        continue;
+      }
+      tried.push(`${page}: found`);
+      return { info: { ...info, page }, tried };
+    } catch (e) {
+      tried.push(`${page}: ${(e as Error).message}`);
+    }
+  }
+  return { info: null, tried };
+}
+
 /** Which page and driver plays a link. Null when the text holds no link. */
 export function streamSource(text: string, instagramPage: InstagramPage = 'post', tiktokMode: TikTokMode = 'player'): StreamSource | null {
   const link = firstLink(text.trim());
@@ -192,8 +252,13 @@ export async function resolveInstagramShare(link: string, get: typeof fetch = fe
   }
 }
 
-/** When a signed Instagram/Facebook stream address stops working (its `oe` parameter), or null. */
+/**
+ * When a signed address stops working, or null: Instagram's and Facebook's `oe` (hex seconds), or TikTok's
+ * `x-expires` (cover images) and `expire` (videos), in seconds.
+ */
 export function streamExpiry(address: string): Date | null {
+  const tiktok = /[?&](?:x-expires|expire)=(\d{9,11})(?:[&#]|$)/.exec(address);
+  if (tiktok?.[1]) return new Date(Number(tiktok[1]) * 1000);
   try {
     const oe = new URL(address).searchParams.get('oe');
     const seconds = oe && /^[0-9a-f]{6,12}$/i.test(oe) ? parseInt(oe, 16) : NaN;
