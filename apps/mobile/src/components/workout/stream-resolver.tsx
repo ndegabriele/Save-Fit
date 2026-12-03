@@ -7,6 +7,7 @@ import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { postFromTexts } from '@/lib/post-data';
+import { readInstagramEmbed } from '@/lib/post-info';
 import { instagramCode, streamSource, type StreamMessage } from '@/lib/stream';
 import { shortPost, streamLog, useResolverHost, useStreamAddresses, useStreamFinding } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
@@ -50,6 +51,33 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
   const page = useRef<StreamPlayerHandle>(null);
   /** A carousel's first video, should its page play one before its data comes. */
   const first = useRef<string | null>(null);
+  const triedEmbed = useRef(false);
+  const live = useRef(true);
+  useEffect(
+    () => () => {
+      live.current = false;
+    },
+    [],
+  );
+
+  /**
+   * The post's page asks for a login (Instagram stops showing posts to people who aren't signed in after
+   * a number of views). Its embed page, which Instagram serves to other sites without a login, may still
+   * name the video, or a carousel's videos. Only when it doesn't is the person asked.
+   */
+  const fromEmbed = async () => {
+    if (triedEmbed.current) return;
+    triedEmbed.current = true;
+    const code = instagramCode(post)?.code;
+    const { data, line } = code ? await readInstagramEmbed(code) : { data: null, line: 'not an Instagram post' };
+    if (!live.current) return;
+    streamLog(`${shortPost(post)}: the page asks for a login; its embed page, read by the phone: ${line}`);
+    const { found, ask } = useStreamAddresses.getState();
+    const items = data?.items?.map((i) => (i.kind === 'video' ? (i.video ?? null) : null));
+    const video = items ? items.find((a): a is string => !!a) : data?.video;
+    if (video) return found(post, video, items);
+    ask(post);
+  };
 
   useEffect(() => {
     if (asking) return;
@@ -95,7 +123,7 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
     if (m.type === 'ready' && m.src === 'url' && m.url) found(post, m.url);
     else if (m.type === 'ready' && m.src === 'blob') again(post, 'This site only plays the video inside its own page.');
     else if ((m.type === 'consent' && m.showing) || m.type === 'needs-tap') ask(post);
-    else if (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url)) ask(post);
+    else if (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url)) void fromEmbed();
   };
 
   if (!source || source.driver !== 'generic') return null;

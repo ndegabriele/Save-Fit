@@ -338,7 +338,7 @@ export function streamSource(text: string, instagramPage: InstagramPage = 'post'
 }
 
 /** The post in an Instagram address, or in the address a login page was asked to go on to (`next`). */
-function postIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
+export function instagramPostIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
   const direct = instagramCode(address);
   if (direct) return direct;
   try {
@@ -349,21 +349,39 @@ function postIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
   }
 }
 
+/** An address for a log line: its site and path, and where a login page was asked to go on to (`next`). */
+export function addressLine(address: string): string {
+  try {
+    const u = new URL(address);
+    const next = u.searchParams.get('next');
+    return `${u.host}${u.pathname}${next ? ` (then to ${next.slice(0, 80)})` : ''}`;
+  } catch {
+    return address.slice(0, 80);
+  }
+}
+
 /**
  * The post behind an Instagram share link (instagram.com/share/…), which names whoever shared it.
- * Follows the redirect, or failing that reads the post's address from the page. Null if neither works.
+ * Follows the redirect, or failing that reads the post's address from the page. `line` says what
+ * Instagram answered, for the Streaming test.
  */
-export async function resolveInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ kind: 'p' | 'reel'; code: string } | null> {
+export async function readInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ post: { kind: 'p' | 'reel'; code: string } | null; line: string }> {
   try {
     const res = await get(link, { headers: { Accept: 'text/html' } });
-    const direct = res.url ? postIn(res.url) : null;
-    if (direct) return direct;
+    const answer = `${res.status ?? 'no status'}, ended at ${res.url ? addressLine(res.url) : 'an address it didn’t say'}`;
+    const direct = res.url ? instagramPostIn(res.url) : null;
+    if (direct) return { post: direct, line: answer };
     const html = await res.text();
     const m = html.match(/instagram\.com\\?\/(p|reel|reels|tv)\\?\/([\w-]+)/);
-    return m ? instagramCode(`https://www.instagram.com/${m[1]}/${m[2]}/`) : null;
-  } catch {
-    return null;
+    const post = m ? instagramCode(`https://www.instagram.com/${m[1]}/${m[2]}/`) : null;
+    return { post, line: `${answer}, ${Math.round(html.length / 1024)} KB, ${post ? 'its page names the post' : 'nothing in it names the post'}` };
+  } catch (e) {
+    return { post: null, line: `couldn’t load it: ${(e as Error).message}` };
   }
+}
+
+export async function resolveInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ kind: 'p' | 'reel'; code: string } | null> {
+  return (await readInstagramShare(link, get)).post;
 }
 
 /**
