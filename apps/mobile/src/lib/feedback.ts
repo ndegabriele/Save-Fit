@@ -305,6 +305,51 @@ export const keepAlive = {
   },
 };
 
+/**
+ * The intro slides' UI sounds (scripts/build-intro-sounds.py): soft, short, tuned to one scale.
+ * They follow the sound-effects switch and volume, so someone who turned bleeps off hears nothing.
+ */
+const INTRO_SOUNDS = {
+  whoosh: require('../../assets/sounds/intro-whoosh.wav'),
+  pop1: require('../../assets/sounds/intro-pop-1.wav'),
+  pop2: require('../../assets/sounds/intro-pop-2.wav'),
+  pop3: require('../../assets/sounds/intro-pop-3.wav'),
+  pop4: require('../../assets/sounds/intro-pop-4.wav'),
+  tap: require('../../assets/sounds/intro-tap.wav'),
+  scan: require('../../assets/sounds/intro-scan.wav'),
+  snap: require('../../assets/sounds/intro-snap.wav'),
+  chime: require('../../assets/sounds/intro-chime.wav'),
+  heart: require('../../assets/sounds/intro-heart.wav'),
+} as const;
+export type IntroSound = keyof typeof INTRO_SOUNDS;
+
+export const introSound = {
+  /** Load every intro sound before the first slide starts, so the first beat isn't late. */
+  preload() {
+    void ensureAudio();
+    try {
+      Object.values(INTRO_SOUNDS).forEach(trackPlayer);
+    } catch {}
+  },
+  play(k: IntroSound, gain = 1) {
+    const s = settings();
+    if (!s.sfx || s.sfxVolume <= 0) return;
+    const p = trackPlayer(INTRO_SOUNDS[k]);
+    // A sound that isn't ready yet is skipped rather than played late, out of step with its motion.
+    if (!p.isLoaded) return;
+    try {
+      startAt(p, s.sfxVolume * gain);
+    } catch {}
+  },
+  /** Stop everything (the intro closing mid-slide). */
+  stop() {
+    Object.values(INTRO_SOUNDS).forEach((src) => {
+      const p = trackPlayers.get(src);
+      if (p) halt(p);
+    });
+  },
+};
+
 /** Settings previews. */
 export const preview = {
   sfx() {

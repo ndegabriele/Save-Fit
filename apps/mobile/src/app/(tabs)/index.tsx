@@ -43,6 +43,12 @@ export default function Library() {
   const [view, setView] = useState<HomeView>('workouts');
   // Tapping Home while a calendar day is open goes back to the workouts.
   useEffect(() => homeTab.onTap(() => setView('workouts')), []);
+  // First launch: the intro slides, once (Settings → Play intro shows them again).
+  useEffect(() => {
+    if (useStore.getState().introSeen) return;
+    const t = setTimeout(() => router.push('/intro'), 250);
+    return () => clearTimeout(t);
+  }, [router]);
   const [query, setQuery] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const layout = useStore((s) => s.settings.homeLayout);

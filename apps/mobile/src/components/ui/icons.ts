@@ -77,6 +77,18 @@ export {
   AppleLogo,
   UserCircle,
   CalendarCheck,
+  // Intro slides: the social apps people save from (Phosphor's simplified marks, drawn in our ink).
+  InstagramLogo as Instagram,
+  TiktokLogo as TikTok,
+  FacebookLogo as Facebook,
+  YoutubeLogo as YouTube,
+  ShareFat as Share,
+  PaperPlaneTilt as Send,
+  ChatCircle as Comment,
+  EnvelopeSimple as Mail,
+  PersonSimpleRun as Running,
+  UserPlus,
+  SpeakerSlash as VolumeOff,
 } from 'phosphor-react-native';
 
 import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';
