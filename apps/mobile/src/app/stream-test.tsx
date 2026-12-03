@@ -33,7 +33,8 @@ import {
   instagramPageUrl,
   instagramPostIn,
   isTikTokShort,
-  resolveInstagramShare,
+  addressLine,
+  readInstagramShare,
   resolveTikTokShort,
   streamExpiry,
   streamFrameTimes,
@@ -131,7 +132,7 @@ type Facts = {
   share: string;
   cookies: boolean;
   tapAsked: boolean;
-  login: boolean;
+  login: string;
   started: string;
   caption: string;
   own: string;
@@ -151,7 +152,7 @@ const NO_FACTS: Facts = {
   share: 'not a share link',
   cookies: false,
   tapAsked: false,
-  login: false,
+  login: 'no',
   started: 'not yet',
   caption: 'not found',
   own: 'no plain address yet',
@@ -315,14 +316,15 @@ export default function StreamTestScreen() {
     let share = NO_FACTS.share;
     if (first.platform === 'instagram' && first.id === null) {
       add('Reading the share link…');
-      const post = await resolveInstagramShare(first.url);
+      const { post, line } = await readInstagramShare(first.url);
       if (id !== loadId.current) return;
+      add(`The share link, read by the phone: ${line}`);
       if (post) {
         next = { platform: 'instagram', driver: 'generic', id: post.code, url: instagramPageUrl(post, choice) };
-        share = `opened as ${post.kind} ${post.code} before loading`;
+        share = `opened as ${post.kind} ${post.code} before loading (${line})`;
         add(`Share link opened as ${post.kind} ${post.code}`);
       } else {
-        share = "couldn't read it first, loaded as it is";
+        share = `couldn't read it first, loaded as it is (${line})`;
         add("Couldn't read the share link first, loading it as it is");
       }
     }
@@ -423,14 +425,19 @@ export default function StreamTestScreen() {
   const afterLogin = async (id: number, url: string) => {
     let read = embedRead.current;
     if (!read) {
-      // A share link that went straight to the login page still names its post (`next`).
+      // A share link that went straight to the login page may still name its post (`next`).
       const post = instagramPostIn(url);
       if (post) {
         setPostUrl(instagramPageUrl(post, 'post'));
         read = embedRead.current = checkEmbed(id, post.code);
       }
     }
-    const data = read ? await read : null;
+    if (!read) {
+      add('Nothing says which post it is, so there’s no embed page to try');
+      return showPage('Instagram showed its login page instead of the post.');
+    }
+    add('Trying the post’s embed page instead…');
+    const data = await read;
     if (id !== loadId.current) return;
     const videos = data?.items?.filter((i) => i.kind === 'video' && i.video).length ?? 0;
     if (data?.video && !data.items) {
@@ -655,9 +662,9 @@ export default function StreamTestScreen() {
       case 'page': {
         const path = m.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] ?? '';
         if (/^\/(accounts\/login|challenge)/.test(path)) {
-          if (facts.login) return;
-          note({ login: true });
-          add('Instagram showed its login page instead of the post: trying its embed page');
+          if (facts.login !== NO_FACTS.login) return;
+          note({ login: `shown, at ${addressLine(m.url)}` });
+          add(`Instagram showed its login page instead of the post: ${addressLine(m.url)}`);
           return void afterLogin(loadId.current, m.url);
         }
         const post = instagramCode(m.url);
@@ -898,7 +905,7 @@ export default function StreamTestScreen() {
       `Played as: ${source ? `${source.platform}, ${source.driver}` : 'nothing loaded'}`,
       `Share link: ${facts.share}`,
       `Cookie question: ${facts.cookies ? 'asked' : 'not asked'}`,
-      `Login page: ${facts.login ? 'shown' : 'no'}`,
+      `Login page: ${facts.login}`,
       `Started: ${facts.started}`,
       `Page: ${status.ready ? 'ready' : 'not ready'}, ${HOW[status.how ?? 'none']}`,
       `Our own player: ${facts.own}; film strip ${facts.strip}; address works until ${facts.expires}`,

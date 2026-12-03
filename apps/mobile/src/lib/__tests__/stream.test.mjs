@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  addressLine,
   captionFromHtml,
   commandScript,
   dropStreamAddresses,
@@ -16,6 +17,7 @@ import {
   isTikTokShort,
   metaFromHtml,
   postToFind,
+  readInstagramShare,
   resolveInstagramShare,
   resolveTikTokShort,
   streamExpiry,
@@ -74,6 +76,16 @@ test('a share link resolves through its redirect, or the address in its page', a
     throw new Error('offline');
   };
   assert.equal(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', offline), null);
+});
+
+test('reading a share link says what Instagram answered, for the Streaming test', async () => {
+  const wall = async () => ({ status: 200, url: 'https://www.instagram.com/accounts/login/?next=%2Fshare%2FBAluwsBPN4%2F', text: async () => '<html></html>' });
+  const read = await readInstagramShare('https://www.instagram.com/share/BAluwsBPN4', wall);
+  assert.equal(read.post, null);
+  assert.equal(read.line, '200, ended at www.instagram.com/accounts/login/ (then to /share/BAluwsBPN4/), 0 KB, nothing in it names the post');
+  const redirected = async () => ({ status: 200, url: 'https://www.instagram.com/p/DAbc123xyz/?igsh=xyz', text: async () => '' });
+  assert.deepEqual(await readInstagramShare('https://www.instagram.com/share/BAluwsBPN4', redirected), { post: { kind: 'p', code: 'DAbc123xyz' }, line: '200, ended at www.instagram.com/p/DAbc123xyz/' });
+  assert.equal((await readInstagramShare('https://www.instagram.com/share/BAluwsBPN4', async () => Promise.reject(new Error('offline')))).line, 'couldn’t load it: offline');
 });
 
 test('TikTok and YouTube use their official players', () => {
