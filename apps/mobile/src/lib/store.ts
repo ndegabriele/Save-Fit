@@ -7,6 +7,8 @@ import { uid } from './id';
 import { mergeWorkouts } from './merge';
 import { mergeSides, normalizeDraft, type WorkoutDraft } from './normalize';
 import { SAMPLE_WORKOUTS } from './samples';
+import { dropStreamAddresses } from './stream';
+import { dropFile, LOCAL } from './local-files';
 import { STARTER_LINKS } from './starter-links';
 import type { Exercise, Session, Workout } from './types';
 import { snapTime, type Plan } from './plan';
@@ -51,7 +53,8 @@ interface State {
   seedSamples: () => void;
   /** Adds back any sample workout that isn't in the library; returns how many. */
   addMissingSamples: () => number;
-  addProcessing: (input: { url?: string | null; text?: string | null; jobId: string; uploadJobId?: string | null }) => string;
+  /** `stream`: the post plays from the original (never a copy of ours), with a picture the phone took. */
+  addProcessing: (input: { url?: string | null; text?: string | null; jobId: string; uploadJobId?: string | null; stream?: { thumbnailUrl?: string | null } | null }) => string;
   completeImport: (id: string, draft: WorkoutDraft) => void;
   failImport: (id: string, error: string) => void;
   setStage: (id: string, stage: string) => void;
@@ -119,7 +122,7 @@ export const useStore = create<State>()(
         return missing.length;
       },
 
-      addProcessing: ({ url, text, jobId, uploadJobId }) => {
+      addProcessing: ({ url, text, jobId, uploadJobId, stream }) => {
         const id = uid();
         const now = Date.now();
         const placeholder: Workout = {
@@ -133,7 +136,7 @@ export const useStore = create<State>()(
           blocks: [],
           tips: [],
           assumptions: [],
-          source: { url: url ?? null },
+          source: stream ? { url: url ?? null, streamed: true, thumbnailUrl: stream.thumbnailUrl ?? null } : { url: url ?? null },
           sharedText: text ?? null,
           uploadJobId: uploadJobId ?? null,
           status: 'processing',
@@ -157,11 +160,18 @@ export const useStore = create<State>()(
 
       toggleFavorite: (id) => get().update(id, (w) => ({ ...w, favorite: !w.favorite })),
 
+      // Addresses found for streamed posts are for this session only (they run out): never saved.
       update: (id, fn) =>
-        set({ workouts: get().workouts.map((w) => (w.id === id ? fn(w) : w)) }),
+        set({ workouts: get().workouts.map((w) => (w.id === id ? dropStreamAddresses(fn(w)) : w)) }),
 
       // Deleting a workout also takes it off the calendar.
-      remove: (id) => set({ workouts: get().workouts.filter((w) => w.id !== id), plans: get().plans.filter((p) => p.workoutId !== id) }),
+      remove: (id) => {
+        const gone = get().workouts.find((w) => w.id === id);
+        const workouts = get().workouts.filter((w) => w.id !== id);
+        set({ workouts, plans: get().plans.filter((p) => p.workoutId !== id) });
+        // A streamed post's cover kept on this phone goes too, unless another workout (a merged one) still shows it.
+        for (const path of gone ? keptFiles(gone) : []) if (!workouts.some((w) => keptFiles(w).includes(path))) dropFile(path);
+      },
 
       sessions: [],
       logSession: (s) => {
@@ -269,4 +279,9 @@ export const useWorkout = (id: string | undefined) =>
 const OLD_FIELDS = ['load', 'tempo', 'muscles', 'easier', 'harder', 'breathing', 'notes'];
 function stripOld(e: Exercise): Exercise {
   return Object.fromEntries(Object.entries(e).filter(([k]) => !OLD_FIELDS.includes(k))) as unknown as Exercise;
+}
+
+/** Files of a workout's kept on this phone (streamed posts' covers). */
+function keptFiles(w: Workout): string[] {
+  return [w.source, ...w.blocks.map((b) => b.source)].map((s) => s?.thumbnailUrl).filter((p): p is string => Boolean(p?.startsWith(LOCAL)));
 }

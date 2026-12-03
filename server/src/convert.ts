@@ -270,7 +270,8 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   try {
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     const plan = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
-    await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl }, { dir, frames: media.frames });
+    // A streamed post's stills aren't kept, not even for the dataset.
+    await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl }, media.streamed ? undefined : { dir, frames: media.frames });
     if (!plan.isWorkout) return { ...plan, blocks: [] };
     const howTo = await coach(client, plan, dataDir, calls);
     return WorkoutSchema.parse({

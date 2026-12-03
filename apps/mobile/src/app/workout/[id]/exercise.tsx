@@ -13,6 +13,7 @@ import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
 import { EquipmentPicker } from '@/components/workout/equipment-picker';
 import { workoutEquipment } from '@/lib/equipment';
 import { useStore, useWorkout } from '@/lib/store';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Exercise } from '@/lib/types';
 
 const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -36,7 +37,8 @@ export default function EditExercise() {
   const { id, blockId, exId } = useLocalSearchParams<{ id: string; blockId: string; exId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const update = useStore((s) => s.update);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const block = workout?.blocks.find((b) => b.id === blockId);

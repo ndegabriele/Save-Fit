@@ -22,7 +22,7 @@ export function StreamPlayer({ ref, source, onMessage, style }: { ref?: Ref<Stre
 
   const page = useMemo(() => {
     if (source.driver === 'youtube') return { html: youtubePage(source.id), baseUrl: WRAPPER_ORIGIN };
-    if (source.driver === 'tiktok') return { html: tiktokPage(source.id), baseUrl: WRAPPER_ORIGIN };
+    if (source.driver === 'tiktok') return { html: tiktokPage(source.id, source.bare), baseUrl: WRAPPER_ORIGIN };
     return { uri: source.url };
   }, [source]);
 

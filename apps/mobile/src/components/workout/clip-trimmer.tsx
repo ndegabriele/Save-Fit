@@ -1,7 +1,7 @@
 import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ui/action-button';
@@ -9,8 +9,10 @@ import { Icon } from '@/components/ui/icon';
 import { ChevronLeft, ChevronRight, RotateCcw, X } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
+import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
+import { tiktokIdOf, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
 import { useColor } from '@/lib/theme';
 
 type Clip = { start: number; end: number };
@@ -20,6 +22,8 @@ const STRIP_H = 56;
 const FRAME_COUNT = 10;
 /** Shortest clip the handles allow. */
 const MIN_LEN = 0.5;
+/** While a handle moves, TikTok's player is moved at most this often (each move is a message to its page). */
+const TIKTOK_SEEK_MS = 250;
 
 /** "0:07.4". Rounded to tenths first, so 59.96 s reads 1:00.0, not 0:60.0. */
 const fmt = (t: number) => {
@@ -29,54 +33,67 @@ const fmt = (t: number) => {
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 };
 
+/** The clip the handles allow in a video this long. No clip yet: the first few seconds, so there's something to drag. */
+function fit(r: Clip | null, d: number): Clip {
+  const c = r ?? { start: 0, end: Math.min(d, 5) };
+  return { start: Math.max(0, Math.min(c.start, d - MIN_LEN)), end: Math.min(d, Math.max(c.end, c.start + MIN_LEN)) };
+}
+
 /**
  * Full-screen trimmer for one exercise's clip, after the iOS Photos trimmer: the clip loops on top,
  * the whole video's filmstrip sits below with a frame around the kept part. Dragging either end of
  * the frame pauses and shows that exact frame above; letting go loops the new clip again.
+ * A streamed TikTok previews in TikTok's own player, which gives no filmstrip.
  */
 export function ClipTrimmer({ uri, clip, visible, onClose, onSave }: { uri: string; clip: Clip | null | undefined; visible: boolean; onClose: () => void; onSave: (clip: Clip) => void }) {
+  const tiktok = tiktokIdOf(uri);
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
-      {visible ? <Trimmer uri={uri} initial={clip ?? null} onClose={onClose} onSave={onSave} /> : null}
+      {visible ? (
+        tiktok ? (
+          <TikTokTrimmer id={tiktok} initial={clip ?? null} onClose={onClose} onSave={onSave} />
+        ) : (
+          <NativeTrimmer uri={uri} initial={clip ?? null} onClose={onClose} onSave={onSave} />
+        )
+      ) : null}
     </Modal>
   );
 }
 
-function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip | null; onClose: () => void; onSave: (clip: Clip) => void }) {
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const accent = useColor('accent');
+type TrimmerProps = { initial: Clip | null; onClose: () => void; onSave: (clip: Clip) => void };
 
+/** The kept part and which handle is held, with a copy the pan handlers and player events read right away. */
+function useTrim(initial: Clip | null) {
+  const [range, setRange] = useState<Clip | null>(initial);
+  const [dragging, setDragging] = useState<'start' | 'end' | null>(null);
+  const live = useRef({ range, dragging });
+  live.current = { range, dragging };
+  return { range, setRange, dragging, setDragging, live };
+}
+type Trim = ReturnType<typeof useTrim>;
+
+/** Our own player: plays the video's address, with a filmstrip from its frames. */
+function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: string }) {
+  const trim = useTrim(initial);
   const src = mediaUrl(uri);
   const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
     p.muted = true;
     p.loop = false;
     p.timeUpdateEventInterval = 0.05;
   });
-
   const [duration, setDuration] = useState(0);
-  const [range, setRange] = useState<Clip | null>(initial);
   const [now, setNow] = useState(initial?.start ?? 0);
   const [thumbs, setThumbs] = useState<VideoThumbnail[]>([]);
-  const [dragging, setDragging] = useState<'start' | 'end' | null>(null);
-
-  // The latest values for the pan handlers, which are created once.
-  const live = useRef({ range, duration, dragging });
-  live.current = { range, duration, dragging };
-
-  const trackW = width - 32 - HANDLE_W * 2;
-  const toX = (t: number) => (duration ? (t / duration) * trackW : 0);
 
   useEventListener(player, 'statusChange', ({ status }) => {
     if (status !== 'readyToPlay' || duration) return;
     const d = player.duration;
     if (!d) return;
     setDuration(d);
-    // No clip yet: start with the first few seconds so there is something to drag.
-    const r = live.current.range ?? { start: 0, end: Math.min(d, 5) };
-    const clamped = { start: Math.max(0, Math.min(r.start, d - MIN_LEN)), end: Math.min(d, Math.max(r.end, r.start + MIN_LEN)) };
-    setRange(clamped);
-    player.currentTime = clamped.start;
+    const r = fit(trim.live.current.range, d);
+    trim.live.current.range = r;
+    trim.setRange(r);
+    player.currentTime = r.start;
     player.play();
     if (Platform.OS !== 'web') {
       const times = Array.from({ length: FRAME_COUNT }, (_, i) => ((i + 0.5) * d) / FRAME_COUNT);
@@ -89,34 +106,203 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
 
   // Loops the kept part while nobody is dragging.
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    const { range: r, dragging: d } = live.current;
+    const { range: r, dragging: d } = trim.live.current;
     if (d || !r) return;
     setNow(currentTime);
     if (currentTime >= r.end - 0.03 || currentTime < r.start - 0.3) player.currentTime = r.start;
   });
   useEventListener(player, 'playToEnd', () => {
-    const r = live.current.range;
+    const r = trim.live.current.range;
     player.currentTime = r?.start ?? 0;
     player.play();
   });
 
+  useEffect(() => () => player.pause(), [player]);
+
+  return (
+    <TrimFrame
+      trim={trim}
+      initial={initial}
+      duration={duration}
+      now={now}
+      thumbs={thumbs}
+      preview={<VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />}
+      hold={(t) => {
+        player.pause();
+        player.scrubbingModeOptions = { scrubbingModeEnabled: true };
+        player.currentTime = t;
+      }}
+      scrub={(t) => {
+        // Shows the exact frame the handle sits on.
+        player.currentTime = t;
+      }}
+      loop={(r) => {
+        player.scrubbingModeOptions = { scrubbingModeEnabled: false };
+        player.currentTime = r.start;
+        player.play();
+      }}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+}
+
+/**
+ * A streamed TikTok: TikTok only lets its own player play its videos, so the preview is that player
+ * (muted, without its controls) driven by our handles. It gives no frames, so the strip is plain, and
+ * it's told where to show at most a few times a second while a handle moves.
+ */
+function TikTokTrimmer({ id, initial, onClose, onSave }: TrimmerProps & { id: string }) {
+  const trim = useTrim(initial);
+  const page = useRef<StreamPlayerHandle>(null);
+  const source = useMemo<StreamSource>(() => ({ platform: 'tiktok', driver: 'tiktok', id, bare: true }), [id]);
+  const [duration, setDuration] = useState(0);
+  const [now, setNow] = useState(initial?.start ?? 0);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ready = useRef(false);
+  const length = useRef(0);
+  const lastSeek = useRef(0);
+  const waiting = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const send = (c: StreamCommand) => page.current?.send(c);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const onMessage = (m: StreamMessage) => {
+    if (m.type === 'ready' && !ready.current) {
+      ready.current = true;
+      send({ type: 'mute', on: true });
+      const r = trim.live.current.range;
+      if (r) send({ type: 'clip', clip: r, loop: true });
+      send({ type: 'play' });
+    }
+    // TikTok's player only tells the length once it plays.
+    if ((m.type === 'ready' || m.type === 'time') && m.d > 0 && !length.current) {
+      length.current = m.d;
+      setDuration(m.d);
+      const r = fit(trim.live.current.range, m.d);
+      trim.live.current.range = r;
+      trim.setRange(r);
+      if (!trim.live.current.dragging) send({ type: 'clip', clip: r, loop: true });
+    }
+    if (m.type === 'time' && !trim.live.current.dragging) setNow(m.t);
+    if (m.type === 'error') setProblem(m.message);
+  };
+
+  /** Moves TikTok's player to t, at most every TIKTOK_SEEK_MS; the last position always goes through. */
+  const seekSoon = (t: number) => {
+    waiting.current = t;
+    if (timer.current) return;
+    const wait = Math.max(0, TIKTOK_SEEK_MS - (Date.now() - lastSeek.current));
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (waiting.current == null) return;
+      lastSeek.current = Date.now();
+      send({ type: 'seek', t: waiting.current });
+      waiting.current = null;
+    }, wait);
+  };
+
+  return (
+    <TrimFrame
+      trim={trim}
+      initial={initial}
+      duration={duration}
+      now={now}
+      thumbs={[]}
+      stripNote={problem ?? (duration ? 'TikTok’s player follows the handles' : 'Waiting for TikTok’s player…')}
+      preview={
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <StreamPlayer ref={page} source={source} onMessage={onMessage} />
+        </View>
+      }
+      hold={(t) => {
+        send({ type: 'clip', clip: null, loop: false });
+        send({ type: 'pause' });
+        seekSoon(t);
+      }}
+      scrub={seekSoon}
+      loop={(r) => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        waiting.current = null;
+        send({ type: 'clip', clip: r, loop: true });
+        send({ type: 'play' });
+      }}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+}
+
+/** The trimmer's screen and handles; the preview player is the caller's. */
+function TrimFrame({
+  trim,
+  initial,
+  duration,
+  now,
+  thumbs,
+  stripNote,
+  preview,
+  hold,
+  scrub,
+  loop,
+  onClose,
+  onSave,
+}: {
+  trim: Trim;
+  initial: Clip | null;
+  /** The video's length; 0 until the player knows it. */
+  duration: number;
+  /** Where the clip is playing, for the playhead. */
+  now: number;
+  thumbs: VideoThumbnail[];
+  /** Shown on the strip when it has no frames. */
+  stripNote?: string;
+  preview: ReactNode;
+  /** A handle was grabbed at t: stop there. */
+  hold: (t: number) => void;
+  /** The handle moved to t: show that frame. */
+  scrub: (t: number) => void;
+  /** Let go: loop the clip from its start. */
+  loop: (r: Clip) => void;
+  onClose: () => void;
+  onSave: (clip: Clip) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const accent = useColor('accent');
+  const { range, setRange, dragging, setDragging, live } = trim;
+  // The latest player calls, for the pan handlers, which are created once.
+  const calls = useRef({ hold, scrub, loop, duration });
+  calls.current = { hold, scrub, loop, duration };
+
+  const trackW = width - 32 - HANDLE_W * 2;
+  const toX = (t: number) => (duration ? (t / duration) * trackW : 0);
+
+  const grab = useRef(0);
   const pan = (edge: 'start' | 'end') =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        const { range: r } = live.current;
+        const r = live.current.range;
         if (!r) return;
         grab.current = r[edge];
+        live.current.dragging = edge;
         setDragging(edge);
-        player.pause();
-        player.scrubbingModeOptions = { scrubbingModeEnabled: true };
-        player.currentTime = r[edge];
+        calls.current.hold(r[edge]);
         haptic.select();
       },
       onPanResponderMove: (_, g) => {
-        const { range: r, duration: d } = live.current;
+        const r = live.current.range;
+        const d = calls.current.duration;
         if (!r || !d) return;
         const t0 = grab.current + (g.dx / trackW) * d;
         const t = edge === 'start' ? Math.max(0, Math.min(t0, r.end - MIN_LEN)) : Math.min(d, Math.max(t0, r.start + MIN_LEN));
@@ -124,27 +310,21 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
         const next = { ...r, [edge]: Math.round(t * 100) / 100 };
         live.current.range = next;
         setRange(next);
-        setNow(t);
-        // Shows the exact frame the handle sits on.
-        player.currentTime = t;
+        calls.current.scrub(t);
       },
       onPanResponderRelease: release,
       onPanResponderTerminate: release,
     });
-  const grab = useRef(0);
   function release() {
+    live.current.dragging = null;
     setDragging(null);
-    player.scrubbingModeOptions = { scrubbingModeEnabled: false };
     const r = live.current.range;
-    if (r) player.currentTime = r.start;
-    player.play();
+    if (r) calls.current.loop(r);
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const startPan = useMemo(() => pan('start'), [trackW, player]);
+  const startPan = useMemo(() => pan('start'), [trackW]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const endPan = useMemo(() => pan('end'), [trackW, player]);
-
-  useEffect(() => () => player.pause(), [player]);
+  const endPan = useMemo(() => pan('end'), [trackW]);
 
   const changed = !!range && (!initial || Math.abs(range.start - initial.start) > 0.01 || Math.abs(range.end - initial.end) > 0.01);
   const previewH = height - insets.top - insets.bottom - 64 - 56 - STRIP_H - 120;
@@ -157,12 +337,24 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
         <AppText variant="headline" className="text-white">
           Trim clip
         </AppText>
-        <RoundButton icon={RotateCcw} label="Reset to the original clip" tone="glass" size={40} disabled={!changed || !initial} onPress={() => initial && (setRange(initial), (player.currentTime = initial.start))} />
+        <RoundButton
+          icon={RotateCcw}
+          label="Reset to the original clip"
+          tone="glass"
+          size={40}
+          disabled={!changed || !initial}
+          onPress={() => {
+            if (!initial) return;
+            live.current.range = initial;
+            setRange(initial);
+            loop(initial);
+          }}
+        />
       </View>
 
       <View className="flex-1 items-center justify-center">
         <View className="overflow-hidden rounded-[24px] bg-white/10" style={{ width: previewW, height: Math.max(0, previewH) }}>
-          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+          {preview}
         </View>
       </View>
 
@@ -174,10 +366,14 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
 
       {/* Filmstrip of the whole video, the kept part framed, the rest dimmed. */}
       <View className="mx-4" style={{ height: STRIP_H + 8 }}>
-        <View className="absolute flex-row overflow-hidden rounded-[12px] bg-white/10" style={{ left: HANDLE_W, right: HANDLE_W, top: 4, height: STRIP_H }}>
-          {thumbs.map((t, i) => (
-            <Image key={i} source={t} style={{ width: trackW / FRAME_COUNT, height: STRIP_H }} contentFit="cover" />
-          ))}
+        <View className="absolute flex-row items-center justify-center overflow-hidden rounded-[12px] bg-white/10" style={{ left: HANDLE_W, right: HANDLE_W, top: 4, height: STRIP_H }}>
+          {thumbs.length ? (
+            thumbs.map((t, i) => <Image key={i} source={t} style={{ width: trackW / FRAME_COUNT, height: STRIP_H }} contentFit="cover" />)
+          ) : stripNote ? (
+            <AppText variant="caption" className="px-4 text-center text-white/60" numberOfLines={2}>
+              {stripNote}
+            </AppText>
+          ) : null}
         </View>
         {range && duration ? (
           <>
@@ -200,7 +396,7 @@ function Trimmer({ uri, initial, onClose, onSave }: { uri: string; initial: Clip
       </View>
 
       <View className="px-4 pt-6">
-        <ActionButton size="lg" label="Save clip" isDisabled={!range} onPress={() => range && (haptic.success(), onSave(range))} />
+        <ActionButton size="lg" label="Save clip" isDisabled={!range || !duration} onPress={() => range && (haptic.success(), onSave(range))} />
       </View>
     </View>
   );

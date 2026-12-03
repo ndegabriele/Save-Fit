@@ -1,15 +1,29 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { cn } from 'heroui-native';
 import { View } from 'react-native';
+import { Icon } from '@/components/ui/icon';
+import { Play } from '@/components/ui/icons';
+import { Tappable } from '@/components/ui/tappable';
+import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
+import { tiktokIdOf, type StreamMessage, type StreamSource } from '@/lib/stream';
+import { useTikTokSlot } from '@/lib/stream-video';
+
+type Clip = { start: number; end: number };
 
 /**
  * Loops one segment of the coach's video (clip.start → clip.end), muted.
  * Lets people glance at the form while they move.
  */
-export function VideoClip({ uri, clip, paused, height, width, className }: { uri: string; clip: { start: number; end: number } | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+export function VideoClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+  const tiktok = tiktokIdOf(uri);
+  if (tiktok) return <TikTokSlotClip id={tiktok} clip={clip} paused={paused} height={height} width={width} className={className} />;
+  return <NativeClip uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} />;
+}
+
+function NativeClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
   const src = mediaUrl(uri);
   const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
     p.muted = true;
@@ -49,6 +63,73 @@ export function VideoClip({ uri, clip, paused, height, width, className }: { uri
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
       <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />
+    </View>
+  );
+}
+
+/**
+ * A streamed TikTok's clip, sharing the one TikTok player (see useTikTokSlot): it takes the player when
+ * it's asked to play and nobody else is playing; otherwise it shows a play button that takes it.
+ */
+function TikTokSlotClip(props: { id: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+  const key = useId();
+  const holder = useTikTokSlot((s) => s.holder);
+  const idle = useTikTokSlot((s) => s.idle);
+  const mine = holder === key;
+
+  useEffect(() => {
+    const slot = useTikTokSlot.getState();
+    if (mine) slot.rest(key, props.paused);
+    else if (!props.paused && (!holder || idle)) slot.take(key);
+  }, [key, mine, holder, idle, props.paused]);
+  useEffect(() => () => useTikTokSlot.getState().free(key), [key]);
+
+  if (mine) return <TikTokClip {...props} />;
+  return (
+    <View className={cn('overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
+      <Tappable onPress={() => useTikTokSlot.getState().take(key)} accessibilityLabel="Play the clip" className="flex-1">
+        <View className="flex-1 items-center justify-center">
+          <View className="size-11 items-center justify-center rounded-full bg-white/20">
+            <Icon icon={Play} size={20} color="#FFFFFF" />
+          </View>
+        </View>
+      </Tappable>
+    </View>
+  );
+}
+
+/**
+ * A streamed TikTok's clip: TikTok only lets its own player play its videos, so this is that player,
+ * muted and looping the clip through its official commands. Taps go to the card around it, as with
+ * our own player.
+ */
+function TikTokClip({ id, clip, paused, height, width, className }: { id: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+  const player = useRef<StreamPlayerHandle>(null);
+  const ready = useRef(false);
+  const source = useMemo<StreamSource>(() => ({ platform: 'tiktok', driver: 'tiktok', id, bare: true }), [id]);
+  const latest = useRef({ clip, paused });
+  latest.current = { clip, paused };
+
+  useEffect(() => {
+    if (ready.current) player.current?.send(paused ? { type: 'pause' } : { type: 'play' });
+  }, [paused]);
+
+  useEffect(() => {
+    if (ready.current && clip) player.current?.send({ type: 'clip', clip, loop: true });
+  }, [clip?.start, clip?.end, clip]);
+
+  const onMessage = (m: StreamMessage) => {
+    if (m.type !== 'ready' || ready.current) return;
+    ready.current = true;
+    const { clip: c, paused: p } = latest.current;
+    player.current?.send({ type: 'mute', on: true });
+    if (c) player.current?.send({ type: 'clip', clip: c, loop: true });
+    player.current?.send(p ? { type: 'pause' } : { type: 'play' });
+  };
+
+  return (
+    <View pointerEvents="none" className={cn('overflow-hidden rounded-[28px] bg-black', className)} style={{ height, width }}>
+      <StreamPlayer ref={player} source={source} onMessage={onMessage} />
     </View>
   );
 }

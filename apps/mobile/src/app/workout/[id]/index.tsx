@@ -44,13 +44,17 @@ import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } 
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
 import { CATEGORY_BG } from '@/lib/theme';
+import { isStreamed } from '@/lib/stream';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block } from '@/lib/types';
+import { StreamNotice } from '@/components/workout/stream-resolver';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const { toast } = useToast();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -90,6 +94,7 @@ export default function WorkoutDetail() {
               <View className="flex-row gap-2">
                 <Pill label={CATEGORY_LABEL[workout.category]} />
                 <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
+                {isStreamed(workout) ? <Pill label="Stream" /> : null}
               </View>
               <AppText variant="hero">{workout.title}</AppText>
               <CreatorRow creators={workout.creators} size={36} className="mt-1" />
@@ -123,6 +128,8 @@ export default function WorkoutDetail() {
               </InfoRow>
             ) : null}
           </View>
+
+          <StreamNotice workout={workout} />
 
           {workout.blocks.map((block) => (
             <View key={block.id} className="gap-3">

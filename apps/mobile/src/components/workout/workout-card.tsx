@@ -15,6 +15,7 @@ import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/for
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
+import { isStreamed } from '@/lib/stream';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { FavoriteButton } from './favorite-button';
@@ -64,7 +65,11 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
         <View className="flex-1 p-5">
           <View className="flex-row gap-4">
             <View className="flex-1 gap-2">
-              <Pill label={CATEGORY_LABEL[workout.category]} inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} />
+              <View className="flex-row flex-wrap gap-2">
+                <Pill label={CATEGORY_LABEL[workout.category]} inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} />
+                {/* Plays from the original post: nothing of the video is kept. */}
+                {isStreamed(workout) ? <Pill label="Stream" inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} /> : null}
+              </View>
               <AppText variant="display" numberOfLines={3} className={cn(media && 'text-white')}>
                 {workout.title}
               </AppText>
@@ -124,7 +129,10 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
   return (
     <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }} accessible accessibilityLabel="Workout being processed">
         <View className="flex-row items-start justify-between">
-          <Pill label="Saving" />
+          <View className="flex-row gap-2">
+            <Pill label="Saving" />
+            {isStreamed(workout) ? <Pill label="Stream" /> : null}
+          </View>
           <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
         </View>
         <AppText variant="title" className="mt-3">

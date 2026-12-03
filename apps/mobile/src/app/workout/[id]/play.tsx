@@ -29,6 +29,7 @@ import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from 
 import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import { useVoiceCommands, type VoiceCommand } from '@/lib/voice-commands';
 import { saveToHealth } from '@/lib/health';
 import { usePlayer } from '@/lib/use-player';
@@ -62,7 +63,8 @@ function Player() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const settings = useStore((s) => s.settings);
   const p = usePlayer(workout, settings.countdownSec);
   const [howTo, setHowTo] = useState(false);

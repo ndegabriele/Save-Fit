@@ -24,8 +24,13 @@ export interface Creator {
 export interface Source {
   /** Original post link (Instagram / TikTok / YouTube ...). */
   url?: string | null;
-  /** Video we can stream for clips (served by the Save Fit server). */
+  /** Video we can stream for clips (served by the Save Fit server). Never stored for a streamed post. */
   videoUrl?: string | null;
+  /**
+   * The post plays from the original, never a copy of ours: the phone finds its video each time
+   * (see lib/stream-video), and clips are times in that original.
+   */
+  streamed?: boolean;
   thumbnailUrl?: string | null;
   creator?: Creator | null;
   /** Title of the workout the block came from (for merged workouts). */

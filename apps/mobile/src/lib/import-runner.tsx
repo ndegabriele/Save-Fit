@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ensureAccount } from './account';
-import { getImport, startImport, startUploadImport, type ImportStage, type LocalVideo } from './api';
+import { getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
 import { haptic, play } from './feedback';
 import { useStore } from './store';
 
@@ -26,10 +26,26 @@ export async function beginImport(input: { url?: string | null; text?: string | 
   return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id });
 }
 
+/**
+ * Starts the import of a post the phone streams (its caption and stills, never the video) and adds its
+ * "processing" card, which keeps the picture the phone took. The workout plays from the original post.
+ */
+export async function beginStreamImport(input: StreamedPostInput & { thumbnailUrl?: string | null }): Promise<string> {
+  await ensureAccount();
+  const job = await startStreamImport(input);
+  void ensureAccount();
+  return useStore.getState().addProcessing({ url: input.url, text: input.text, jobId: job.id, stream: { thumbnailUrl: input.thumbnailUrl ?? null } });
+}
+
 /** Starts a failed import again. Never throws: a server that can't be reached shows on the card instead. */
 export async function retryImport(workoutId: string): Promise<void> {
   const w = useStore.getState().workouts.find((x) => x.id === workoutId);
   if (!w) return;
+  // A streamed post has to be read on the phone again (the server never fetches it).
+  if (w.source?.streamed) {
+    useStore.getState().failImport(workoutId, 'Save it again from the Streaming test in Settings.');
+    return;
+  }
   try {
     await ensureAccount();
     const job = w.uploadJobId

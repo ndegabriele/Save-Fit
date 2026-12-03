@@ -1,3 +1,5 @@
+import type { Source, Workout } from './types';
+
 /**
  * Streaming a post from its own web page instead of a copy on our server.
  *
@@ -24,7 +26,8 @@ export type TikTokMode = 'player' | 'direct' | 'page';
 export type StreamSource =
   /** `id` is null for a share link (instagram.com/share/…) we couldn't read: its page redirects to the post. */
   | { platform: 'instagram'; driver: 'generic'; id: string | null; url: string }
-  | { platform: 'tiktok'; driver: 'tiktok'; id: string }
+  /** `bare`: without TikTok's own controls, under a clip player or trimmer of ours. */
+  | { platform: 'tiktok'; driver: 'tiktok'; id: string; bare?: boolean }
   | { platform: 'tiktok'; driver: 'generic'; id: string; url: string }
   | { platform: 'youtube'; driver: 'youtube'; id: string }
   | { platform: 'web'; driver: 'generic'; url: string };
@@ -66,10 +69,12 @@ export const WRAPPER_ORIGIN = 'https://savefit.app';
 
 /** How TikTok's official player is set up: muted autoplay, its own controls, no extras. */
 const TIKTOK_PARAMS = 'autoplay=1&muted=1&loop=0&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=0&timestamp=1&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
+/** The same without its controls, for clips and the trimmer, where our own controls drive it. */
+const TIKTOK_BARE_PARAMS = 'autoplay=1&muted=1&loop=0&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
 
 /** TikTok's official player on its own, as a browser would open it (not inside a page of ours). */
-export function tiktokPlayerUrl(id: string): string {
-  return `https://www.tiktok.com/player/v1/${id}?${TIKTOK_PARAMS}`;
+export function tiktokPlayerUrl(id: string, bare = false): string {
+  return `https://www.tiktok.com/player/v1/${id}?${bare ? TIKTOK_BARE_PARAMS : TIKTOK_PARAMS}`;
 }
 
 /** The first link in shared text ("Check this out https://…"). */
@@ -164,7 +169,14 @@ export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Pr
         tried.push(`${page}: ${res.status}`);
         continue;
       }
-      const j = (await res.json()) as Record<string, unknown>;
+      const body = await res.text();
+      let j: Record<string, unknown>;
+      try {
+        j = JSON.parse(body) as Record<string, unknown>;
+      } catch {
+        tried.push(`${page}: answered with something other than JSON (${body.slice(0, 120)})`);
+        continue;
+      }
       const text = (k: string) => (typeof j[k] === 'string' && j[k] ? (j[k] as string) : null);
       const num = (k: string) => (typeof j[k] === 'number' ? (j[k] as number) : null);
       const info: TikTokInfo = {
@@ -175,7 +187,7 @@ export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Pr
         author: text('author_unique_id') ?? text('author_name'),
       };
       if (!info.caption && !info.cover) {
-        tried.push(`${page}: answered with no caption or cover`);
+        tried.push(`${page}: answered with no caption or cover (${body.slice(0, 160)})`);
         continue;
       }
       tried.push(`${page}: found`);
@@ -185,6 +197,67 @@ export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Pr
     }
   }
   return { info: null, tried };
+}
+
+/** The first of these meta tags a page's HTML has (og:description, description…), its entities decoded. */
+export function metaFromHtml(html: string, ...names: string[]): string | null {
+  const meta = (name: string) => {
+    const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name.replace(/[.:]/g, '\\$&')}["'][^>]*>`, 'i').exec(html)?.[0];
+    return tag ? (/content="([^"]*)"/i.exec(tag)?.[1] ?? /content='([^']*)'/i.exec(tag)?.[1] ?? null) : null;
+  };
+  let raw: string | null = null;
+  for (const name of names) raw ??= meta(name);
+  if (!raw) return null;
+  const text = raw
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .trim();
+  return text || null;
+}
+
+/** A post's caption from its page's HTML (og:description, else the page description), as a link preview reads it. */
+export const captionFromHtml = (html: string): string | null => metaFromHtml(html, 'og:description', 'description');
+
+/** A post's preview picture from its page's HTML (og:image, else twitter:image). */
+export const imageFromHtml = (html: string): string | null => metaFromHtml(html, 'og:image', 'twitter:image');
+
+/**
+ * The caption itself from Instagram's page description, which wraps it in counts and the handle
+ * ("1,204 likes, 31 comments - maya.moves on May 2, 2026: \"…\"."). Anything else comes back as it is.
+ */
+export function instagramCaption(description: string | null | undefined): string | null {
+  if (!description) return null;
+  const m = /^[^\n]*?\s-\s[\w.]+\son\s[^:\n]{3,40}:\s*["\u201c]([\s\S]*?)["\u201d]\.?\s*$/.exec(description);
+  return (m?.[1] ?? description).trim() || null;
+}
+
+/** The coach's handle in Instagram's page description ("1,204 likes, 31 comments - maya.moves on May 2, 2026: …"). */
+export function instagramHandle(description: string | null | undefined): string | null {
+  return description ? (/comments?\s+-\s+([\w.]+)\s+on\s/i.exec(description)?.[1] ?? null) : null;
+}
+
+/** The coach's handle in a TikTok video address (tiktok.com/@maya.moves/video/…). */
+export function tiktokHandle(address: string | null | undefined): string | null {
+  const handle = address ? /tiktok\.com\/@([\w.]+)\/video\//i.exec(address)?.[1] : undefined;
+  return handle || null;
+}
+
+/**
+ * When to take stills for the import from our own player: one every `every` seconds, further apart in
+ * long videos so there are at most `max`, and never fewer than 4. The same budget the server uses
+ * for a downloaded video, so an import costs about the same.
+ */
+export function streamFrameTimes(duration: number, max = 24, every = 2): number[] {
+  if (!(duration > 0)) return [];
+  let step = every;
+  while (duration / step > max) step *= 1.25;
+  const n = Math.max(4, Math.min(max, Math.floor(duration / step)));
+  return Array.from({ length: n }, (_, i) => Math.round(Math.min(duration - 0.1, ((i + 0.5) * duration) / n) * 10) / 10);
 }
 
 /** Which page and driver plays a link. Null when the text holds no link. */
@@ -278,7 +351,7 @@ export function streamExpiry(address: string): Date | null {
 export const GENERIC_DRIVER = `(function () {
   if (window.__sf) { return true; }
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now();
+  var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now(), jumping = false;
   var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
   var MAX_TRIES = 4;
   // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
@@ -323,7 +396,8 @@ export const GENERIC_DRIVER = `(function () {
     v.setAttribute('webkit-playsinline', '');
     ['loadedmetadata', 'playing', 'pause', 'waiting', 'seeked', 'ended', 'error'].forEach(function (name) {
       v.addEventListener(name, function () {
-        send({ type: 'event', name: name, t: v.currentTime, d: v.duration || 0 });
+        // A clip jumping back pauses and seeks on purpose: that is not news.
+        if (!jumping || name === 'error') { send({ type: 'event', name: name, t: v.currentTime, d: v.duration || 0 }); }
         if (name === 'loadedmetadata') { ready(); }
       });
     });
@@ -439,6 +513,23 @@ export const GENERIC_DRIVER = `(function () {
     send({ type: 'log', message: 'Starting it without a tap (try ' + tries + '): pressed ' + how + ' (' + describe(el) + ')' });
     tap(el, x, y);
   };
+  // Back to the clip's start: pause, jump, and play once the jump has landed. Jumping while it plays
+  // lets the sound drift away from the picture.
+  var jumpBack = function () {
+    var v = video, done = false;
+    var land = function () {
+      if (done) { return; }
+      done = true;
+      v.removeEventListener('seeked', land);
+      jumping = false;
+      v.play();
+    };
+    jumping = true;
+    v.pause();
+    v.addEventListener('seeked', land);
+    setTimeout(land, 1000);
+    v.currentTime = clip.start;
+  };
   window.__sf = {
     cmd: function (c) {
       if (c.type === 'fill') { fill = !!c.on; styleFill(); return; }
@@ -479,7 +570,7 @@ export const GENERIC_DRIVER = `(function () {
       return;
     }
     var t = video.currentTime;
-    if (clip && loop && !video.paused && (t >= clip.end - 0.03 || t < clip.start - 0.5)) { video.currentTime = clip.start; }
+    if (clip && loop && !video.paused && !jumping && (t >= clip.end - 0.03 || t < clip.start - 0.5)) { jumpBack(); }
     if (now - lastSent > 200) { lastSent = now; send({ type: 'time', t: t, d: video.duration || 0, paused: video.paused }); }
   }, 50);
   send({ type: 'page', url: location.href });
@@ -529,10 +620,10 @@ setInterval(function () {
 }
 
 /** Our own page holding TikTok's official v1 embed player, driven through its postMessage commands. */
-export function tiktokPage(id: string): string {
-  return `${PAGE_HEAD}<iframe id="p" src="${tiktokPlayerUrl(id)}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
+export function tiktokPage(id: string, bare = false): string {
+  return `${PAGE_HEAD}<iframe id="p" src="${tiktokPlayerUrl(id, bare)}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
 ${SEND}
-var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 0, paused = true, last = 0;
+var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 0, paused = true, last = 0, jumping = false;
 var began = Date.now(), ready = false, timed = false, other = 0;
 var post = function (type, value) { frame.contentWindow.postMessage({ type: type, value: value, 'x-tiktok-player': true }, '*'); };
 var secs = function () { return ((Date.now() - began) / 1000).toFixed(1) + ' s'; };
@@ -551,14 +642,21 @@ window.addEventListener('message', function (e) {
     if (!timed) { timed = true; send({ type: 'log', message: "TikTok's player is reporting its time (" + secs() + ')' }); }
     t = (m.value && m.value.currentTime) || 0;
     d = (m.value && m.value.duration) || d;
-    if (clip && loop && (t >= clip.end - 0.05 || t < clip.start - 0.5)) { post('seekTo', clip.start); }
+    if (clip && loop && !jumping && (t >= clip.end - 0.05 || t < clip.start - 0.5)) {
+      // Pause, jump, then play: jumping while it plays lets the sound drift.
+      jumping = true;
+      post('pause');
+      post('seekTo', clip.start);
+      setTimeout(function () { post('play'); }, 250);
+      setTimeout(function () { jumping = false; }, 1200);
+    }
     var n = Date.now();
     if (n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused }); }
     return;
   }
   if (m.type === 'onPlayerReady') { ready = true; send({ type: 'log', message: "TikTok's player is ready after " + secs() }); send({ type: 'ready', d: d, src: 'official' }); }
   if (m.type === 'onPlayerError' || m.type === 'onError') { send({ type: 'error', message: "TikTok's player reported an error: " + JSON.stringify(m.value) }); return; }
-  if (m.type === 'onStateChange') { paused = m.value !== 1; }
+  if (m.type === 'onStateChange') { paused = m.value !== 1; if (jumping) { return; } }
   send({ type: 'event', name: m.type + (m.value !== undefined ? ' ' + JSON.stringify(m.value) : ''), t: t, d: d });
 });
 window.__sf = { cmd: function (c) {
@@ -576,4 +674,41 @@ window.__sf = { cmd: function (c) {
 /** The command as a line of script for the page (`injectJavaScript` needs a trailing `true`). */
 export function commandScript(c: StreamCommand): string {
   return `window.__sf && window.__sf.cmd(${JSON.stringify(c)}); true;`;
+}
+
+// Streamed workouts: a saved workout keeps the post's address and each move's clip times, never a video
+// address. The screens fill in the video the phone found for the post when they show it (lib/stream-video).
+
+/** Stand-in for a TikTok video where a video address would go: TikTok's player plays it, never ours. */
+export const TIKTOK_URI = 'tiktok:';
+export const tiktokUri = (id: string) => `${TIKTOK_URI}${id}`;
+export const tiktokIdOf = (uri: string | null | undefined): string | null => (uri?.startsWith(TIKTOK_URI) ? uri.slice(TIKTOK_URI.length) || null : null);
+
+/** The post a streamed source plays from, or null for a video of ours (or a TikTok, which needs no finding). */
+export function postToFind(source: Source | null | undefined): string | null {
+  if (!source?.streamed || !source.url || tiktokId(source.url)) return null;
+  return source.url;
+}
+
+/** A streamed source with the video it plays from right now: the address found, or TikTok's stand-in. */
+export function withStreamVideo(source: Source | null | undefined, addressOf: (post: string) => string | null | undefined): Source | null | undefined {
+  if (!source?.streamed || !source.url) return source;
+  const id = tiktokId(source.url);
+  if (id) return { ...source, videoUrl: tiktokUri(id) };
+  const address = addressOf(source.url);
+  return address ? { ...source, videoUrl: address } : source;
+}
+
+/** Whether a workout plays from the original post instead of a copy of ours. */
+export const isStreamed = (w: Pick<Workout, 'source' | 'blocks'>): boolean => Boolean(w.source?.streamed || w.blocks.some((b) => b.source?.streamed));
+
+/** A workout without the addresses found on this phone: what gets saved. Videos of ours are kept. */
+export function dropStreamAddresses(w: Workout): Workout {
+  const strip = (s: Source | null | undefined) => {
+    if (!s?.streamed || s.videoUrl == null) return s;
+    const { videoUrl: _found, ...rest } = s;
+    return rest;
+  };
+  if (!isStreamed(w)) return w;
+  return { ...w, source: strip(w.source), blocks: w.blocks.map((b) => (b.source?.streamed ? { ...b, source: strip(b.source) } : b)) };
 }

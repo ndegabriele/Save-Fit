@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { LOCAL, localFileUri } from './local-files';
 import type { WorkoutDraft } from './normalize';
 import { loadAiKey } from './ai-key';
 import { currentSession } from './session';
@@ -121,6 +122,44 @@ export async function startUploadImport(input: { video?: LocalVideo | null; from
   );
 }
 
+/** What the phone hands the server for a post it streams: never the video, only its caption and stills. */
+export interface StreamedPostInput {
+  /** The post itself (its full address, so the workout can find the video again). */
+  url: string;
+  caption?: string | null;
+  title?: string | null;
+  handle?: string | null;
+  duration?: number | null;
+  /** The user's own notes. */
+  text?: string | null;
+  /** Stills from our own player: JPEG files on the phone with their times in the video. */
+  frames?: { uri: string; t: number }[];
+}
+
+/**
+ * Turns a post the phone streams into a workout: the server sees the caption and the stills the phone
+ * took, and never fetches the video (POST /v1/imports/stream).
+ */
+export async function startStreamImport(input: StreamedPostInput): Promise<ImportJob> {
+  const base = apiUrl();
+  if (!base) throw new Error('No server configured. Add the server address in Settings.');
+  const key = await loadAiKey();
+  const form = new FormData();
+  form.append('url', input.url);
+  for (const k of ['caption', 'title', 'handle', 'text'] as const) {
+    const v = input[k];
+    if (v) form.append(k, v);
+  }
+  if (input.duration) form.append('duration', String(input.duration));
+  const frames = input.frames ?? [];
+  // React Native's FormData takes a file as { uri, name, type }.
+  frames.forEach((f, i) => form.append('frames', { uri: f.uri, name: `frame_${i}.jpg`, type: 'image/jpeg' } as unknown as Blob));
+  form.append('times', JSON.stringify(frames.map((f) => f.t)));
+  // No Content-Type: fetch sets the multipart boundary itself.
+  const { 'Content-Type': _json, ...rest } = headers();
+  return json<ImportJob>(await request(`${base}/v1/imports/stream`, { method: 'POST', headers: { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: form }, 2 * 60_000));
+}
+
 /** Asks the server to verify a key with Anthropic. Returns an error message, or null when it works. */
 export async function checkAiKey(key: string): Promise<string | null> {
   const base = apiUrl();
@@ -148,9 +187,11 @@ export async function ping(base: string): Promise<boolean> {
   }
 }
 
-/** Media paths from the server are relative; make them absolute. */
+/** Media paths from the server are relative; make them absolute. A TikTok stand-in ("tiktok:…") is no address at all. */
 export function mediaUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
+  if (!path || path.startsWith('tiktok:')) return null;
+  // A streamed post's cover still, kept on this phone.
+  if (path.startsWith(LOCAL)) return localFileUri(path);
   if (/^(https?|data|file):/.test(path)) return path;
   return `${apiUrl()}${path.startsWith('/') ? '' : '/'}${path}`;
 }
@@ -170,4 +211,11 @@ export const OWN_VIDEO_STAGE_COPY: Record<ImportStage, string> = {
   ...STAGE_COPY,
   fetching: 'Preparing your video',
   reading: 'Listening to what you say',
+};
+
+/** A streamed post: the phone sent the caption and its own stills, and the video stays on the post. */
+export const STREAM_STAGE_COPY: Record<ImportStage, string> = {
+  ...STAGE_COPY,
+  fetching: 'Getting the stills',
+  watching: 'Reading the stills',
 };

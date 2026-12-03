@@ -30,7 +30,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
-import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
+import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, STREAM_STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { DURATION, EASE_OUT } from '@/lib/motion';
@@ -59,7 +59,8 @@ const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring']
 
 export default function ImportScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string }>();
+  // `workout`: an import already started elsewhere (Settings → Streaming test), shown from its progress.
+  const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string; workout?: string }>();
   const [url, setUrl] = useState(params.url ?? extractUrl(params.text) ?? '');
   const [notes, setNotes] = useState(params.text && params.text !== params.url ? params.text : '');
   const video = usePickedVideo((s) => s.video);
@@ -68,7 +69,7 @@ export default function ImportScreen() {
   // Only a problem with the link itself marks the field red, not a server that can't be reached.
   const [linkError, setLinkError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [workoutId, setWorkoutId] = useState<string | null>(null);
+  const [workoutId, setWorkoutId] = useState<string | null>(params.workout ?? null);
   const [tipsOpen, setTipsOpen] = useState(false);
   const started = useRef(false);
   const account = useAccount((s) => s.account);
@@ -154,7 +155,12 @@ export default function ImportScreen() {
         <Progress
           workoutId={workoutId}
           onDone={() => router.replace({ pathname: '/workout/[id]/review', params: { id: workoutId } })}
-          onLibrary={() => router.back()}
+          onLibrary={() => {
+            if (!params.workout) return router.back();
+            // Started from Settings: the library is the other tab.
+            router.dismissAll();
+            router.navigate('/');
+          }}
         />
       ) : (
         <ScrollView
@@ -360,7 +366,7 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
       <View className="gap-2">
         {/* A step's tile rises in when that step starts, and pops once it's done. */}
         {STAGES.slice(0, shownCount).map((s, i) => (
-          <StepTile key={s} index={i} label={(workout?.uploadJobId ? OWN_VIDEO_STAGE_COPY : STAGE_COPY)[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
+          <StepTile key={s} index={i} label={(workout?.uploadJobId ? OWN_VIDEO_STAGE_COPY : workout?.source?.streamed ? STREAM_STAGE_COPY : STAGE_COPY)[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
         ))}
       </View>
       <View className="mt-auto gap-3 pt-4">

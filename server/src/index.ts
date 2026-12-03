@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
-import { UPLOAD_EXTENSIONS } from './media.ts';
+import { detectPlatform, isHandle, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
@@ -96,6 +96,64 @@ app.post('/v1/imports/upload', async (c) => {
   const paid = await chargeImport(c);
   if (paid instanceof Response) return paid;
   const job = await createJob(null, text, apiKey, upload, paid).catch(async (e) => {
+    await refund(paid);
+    throw e;
+  });
+  return c.json(publicJob(job), 202);
+});
+
+const MAX_STREAM_FRAMES = Number(process.env.MAX_STREAM_FRAMES || 40);
+const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+
+/**
+ * A post the phone streams instead of the server downloading it, as form data: "url" (the post),
+ * "caption", "title", "handle", "duration", "text" (the user's notes), and stills the phone took from
+ * its own player ("frames", JPEG files, with their times in the video as a JSON array in "times").
+ * The server never fetches the video, and deletes the stills once the workout is written.
+ */
+app.post('/v1/imports/stream', async (c) => {
+  const body = await c.req.parseBody({ all: true }).catch(() => null);
+  if (!body) return c.json({ error: 'Send the post as form data.' }, 400);
+  const field = (k: string) => (typeof body[k] === 'string' ? (body[k] as string).trim() : '');
+  const url = field('url');
+  if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length > 2048) return c.json({ error: 'Send the post’s link.' }, 400);
+  const files = ([] as unknown[]).concat(body.frames ?? []).filter((f): f is File => f instanceof File);
+  if (files.length > MAX_STREAM_FRAMES) return c.json({ error: `Send at most ${MAX_STREAM_FRAMES} stills.` }, 400);
+  if (files.some((f) => f.size > MAX_FRAME_BYTES)) return c.json({ error: 'A still is too big.' }, 413);
+  let times: unknown = [];
+  try {
+    times = JSON.parse(field('times') || '[]');
+  } catch {
+    return c.json({ error: 'Each still needs its time in the video.' }, 400);
+  }
+  if (!Array.isArray(times) || times.length !== files.length || times.some((t) => typeof t !== 'number' || !Number.isFinite(t) || t < 0)) {
+    return c.json({ error: 'Each still needs its time in the video.' }, 400);
+  }
+  const bytes = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
+  // JPEG only: the stills go to Claude as image/jpeg.
+  if (bytes.some((b) => b[0] !== 0xff || b[1] !== 0xd8)) return c.json({ error: 'Stills must be JPEG images.' }, 400);
+  const caption = field('caption').slice(0, 10_000) || null;
+  const text = field('text').slice(0, 10_000) || null;
+  if (!caption && !text && !files.length) return c.json({ error: 'Send the caption or some stills.' }, 400);
+  const apiKey = userKey(c.req.header('X-Anthropic-Key'));
+  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  const duration = Number(field('duration'));
+  const handle = field('handle').replace(/^@/, '');
+  const frames = (times as number[]).map((t, i) => ({ file: `frame_${String(i).padStart(3, '0')}.jpg`, t: Math.round(t * 10) / 10 }));
+  const post: StreamedPost = {
+    platform: detectPlatform(url),
+    caption,
+    title: field('title').slice(0, 500) || null,
+    handle: handle && isHandle(handle) ? handle : null,
+    duration: Number.isFinite(duration) && duration > 0 ? duration : null,
+    frames,
+  };
+  const write = async (dir: string) => {
+    await Promise.all(frames.map((f, i) => writeFile(path.join(dir, f.file), bytes[i]!)));
+  };
+  const paid = await chargeImport(c);
+  if (paid instanceof Response) return paid;
+  const job = await createJob(url, text, apiKey, null, paid, { post, write }).catch(async (e) => {
     await refund(paid);
     throw e;
   });

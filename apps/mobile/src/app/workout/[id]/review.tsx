@@ -16,6 +16,7 @@ import { BLOCK_LABEL, creatorLine, plural } from '@/lib/format';
 import { haptic } from '@/lib/feedback';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, Exercise } from '@/lib/types';
 
 /**
@@ -27,7 +28,8 @@ export default function ReviewWorkout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const update = useStore((s) => s.update);
   const remove = useStore((s) => s.remove);
   const [open, setOpen] = useState<string | null>(workout?.blocks[0]?.exercises[0]?.id ?? null);
@@ -48,12 +50,15 @@ export default function ReviewWorkout() {
     update(workout.id, (w) => ({ ...w, needsReview: false }));
     haptic.success();
     router.dismissAll();
+    // To the library, also when the import started in Settings (the streaming test).
+    router.navigate('/');
     if (then === 'play') router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } });
   };
 
   const discard = () => {
     setDiscarding(false);
     router.dismissAll();
+    router.navigate('/');
     remove(workout.id);
   };
 

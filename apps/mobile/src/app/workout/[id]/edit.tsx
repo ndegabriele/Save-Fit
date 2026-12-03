@@ -18,6 +18,7 @@ import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
 import { useStore, useWorkout } from '@/lib/store';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
 
 /** One-tap rests between exercises, beside the stepper. */
@@ -39,7 +40,8 @@ export default function EditWorkout() {
   const isNew = fresh === '1';
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const update = useStore((s) => s.update);
   const { toast } = useToast();
   // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.

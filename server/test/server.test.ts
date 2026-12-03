@@ -100,3 +100,57 @@ test('library remembers entries across loads', async () => {
   assert.equal(hits.size, 1);
   assert.deepEqual(hits.get(exerciseKey('Goblet Squat'))?.cues, ['Chest up']);
 });
+
+test('toDraft keeps clip times for a streamed post, with no video or picture of ours', () => {
+  const draft = toDraft(
+    {
+      isWorkout: true, notWorkoutReason: null, title: 'Legs', category: 'strength', difficulty: 'beginner',
+      creatorName: null, creatorHandle: null, equipment: [], targetMuscles: [], tips: [], assumptions: [],
+      blocks: [{ title: 'Main', kind: 'main', rounds: 3, restBetweenRoundsSec: 60, exercises: [{
+        name: 'Squat', mode: 'reps', durationSec: null, reps: 12, sets: 1, restSec: 0, perSide: false,
+        steps: ['a'], cues: [], commonMistakes: [], equipment: [],
+        clipStartSec: 2, clipEndSec: 6 }] }],
+    },
+    { platform: 'instagram', title: null, caption: 'Legs', uploader: null, handle: 'maya.moves', duration: 30, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [], streamed: true },
+    { id: 'job1', url: 'https://www.instagram.com/reel/abc/' },
+  );
+  assert.deepEqual(draft.source, { url: 'https://www.instagram.com/reel/abc/', streamed: true, creator: draft.creators[0] });
+  assert.equal('videoUrl' in draft.source, false);
+  assert.equal('thumbnailUrl' in draft.source, false);
+  assert.equal(draft.creators[0]?.handle, '@maya.moves');
+  assert.deepEqual(draft.blocks[0]?.exercises[0]?.clip, { start: 2, end: 6 });
+  assert.equal((draft.blocks[0]?.source as { streamed?: boolean }).streamed, true);
+});
+
+test('a streamed import is checked before anything is charged or stored', async () => {
+  const saved = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  try {
+    const { default: app } = await import('../src/index.ts');
+    const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], 'f.jpg', { type: 'image/jpeg' });
+    const send = async (fill: (f: FormData) => void) => {
+      const form = new FormData();
+      fill(form);
+      const res = await app.request('/v1/imports/stream', { method: 'POST', body: form });
+      return { status: res.status, error: ((await res.json()) as { error?: string }).error ?? '' };
+    };
+    assert.match((await send((f) => f.append('caption', 'Legs'))).error, /link/);
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('frames', jpeg()), f.append('times', '[]')))).error, /time/);
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('frames', jpeg()), f.append('times', '[-1]')))).error, /time/);
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'f.png', { type: 'image/png' });
+    assert.match((await send((f) => (f.append('url', 'https://www.instagram.com/reel/abc/'), f.append('frames', png), f.append('times', '[1]')))).error, /JPEG/);
+    assert.match((await send((f) => f.append('url', 'https://www.instagram.com/reel/abc/'))).error, /caption or some stills/);
+    // Everything in order: it gets as far as needing a Claude key (no key in tests), so nothing ran.
+    const ok = await send((f) => {
+      f.append('url', 'https://www.instagram.com/reel/abc/');
+      f.append('caption', '3 rounds: 10 squats');
+      f.append('frames', jpeg());
+      f.append('frames', jpeg());
+      f.append('times', '[1.24, 4]');
+    });
+    assert.equal(ok.status, 400);
+    assert.match(ok.error, /Claude API key/);
+  } finally {
+    if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+  }
+});

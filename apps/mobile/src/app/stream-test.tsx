@@ -1,6 +1,8 @@
 import { useEventListener } from 'expo';
 import * as Clipboard from 'expo-clipboard';
+import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
 import { Button, Input, TextField } from 'heroui-native';
@@ -13,15 +15,27 @@ import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
+import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
+import { ApiError } from '@/lib/api';
+import { uid } from '@/lib/id';
+import { beginStreamImport } from '@/lib/import-runner';
+import { dropFile, keepDownload, keepFile } from '@/lib/local-files';
 import {
+  captionFromHtml,
   firstLink,
+  imageFromHtml,
+  instagramCaption,
+  instagramHandle,
   instagramCode,
   instagramPageUrl,
   isTikTokShort,
   resolveInstagramShare,
   resolveTikTokShort,
   streamExpiry,
+  streamFrameTimes,
   streamSource,
+  tiktokHandle,
+  tiktokId,
   tiktokInfo,
   tiktokInfoPages,
   tiktokPlayerUrl,
@@ -33,6 +47,22 @@ import {
   type StreamMessage,
   type StreamSource,
 } from '@/lib/stream';
+import { useStreamAddresses } from '@/lib/stream-video';
+
+/** A still from our own player as a JPEG file on the phone: what the server reads. */
+async function jpeg(still: VideoThumbnail, compress: number): Promise<string> {
+  const image = await ImageManipulator.manipulate(still).renderAsync();
+  return (await image.saveAsync({ format: SaveFormat.JPEG, compress })).uri;
+}
+
+/** Deletes a temporary file; it's in the cache anyway, so a failure doesn't matter. */
+const discard = (uri: string) => {
+  try {
+    new File(uri).delete();
+  } catch {
+    // Left for the system to clear.
+  }
+};
 
 /** "0:07.4" */
 const fmt = (t: number) => {
@@ -123,6 +153,11 @@ export default function StreamTestScreen() {
   const [facts, setFacts] = useState<Facts>(NO_FACTS);
   const [ttInfo, setTtInfo] = useState<TikTokInfo | null>(null);
   const [log, setLog] = useState<string[]>([]);
+  /** The post's own address, saved with the workout so it can find the video again. */
+  const [postUrl, setPostUrl] = useState<string | null>(null);
+  const [pageMeta, setPageMeta] = useState<{ title: string | null; description: string | null }>({ title: null, description: null });
+  const [saving, setSaving] = useState<string | null>(null);
+  const account = useAccount((s) => s.account);
 
   const loadId = useRef(0);
   const loadAt = useRef(0);
@@ -177,6 +212,8 @@ export default function StreamTestScreen() {
     setOwnStill(null);
     setStrip([]);
     setTtInfo(null);
+    setPostUrl(null);
+    setPageMeta({ title: null, description: null });
     played.current = false;
     found.current = false;
     readyKey.current = '';
@@ -218,6 +255,20 @@ export default function StreamTestScreen() {
       }
     }
     setFacts({ ...NO_FACTS, share });
+    const code = next.platform === 'instagram' ? instagramCode(next.url) : null;
+    setPostUrl(
+      next.platform === 'instagram'
+        ? code
+          ? instagramPageUrl(code, 'post')
+          : next.url
+        : next.platform === 'tiktok'
+          ? videoPage && tiktokId(videoPage)
+            ? videoPage
+            : link && tiktokId(link)
+              ? (link.split(/[?#]/)[0] ?? link)
+              : `https://www.tiktok.com/@/video/${next.id}`
+          : link,
+    );
     loadAt.current = Date.now();
     setSource(next);
     setLoadKey((k) => k + 1);
@@ -403,12 +454,14 @@ export default function StreamTestScreen() {
         }
         const post = instagramCode(m.url);
         if (source?.platform === 'instagram' && source.id === null && post) {
+          setPostUrl(instagramPageUrl(post, 'post'));
           note({ share: `led to ${post.kind} ${post.code} in the page` });
           return add(`The share link led to ${post.kind} ${post.code}`);
         }
         return;
       }
       case 'meta':
+        setPageMeta({ title: m.title, description: m.description });
         note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
         return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
       case 'error':
@@ -455,6 +508,88 @@ export default function StreamTestScreen() {
       add(frame ? `Still from our own player at ${fmt(own.currentTime)}` : 'Our own player made no still');
     } catch (e) {
       add(`Our own player couldn't make a still: ${(e as Error).message}`);
+    }
+  };
+
+  /** Out of conversions: the paywall for a free account, packs for a subscriber (as on the import screen). */
+  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
+
+  /**
+   * Makes a workout of the post the way an import does, without keeping its video: the server gets the
+   * caption and stills from our own player (TikTok: its caption only), and the workout streams the post.
+   * Then the usual import progress and review screen take over.
+   */
+  const saveAsWorkout = async () => {
+    if (!source || !postUrl || saving) return;
+    if (!canImport(account)) return getMore(account);
+    const tiktok = source.platform === 'tiktok';
+    const frames: { uri: string; t: number }[] = [];
+    let cover: string | null = null;
+    try {
+      let caption: string | null;
+      let title: string | null = null;
+      let handle: string | null;
+      let duration: number | null;
+      if (tiktok) {
+        setSaving('Reading the caption…');
+        caption = ttInfo?.caption ?? pageMeta.description;
+        let image = ttInfo?.cover ?? null;
+        if (!caption || !image) {
+          // TikTok's embed info gave nothing: the video's page itself, as a link preview reads it.
+          try {
+            const res = await fetch(postUrl, { headers: { Accept: 'text/html' } });
+            const html = await res.text();
+            const fromPage = captionFromHtml(html);
+            const picture = imageFromHtml(html);
+            add(`TikTok page for the import: ${res.status}, ${fromPage ? `caption ${fromPage.length} characters` : 'no caption'}, ${picture ? 'a cover' : 'no cover'}`);
+            caption ??= fromPage;
+            image ??= picture;
+          } catch (e) {
+            add(`Couldn't read the TikTok page: ${(e as Error).message}`);
+          }
+        }
+        if (!caption) throw new Error('TikTok gave no caption to make the workout from');
+        handle = tiktokHandle(postUrl) ?? ttInfo?.author ?? null;
+        duration = status.d || null;
+        if (image) {
+          try {
+            cover = await keepDownload(image, 'covers', `${uid()}.jpg`);
+          } catch (e) {
+            add(`TikTok's cover didn't save: ${(e as Error).message}`);
+          }
+        }
+      } else {
+        if (!ownReady) throw new Error('Wait until our own player has the video');
+        duration = own.duration || status.d || null;
+        if (!duration) throw new Error('The video has no length yet');
+        caption = instagramCaption(pageMeta.description);
+        title = pageMeta.title;
+        handle = instagramHandle(pageMeta.description);
+        setSaving('Taking stills…');
+        const began = Date.now();
+        const stills = await own.generateThumbnailsAsync(streamFrameTimes(duration), { maxWidth: 512 });
+        for (const still of stills) frames.push({ uri: await jpeg(still, 0.7), t: Math.round((Number.isFinite(still.actualTime) ? still.actualTime : still.requestedTime) * 10) / 10 });
+        add(`Took ${frames.length} stills for the import in ${Date.now() - began} ms`);
+        const [big] = await own.generateThumbnailsAsync([Math.min(1.5, duration / 2)], { maxWidth: 720 });
+        if (big) cover = await keepFile(await jpeg(big, 0.8), 'covers', `${uid()}.jpg`);
+      }
+      setSaving('Sending…');
+      const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, thumbnailUrl: cover });
+      add(`Saving as a workout: the server is reading the ${frames.length ? `caption and ${frames.length} stills` : 'caption'}`);
+      // The review screen can play straight away with the address this screen already found.
+      if (!tiktok && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
+      router.replace({ pathname: '/import', params: { workout: workoutId } });
+    } catch (e) {
+      dropFile(cover);
+      if (e instanceof ApiError && e.code === 'allowance') {
+        const latest = (e.body.account as Account | undefined) ?? account;
+        if (e.body.account) setAccount(e.body.account as Account);
+        add(e.message);
+        getMore(latest);
+      } else add(`Couldn't save it as a workout: ${(e as Error).message}`);
+    } finally {
+      for (const f of frames) discard(f.uri);
+      setSaving(null);
     }
   };
 
@@ -605,6 +740,19 @@ export default function StreamTestScreen() {
               <Button.Label>The page</Button.Label>
             </Button>
           </View>
+        ) : null}
+
+        {source && (source.platform === 'tiktok' || source.driver === 'generic') ? (
+          <Section title="Save as workout">
+            <AppText variant="caption">
+              {source.platform === 'tiktok'
+                ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'
+                : 'Makes a workout from the caption and stills of our own player, like a normal import. Nothing of the video is kept: the workout streams the post.'}
+            </AppText>
+            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (source.platform !== 'tiktok' && !ownReady)}>
+              <Button.Label>{saving ?? 'Save as workout'}</Button.Label>
+            </Button>
+          </Section>
         ) : null}
 
         <Section title="Our controls">

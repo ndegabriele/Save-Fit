@@ -24,6 +24,43 @@ export interface Media {
   onScreenText?: string | null;
   /** The user filmed or picked this video themselves (no post, caption or creator). */
   ownVideo?: boolean;
+  /** The phone streams this post: the server never had the video, only stills the phone sent. */
+  streamed?: boolean;
+}
+
+/** What the phone sends for a post it streams: the caption and stills from its own player, never the video. */
+export interface StreamedPost {
+  platform: Platform;
+  caption: string | null;
+  title: string | null;
+  handle: string | null;
+  duration: number | null;
+  /** Stills saved in the job folder, with their times in the video. */
+  frames: { file: string; t: number }[];
+}
+
+/**
+ * A streamed post, read the same way as a downloaded one from what the phone sent: the stills
+ * (and the text printed on them) and the caption. No video, so no scene cuts or speech.
+ */
+export async function readStreamedPost(post: StreamedPost, dir: string, onStage: (s: 'watching') => void): Promise<Media> {
+  onStage('watching');
+  const onScreenText = await readOnScreenText(post.frames, dir, null);
+  return {
+    platform: post.platform,
+    title: post.title,
+    caption: post.caption,
+    uploader: null,
+    handle: post.handle,
+    duration: post.duration,
+    videoFile: null,
+    thumbnailFile: null,
+    subtitles: null,
+    frames: post.frames,
+    cuts: [],
+    onScreenText,
+    streamed: true,
+  };
 }
 
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';

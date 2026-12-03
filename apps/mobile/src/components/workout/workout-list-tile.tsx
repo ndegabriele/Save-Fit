@@ -7,7 +7,9 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
 import { workoutMinutes } from '@/lib/sequence';
+import { isStreamed } from '@/lib/stream';
 import type { Workout } from '@/lib/types';
+import { Pill } from './category-pill';
 import { Thumb, workoutThumbnail } from './thumb';
 
 export interface WorkoutListTileProps {
@@ -63,6 +65,7 @@ export function WorkoutListTile({
             </AppText>
             <View className="flex-row items-center gap-1">
               {showFavorite && workout.favorite ? <Icon icon={Heart} size={16} color="danger" /> : null}
+              {isStreamed(workout) ? <Pill label="Stream" className="py-0" /> : null}
               <AppText variant="caption" className="shrink text-foreground/75" numberOfLines={1}>
                 {meta}
               </AppText>

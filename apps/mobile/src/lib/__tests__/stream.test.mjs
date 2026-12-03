@@ -1,6 +1,39 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandScript, firstLink, GENERIC_DRIVER, instagramCode, isTikTokShort, resolveInstagramShare, resolveTikTokShort, streamExpiry, streamSource, tiktokId, tiktokInfo, tiktokInfoPages, tiktokInfoUrl, tiktokPage, youtubePage } from '../stream.ts';
+import {
+  captionFromHtml,
+  commandScript,
+  dropStreamAddresses,
+  firstLink,
+  GENERIC_DRIVER,
+  imageFromHtml,
+  instagramCaption,
+  instagramCode,
+  instagramHandle,
+  isStreamed,
+  isTikTokShort,
+  metaFromHtml,
+  postToFind,
+  resolveInstagramShare,
+  resolveTikTokShort,
+  streamExpiry,
+  streamFrameTimes,
+  streamSource,
+  tiktokHandle,
+  tiktokId,
+  tiktokIdOf,
+  tiktokInfo,
+  tiktokInfoPages,
+  tiktokInfoUrl,
+  tiktokPage,
+  tiktokPlayerUrl,
+  tiktokUri,
+  withStreamVideo,
+  youtubePage,
+} from '../stream.ts';
+
+/** A fetch answer whose body is this text (what tiktokInfo reads). */
+const answer = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
 test('finds the link inside shared text', () => {
   assert.equal(firstLink('Leg day 🔥 https://www.instagram.com/reel/DAbc123xyz/?igsh=abc, save it!'), 'https://www.instagram.com/reel/DAbc123xyz/?igsh=abc');
@@ -122,15 +155,18 @@ test("TikTok's embed info gives the caption, cover and author, from the first pa
   const asked = [];
   const get = async (url) => {
     asked.push(url);
-    if (asked.length === 1) return { ok: false, status: 400, json: async () => ({}) };
-    return { ok: true, status: 200, json: async () => ({ title: 'GET SHREDDED ABS #kettlebell', thumbnail_url: cover, thumbnail_width: 576, thumbnail_height: 1024, author_unique_id: 'coach', author_name: 'Coach' }) };
+    if (asked.length === 1) return answer(400, {});
+    return answer(200, { title: 'GET SHREDDED ABS #kettlebell', thumbnail_url: cover, thumbnail_width: 576, thumbnail_height: 1024, author_unique_id: 'coach', author_name: 'Coach' });
   };
   const { info, tried } = await tiktokInfo(['https://www.tiktok.com/@coach/video/1', 'https://www.tiktok.com/@/video/1'], get);
   assert.deepEqual(info, { caption: 'GET SHREDDED ABS #kettlebell', cover, coverWidth: 576, coverHeight: 1024, author: 'coach', page: 'https://www.tiktok.com/@/video/1' });
   assert.deepEqual(tried, ['https://www.tiktok.com/@coach/video/1: 400', 'https://www.tiktok.com/@/video/1: found']);
   assert.equal(asked[0], tiktokInfoUrl('https://www.tiktok.com/@coach/video/1'));
-  const empty = async () => ({ ok: true, status: 200, json: async () => ({ title: '', provider_name: 'TikTok' }) });
-  assert.deepEqual(await tiktokInfo(['https://a/'], empty), { info: null, tried: ['https://a/: answered with no caption or cover'] });
+  // What it did say is kept, so a test on the phone shows why.
+  const empty = async () => answer(200, { title: '', provider_name: 'TikTok' });
+  assert.deepEqual(await tiktokInfo(['https://a/'], empty), { info: null, tried: ['https://a/: answered with no caption or cover ({"title":"","provider_name":"TikTok"})'] });
+  const page = async () => answer(200, '<html>Verify you are human</html>');
+  assert.deepEqual(await tiktokInfo(['https://a/'], page), { info: null, tried: ['https://a/: answered with something other than JSON (<html>Verify you are human</html>)'] });
   const offline = async () => {
     throw new Error('offline');
   };
@@ -142,3 +178,82 @@ test('TikTok addresses say when they stop working too', () => {
   assert.equal(streamExpiry('https://v16-webapp-prime.tiktok.com/video/tos/x/?a=1988&expire=1733400000&l=abc')?.getTime(), 1733400000 * 1000);
   assert.equal(streamExpiry('https://p16-sign-va.tiktokcdn.com/obj/cover.jpeg?x-expires=soon'), null);
 });
+
+test('reads a caption and picture from a page the way a link preview does', () => {
+  const html = `<head><meta property="og:image" content="https://cdn.example/cover.jpg?a=1&amp;b=2" />
+<meta name='description' content='Coach&#39;s pick: 3 &times; 10' /><meta property="og:description" content="Leg day &quot;burner&quot; &#x1F525;"></head>`;
+  assert.equal(captionFromHtml(html), 'Leg day "burner" 🔥');
+  assert.equal(imageFromHtml(html), 'https://cdn.example/cover.jpg?a=1&b=2');
+  assert.equal(metaFromHtml(html, 'description'), 'Coach\'s pick: 3 &times; 10');
+  assert.equal(captionFromHtml('<meta name="description" content="It\'s a squat">'), "It's a squat");
+  assert.equal(captionFromHtml('<title>No meta</title>'), null);
+  // The dot in a name is a dot, not any character.
+  assert.equal(metaFromHtml('<meta property="ogXimage" content="x">', 'og.image'), null);
+});
+
+test("Instagram's page description gives the caption and the coach's handle", () => {
+  const d = '1,204 likes, 31 comments - maya.moves on May 2, 2026: "Leg day:\n1. Squats 3x10\n2. Lunges".';
+  assert.equal(instagramCaption(d), 'Leg day:\n1. Squats 3x10\n2. Lunges');
+  assert.equal(instagramHandle(d), 'maya.moves');
+  assert.equal(instagramCaption('12K likes, 3 comments - a_b.c on January 15, 2026: \u201cHi "there"\u201d.'), 'Hi "there"');
+  assert.equal(instagramCaption('Just a caption'), 'Just a caption');
+  assert.equal(instagramCaption(''), null);
+  assert.equal(instagramHandle('Just a caption'), null);
+});
+
+test("a TikTok address names the coach when it has their handle", () => {
+  assert.equal(tiktokHandle('https://www.tiktok.com/@maya.moves/video/7301234567890123456'), 'maya.moves');
+  assert.equal(tiktokHandle('https://www.tiktok.com/@/video/7301234567890123456'), null);
+  assert.equal(tiktokHandle(null), null);
+});
+
+test('stills for a streamed import: one every 2 s, at most 24, at least 4, inside the video', () => {
+  assert.deepEqual(streamFrameTimes(0), []);
+  assert.deepEqual(streamFrameTimes(Number.NaN), []);
+  const short = streamFrameTimes(6);
+  assert.equal(short.length, 4);
+  assert.deepEqual(short, [0.8, 2.3, 3.8, 5.3]);
+  assert.equal(streamFrameTimes(30).length, 15);
+  const long = streamFrameTimes(600);
+  assert.ok(long.length <= 24 && long.length >= 20, `${long.length} stills`);
+  for (const times of [short, streamFrameTimes(30), long]) {
+    assert.ok(times.every((t, i) => t > 0 && (i === 0 || t > times[i - 1])), 'in order, after the start');
+  }
+  assert.ok(long.at(-1) < 600);
+});
+
+test("clips and the trimmer get TikTok's player without its controls", () => {
+  assert.match(tiktokPlayerUrl('1'), /controls=1/);
+  assert.match(tiktokPlayerUrl('1', true), /controls=0&progress_bar=0&play_button=0/);
+  assert.match(tiktokPage('7301234567890123456', true), /player\/v1\/7301234567890123456\?autoplay=1&muted=1&loop=0&controls=0/);
+});
+
+test('a streamed workout keeps the post, never the address found for it', () => {
+  const ig = { url: 'https://www.instagram.com/reel/DAbc123xyz/', streamed: true, thumbnailUrl: 'local:covers/a.jpg' };
+  const tt = { url: 'https://www.tiktok.com/@/video/7301234567890123456', streamed: true };
+  const ours = { url: 'https://www.instagram.com/reel/Old/', videoUrl: '/media/abc/video.mp4' };
+  assert.equal(postToFind(ig), ig.url);
+  assert.equal(postToFind(tt), null, 'TikTok plays in its own player: nothing to find');
+  assert.equal(postToFind(ours), null, 'a video of ours is not streamed');
+
+  const found = 'https://instagram.fmla1-1.fna.fbcdn.net/v/t50/video.mp4?oe=6750A1B2';
+  const shown = withStreamVideo(ig, (post) => (post === ig.url ? found : null));
+  assert.equal(shown.videoUrl, found);
+  assert.equal(withStreamVideo(ig, () => null), ig, 'not found yet: unchanged');
+  assert.equal(withStreamVideo(tt, () => null).videoUrl, tiktokUri('7301234567890123456'));
+  assert.equal(tiktokIdOf(tiktokUri('7301234567890123456')), '7301234567890123456');
+  assert.equal(tiktokIdOf(found), null);
+  assert.equal(withStreamVideo(ours, () => found), ours, 'our own video is left alone');
+
+  const workout = { id: 'w', source: shown, blocks: [{ id: 'b', source: { ...tt, videoUrl: tiktokUri('7301234567890123456') } }, { id: 'c', source: ours }, { id: 'd' }] };
+  assert.equal(isStreamed(workout), true);
+  const saved = dropStreamAddresses(workout);
+  assert.deepEqual(saved.source, ig);
+  assert.deepEqual(saved.blocks[0].source, tt);
+  assert.equal(saved.blocks[1].source, ours, "a merged part's own video is kept");
+  assert.equal(saved.blocks[2], workout.blocks[2]);
+  const plain = { id: 'p', source: ours, blocks: [{ id: 'b' }] };
+  assert.equal(isStreamed(plain), false);
+  assert.equal(dropStreamAddresses(plain), plain, 'nothing streamed: the same workout');
+});
+
