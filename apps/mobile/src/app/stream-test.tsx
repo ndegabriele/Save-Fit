@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
 import { Button, Input, TextField } from 'heroui-native';
 import { useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
@@ -13,7 +13,18 @@ import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
-import { streamSource, type StreamClip, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
+import {
+  instagramCode,
+  instagramPageUrl,
+  resolveInstagramShare,
+  streamExpiry,
+  streamSource,
+  type InstagramPage,
+  type StreamClip,
+  type StreamCommand,
+  type StreamMessage,
+  type StreamSource,
+} from '@/lib/stream';
 
 /** "0:07.4" */
 const fmt = (t: number) => {
@@ -29,76 +40,318 @@ const HOW: Record<string, string> = {
   official: 'official player',
 };
 
-type Status = { ready: boolean; how: string | null; url: string | null; t: number; d: number; paused: boolean };
-const EMPTY: Status = { ready: false, how: null, url: null, t: 0, d: 0, paused: true };
+const STRIP_FRAMES = 10;
+
+type Clock = { t: number; d: number; paused: boolean };
+type PageStatus = Clock & { ready: boolean; how: string | null; url: string | null };
+const PAGE_EMPTY: PageStatus = { ready: false, how: null, url: null, t: 0, d: 0, paused: true };
+const CLOCK_EMPTY: Clock = { t: 0, d: 0, paused: true };
+
+/** What one load showed, for the copied results. */
+type Facts = {
+  share: string;
+  cookies: boolean;
+  tapAsked: boolean;
+  login: boolean;
+  started: string;
+  caption: string;
+  own: string;
+  strip: string;
+  expires: string;
+  ownStill: boolean;
+};
+const NO_FACTS: Facts = {
+  share: 'not a share link',
+  cookies: false,
+  tapAsked: false,
+  login: false,
+  started: 'not yet',
+  caption: 'not found',
+  own: 'no plain address yet',
+  strip: 'not made',
+  expires: 'unknown',
+  ownStill: false,
+};
 
 /**
- * Test bench for streaming a post from its own page instead of our server (plan: "Stream, don't store").
- * Paste a link, play it, set a clip and loop it with our own buttons, try taking stills, then copy the
- * results. Temporary: reached from Settings → Testing.
+ * Test bench for streaming a post instead of keeping a copy on our server (plan: "Stream, don't store").
+ * The post's own page loads hidden and starts its video without a tap; its stream address then plays in
+ * our own native player, with a film strip, clip loop and stills. The page only shows when the site asks
+ * about cookies or the video needs a tap. Temporary: reached from Settings → Testing.
  */
 export default function StreamTestScreen() {
   const router = useRouter();
-  const player = useRef<StreamPlayerHandle>(null);
+  const page = useRef<StreamPlayerHandle>(null);
   const [text, setText] = useState('');
+  const [igPage, setIgPage] = useState<InstagramPage>('post');
+  const [hidden, setHidden] = useState(true);
   const [source, setSource] = useState<StreamSource | null>(null);
-  const [status, setStatus] = useState<Status>(EMPTY);
+  const [loadKey, setLoadKey] = useState(0);
+  const [status, setStatus] = useState<PageStatus>(PAGE_EMPTY);
+  const [ownUrl, setOwnUrl] = useState<string | null>(null);
+  const [ownReady, setOwnReady] = useState(false);
+  const [ownClock, setOwnClock] = useState<Clock>(CLOCK_EMPTY);
+  const [view, setView] = useState<'page' | 'own'>('page');
+  const [ask, setAsk] = useState<string | null>(null);
   const [clip, setClip] = useState<StreamClip | null>(null);
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(true);
   const [fill, setFill] = useState(false);
   const [fast, setFast] = useState(false);
-  const [still, setStill] = useState<string | null>(null);
-  const [native, setNative] = useState(false);
+  const [pageStill, setPageStill] = useState<string | null>(null);
+  const [ownStill, setOwnStill] = useState<VideoThumbnail | null>(null);
+  const [strip, setStrip] = useState<VideoThumbnail[]>([]);
+  const [facts, setFacts] = useState<Facts>(NO_FACTS);
   const [log, setLog] = useState<string[]>([]);
 
+  const loadId = useRef(0);
+  const loadAt = useRef(0);
   const played = useRef(false);
-  const add = (line: string) => setLog((l) => [`${new Date().toLocaleTimeString([], { hour12: false })}  ${line}`, ...l].slice(0, 60));
-  const send = (c: StreamCommand) => player.current?.send(c);
+  const readyKey = useRef('');
+  const ownUrlRef = useRef<string | null>(null);
+  const tookOver = useRef<string | null>(null);
+  const ownLast = useRef(0);
 
-  const load = (value: string) => {
-    const s = streamSource(value);
-    if (!s) return add('No link found in that text');
-    setSource(s);
-    played.current = false;
-    setStatus(EMPTY);
+  const own = useVideoPlayer(ownUrl ? { uri: ownUrl } : null, (p) => {
+    p.muted = true;
+    p.loop = true;
+    p.timeUpdateEventInterval = 0.05;
+  });
+
+  const add = (line: string) => setLog((l) => [`${new Date().toLocaleTimeString([], { hour12: false })}  ${line}`, ...l].slice(0, 80));
+  const send = (c: StreamCommand) => page.current?.send(c);
+  const note = (patch: Partial<Facts>) => setFacts((f) => ({ ...f, ...patch }));
+  const generic = source?.driver === 'generic';
+  const onOwn = view === 'own';
+  const clock: Clock = onOwn ? ownClock : status;
+
+  /** Show the page to the person: only they can answer the site or tap its video. */
+  const showPage = (why: string) => {
+    setAsk(why);
+    if (!onOwn) return;
+    own.pause();
+    setView('page');
+  };
+
+  const load = async (value: string, choice: InstagramPage = igPage) => {
+    const first = streamSource(value, choice);
+    if (!first) return add('No link found in that text');
+    const id = ++loadId.current;
+    setSource(null);
+    setStatus(PAGE_EMPTY);
+    ownUrlRef.current = null;
+    tookOver.current = null;
+    setOwnUrl(null);
+    setOwnReady(false);
+    setOwnClock(CLOCK_EMPTY);
+    setView('page');
+    setAsk(null);
     setClip(null);
     setLoop(false);
     setMuted(true);
     setFill(false);
     setFast(false);
-    setStill(null);
-    setNative(false);
-    add(`Loading ${s.platform} through ${s.driver === 'generic' ? 'its own page' : 'its official player'}`);
+    setPageStill(null);
+    setOwnStill(null);
+    setStrip([]);
+    played.current = false;
+    readyKey.current = '';
+
+    let next = first;
+    let share = NO_FACTS.share;
+    if (first.platform === 'instagram' && first.id === null) {
+      add('Reading the share link…');
+      const post = await resolveInstagramShare(first.url);
+      if (id !== loadId.current) return;
+      if (post) {
+        next = { platform: 'instagram', driver: 'generic', id: post.code, url: instagramPageUrl(post, choice) };
+        share = `opened as ${post.kind} ${post.code} before loading`;
+        add(`Share link opened as ${post.kind} ${post.code}`);
+      } else {
+        share = "couldn't read it first, loaded as it is";
+        add("Couldn't read the share link first, loading it as it is");
+      }
+    }
+    setFacts({ ...NO_FACTS, share });
+    loadAt.current = Date.now();
+    setSource(next);
+    setLoadKey((k) => k + 1);
+    const where = next.driver !== 'generic' ? 'its official player' : next.platform === 'instagram' ? `its ${choice} page` : 'its own page';
+    add(`Loading ${next.platform} through ${where}${hidden && next.driver === 'generic' ? ', hidden' : ''}`);
   };
 
+  /** The page plays a plain address: open the same address in our own player. */
+  const openOwn = (url: string) => {
+    ownUrlRef.current = url;
+    setOwnUrl(url);
+    const until = streamExpiry(url);
+    const expires = until ? `${until.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} (in ${Math.round((until.getTime() - Date.now()) / 3_600_000)} h)` : 'unknown';
+    note({ own: 'loading', expires });
+    let host = '';
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      // Logged without the host.
+    }
+    add(`Opening the same address in our own player${host ? ` (${host})` : ''}. It works until ${expires}`);
+  };
+
+  const makeStrip = async (range: StreamClip | null) => {
+    const id = loadId.current;
+    const d = own.duration || status.d;
+    if (!d) return add('Film strip: the video has no length yet');
+    const from = range ? range.start : 0;
+    const to = range ? range.end : d;
+    const times = Array.from({ length: STRIP_FRAMES }, (_, i) => from + ((to - from) * (i + 0.5)) / STRIP_FRAMES);
+    const began = Date.now();
+    try {
+      const frames = await own.generateThumbnailsAsync(times, { maxWidth: 120 });
+      if (id !== loadId.current) return;
+      const ms = Date.now() - began;
+      setStrip(frames);
+      note({ strip: `${frames.length} frames in ${ms} ms` });
+      add(`Film strip from our own player: ${frames.length} frames in ${ms} ms${range ? ', across the clip' : ''}`);
+    } catch (e) {
+      if (id !== loadId.current) return;
+      note({ strip: `failed: ${(e as Error).message}` });
+      add(`Film strip failed: ${(e as Error).message}`);
+    }
+  };
+
+  const switchTo = (next: 'page' | 'own') => {
+    if (next === view) return;
+    if (next === 'own') {
+      send({ type: 'pause' });
+      own.currentTime = clip && loop ? clip.start : status.t;
+      own.muted = muted;
+      own.playbackRate = fast ? 2 : 1;
+      own.play();
+    } else {
+      own.pause();
+      send({ type: 'seek', t: ownClock.t });
+      send({ type: 'play' });
+    }
+    setView(next);
+    add(next === 'own' ? 'Watching in our own player (the page is paused behind it)' : 'Watching the page');
+  };
+
+  useEventListener(own, 'statusChange', ({ status: state, error }) => {
+    const url = ownUrlRef.current;
+    if (!url) return;
+    if (state === 'error') {
+      note({ own: `failed: ${error?.message ?? 'no reason given'}` });
+      add(`Our own player couldn't play it: ${error?.message ?? 'no reason given'}`);
+      if (onOwn) {
+        setView('page');
+        send({ type: 'play' });
+      }
+      if (hidden && generic) setAsk("Our own player couldn't play it, so here's the page.");
+      return;
+    }
+    if (state !== 'readyToPlay' || tookOver.current === url) return;
+    tookOver.current = url;
+    setOwnReady(true);
+    add(`Our own player opened it${own.duration ? `, ${fmt(own.duration)} long` : ''}`);
+    // Whatever the page needed from the person (cookies, a tap) is done once the video plays here.
+    if (hidden && generic) {
+      setAsk(null);
+      switchTo('own');
+    }
+    void makeStrip(null);
+  });
+  useEventListener(own, 'playingChange', ({ isPlaying }) => {
+    setOwnClock((c) => ({ ...c, paused: !isPlaying }));
+    if (isPlaying && ownUrlRef.current) note({ own: 'plays' });
+  });
+  useEventListener(own, 'timeUpdate', ({ currentTime }) => {
+    if (onOwn && loop && clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) own.currentTime = clip.start;
+    const now = Date.now();
+    if (now - ownLast.current < 200) return;
+    ownLast.current = now;
+    setOwnClock((c) => ({ ...c, t: currentTime, d: own.duration || c.d }));
+  });
+
   const onMessage = (m: StreamMessage) => {
-    if (m.type === 'time') return setStatus((s) => ({ ...s, t: m.t, d: m.d || s.d, paused: m.paused }));
-    if (m.type === 'ready') {
-      setStatus((s) => ({ ...s, ready: true, how: m.src, url: m.url ?? s.url, d: m.d || s.d }));
-      return add(`Ready: ${HOW[m.src] ?? m.src}${m.d ? `, ${fmt(m.d)} long` : ''}${m.w ? `, ${m.w}×${m.h}` : ''}`);
+    switch (m.type) {
+      case 'time':
+        return setStatus((s) => ({ ...s, t: m.t, d: m.d || s.d, paused: m.paused }));
+      case 'ready': {
+        setStatus((s) => ({ ...s, ready: true, how: m.src, url: m.url ?? s.url, d: m.d || s.d }));
+        const key = `${m.src}|${m.d ? 'd' : '-'}|${m.w ?? 0}`;
+        if (key !== readyKey.current) {
+          readyKey.current = key;
+          add(`Ready: ${HOW[m.src] ?? m.src}${m.d ? `, ${fmt(m.d)} long` : ''}${m.w ? `, ${m.w}×${m.h}` : ''}`);
+        }
+        if (m.src === 'url' && m.url && !ownUrlRef.current) openOwn(m.url);
+        if (m.src === 'blob' && hidden && generic && !ask) showPage('This site streams the video in pieces, so only its page can play it.');
+        return;
+      }
+      case 'event': {
+        // Every loop seeks, waits and plays again: only the first 'playing' is news.
+        if (m.name === 'seeked' || m.name === 'waiting' || (m.name === 'playing' && played.current)) return;
+        if (m.name === 'playing') {
+          played.current = true;
+          const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
+          const how = !hidden || !generic ? 'with the page showing' : facts.tapAsked ? 'after your tap' : facts.cookies ? 'by itself after the cookie question' : 'by itself';
+          note({ started: `${how}, ${secs} s after loading` });
+          return add(`Playing ${how}, ${secs} s after loading`);
+        }
+        return add(`Page video: ${m.name}${m.t != null ? ` at ${fmt(m.t)}` : ''}`);
+      }
+      case 'still':
+        setPageStill(m.data);
+        return add(`Still taken from the page at ${fmt(m.t)}`);
+      case 'consent':
+        if (m.showing) {
+          note({ cookies: true });
+          showPage('The site is asking about cookies. Answer it in the page below; it should only ask once.');
+          return add('The site asked about cookies: showing the page so you can answer');
+        }
+        if (ask?.includes('cookies')) setAsk(null);
+        return add('Cookie question answered');
+      case 'needs-tap':
+        note({ tapAsked: true });
+        showPage('Tap the video in the page once to start it.');
+        return add("Couldn't start it without a tap: showing the page so you can tap it");
+      case 'page': {
+        const path = m.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] ?? '';
+        if (/^\/(accounts\/login|challenge)/.test(path)) {
+          note({ login: true });
+          showPage('Instagram showed its login page instead of the post.');
+          return add('Instagram showed its login page instead of the post');
+        }
+        const post = instagramCode(m.url);
+        if (source?.platform === 'instagram' && source.id === null && post) {
+          note({ share: `led to ${post.kind} ${post.code} in the page` });
+          return add(`The share link led to ${post.kind} ${post.code}`);
+        }
+        return;
+      }
+      case 'meta':
+        note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
+        return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      case 'error':
+        return add(`Problem: ${m.message}`);
+      case 'log':
+        return add(m.message);
     }
-    if (m.type === 'event') {
-      // Every loop seeks, waits and plays again: only the first 'playing' is news.
-      if (m.name === 'seeked' || m.name === 'waiting' || (m.name === 'playing' && played.current)) return;
-      if (m.name === 'playing') played.current = true;
-      return add(`Video: ${m.name}${m.t != null ? ` at ${fmt(m.t)}` : ''}`);
-    }
-    if (m.type === 'still') {
-      setStill(m.data);
-      return add(`Still taken from the page at ${fmt(m.t)}`);
-    }
-    add(m.type === 'error' ? `Problem: ${m.message}` : m.message);
+  };
+
+  const play = () => (onOwn ? own.play() : send({ type: 'play' }));
+  const pause = () => (onOwn ? own.pause() : send({ type: 'pause' }));
+  const seek = (t: number) => {
+    if (onOwn) own.currentTime = t;
+    else send({ type: 'seek', t });
   };
 
   const setStart = () => {
-    const next = { start: status.t, end: clip && clip.end > status.t + 0.5 ? clip.end : Math.min(status.d || status.t + 3, status.t + 3) };
+    const next = { start: clock.t, end: clip && clip.end > clock.t + 0.5 ? clip.end : Math.min(clock.d || clock.t + 3, clock.t + 3) };
     setClip(next);
     if (loop) send({ type: 'clip', clip: next, loop: true });
   };
   const setEnd = () => {
-    if (!clip || status.t <= clip.start + 0.5) return add('Set the start first, then play past it');
-    const next = { ...clip, end: status.t };
+    if (!clip || clock.t <= clip.start + 0.5) return add('Set the start first, then play past it');
+    const next = { ...clip, end: clock.t };
     setClip(next);
     if (loop) send({ type: 'clip', clip: next, loop: true });
   };
@@ -106,16 +359,39 @@ export default function StreamTestScreen() {
     const on = !loop;
     setLoop(on);
     send({ type: 'clip', clip: on ? clip : null, loop: on });
-    if (on) send({ type: 'play' });
+    if (!on || !clip) return;
+    if (onOwn) {
+      own.currentTime = clip.start;
+      own.play();
+    } else send({ type: 'play' });
+  };
+
+  const ownStillNow = async () => {
+    try {
+      const [frame] = await own.generateThumbnailsAsync([own.currentTime], { maxWidth: 360 });
+      setOwnStill(frame ?? null);
+      note({ ownStill: !!frame });
+      add(frame ? `Still from our own player at ${fmt(own.currentTime)}` : 'Our own player made no still');
+    } catch (e) {
+      add(`Our own player couldn't make a still: ${(e as Error).message}`);
+    }
   };
 
   const copy = async () => {
     const summary = [
       `Link: ${text.trim()}`,
+      `Setup: ${source?.platform === 'instagram' ? `Instagram ${igPage} page` : 'its own page'}, ${hidden ? 'hidden' : 'shown'}`,
       `Played as: ${source ? `${source.platform}, ${source.driver}` : 'nothing loaded'}`,
-      `State: ${status.ready ? 'ready' : 'not ready'}, ${HOW[status.how ?? 'none']}, ${fmt(status.t)} of ${status.d ? fmt(status.d) : 'unknown'}`,
+      `Share link: ${facts.share}`,
+      `Cookie question: ${facts.cookies ? 'asked' : 'not asked'}`,
+      `Login page: ${facts.login ? 'shown' : 'no'}`,
+      `Started: ${facts.started}`,
+      `Page: ${status.ready ? 'ready' : 'not ready'}, ${HOW[status.how ?? 'none']}`,
+      `Our own player: ${facts.own}; film strip ${facts.strip}; address works until ${facts.expires}`,
+      `Watching: ${onOwn ? 'our own player' : 'the page'}, ${fmt(clock.t)} of ${clock.d ? fmt(clock.d) : 'unknown'}`,
+      `Caption: ${facts.caption}`,
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
-      `Still from page: ${still ? 'yes' : 'no'}`,
+      `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
       ...[...log].reverse(),
     ].join('\n');
@@ -123,15 +399,16 @@ export default function StreamTestScreen() {
     add('Results copied');
   };
 
-  const generic = source?.driver === 'generic';
+  const covered = !!source && generic && hidden && !ask && !onOwn;
+  const coverText = !status.ready ? 'Starting the video in a hidden page…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The page is hidden.';
 
   return (
     <Screen top={false} className="pt-8">
-      <ModalHeader title="Streaming test" caption="Plays the post from its own page. Nothing is downloaded." action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
+      <ModalHeader title="Streaming test" caption="Streams the post. Nothing is downloaded or kept." action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
       <ScrollView contentContainerClassName="gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
         <View className="gap-3">
           <TextField>
-            <Input value={text} onChangeText={setText} placeholder="Paste a reel, TikTok or YouTube link" autoCapitalize="none" autoCorrect={false} keyboardType="url" onSubmitEditing={() => load(text)} />
+            <Input value={text} onChangeText={setText} placeholder="Paste a reel, TikTok or YouTube link" autoCapitalize="none" autoCorrect={false} keyboardType="url" onSubmitEditing={() => void load(text)} />
           </TextField>
           <View className="flex-row gap-2">
             <Button
@@ -140,42 +417,86 @@ export default function StreamTestScreen() {
               onPress={async () => {
                 const pasted = await Clipboard.getStringAsync();
                 setText(pasted);
-                load(pasted);
+                void load(pasted);
               }}
             >
               <Button.Label>Paste and load</Button.Label>
             </Button>
-            <Button className="flex-1" variant="tertiary" onPress={() => load(text)} isDisabled={!text.trim()}>
+            <Button className="flex-1" variant="tertiary" onPress={() => void load(text)} isDisabled={!text.trim()}>
               <Button.Label>Load</Button.Label>
+            </Button>
+          </View>
+          <View className="flex-row flex-wrap gap-2">
+            {(['post', 'embed'] as const).map((choice) => (
+              <Button
+                key={choice}
+                size="sm"
+                variant={igPage === choice ? 'primary' : 'secondary'}
+                onPress={() => {
+                  setIgPage(choice);
+                  if (source && text.trim()) void load(text, choice);
+                }}
+              >
+                <Button.Label>{choice === 'post' ? 'Instagram post page' : 'Instagram embed page'}</Button.Label>
+              </Button>
+            ))}
+            <Button size="sm" variant={hidden ? 'primary' : 'secondary'} onPress={() => setHidden(!hidden)}>
+              <Button.Label>{hidden ? 'Page hidden' : 'Page shown'}</Button.Label>
             </Button>
           </View>
         </View>
 
+        {ask ? (
+          <AppText variant="body" className="text-center">
+            {ask}
+          </AppText>
+        ) : null}
+
         <View className="overflow-hidden rounded-3xl bg-black" style={{ height: 460 }}>
           {source ? (
-            <StreamPlayer ref={player} source={source} onMessage={onMessage} />
+            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} />
           ) : (
             <View className="flex-1 items-center justify-center px-8">
               <AppText variant="body" className="text-center text-white/70">
-                Paste a link. If nothing plays after a few seconds, tap the video in the page once.
+                Paste a link. The post's page loads hidden and its video should start by itself, then plays in our own player.
               </AppText>
             </View>
           )}
+          {covered ? (
+            <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black px-8">
+              <AppText variant="body" className="text-center text-white/70">
+                {coverText}
+              </AppText>
+            </View>
+          ) : null}
+          {onOwn && ownUrl ? <VideoView player={own} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} /> : null}
         </View>
 
         <AppText variant="label" className="text-center">
-          {status.ready ? 'Ready' : source ? 'Loading…' : 'Nothing loaded'} · {fmt(status.t)} / {status.d ? fmt(status.d) : '–'} · {status.paused ? 'paused' : 'playing'}
+          {onOwn ? 'Our own player' : 'The page'} · {onOwn ? (ownReady ? 'ready' : 'loading') : status.ready ? 'ready' : source ? 'loading' : 'nothing loaded'} · {fmt(clock.t)} / {clock.d ? fmt(clock.d) : '–'} ·{' '}
+          {clock.paused ? 'paused' : 'playing'}
         </AppText>
+
+        {ownReady ? (
+          <View className="flex-row gap-2">
+            <Button className="flex-1" size="sm" variant={onOwn ? 'primary' : 'secondary'} onPress={() => switchTo('own')}>
+              <Button.Label>Our own player</Button.Label>
+            </Button>
+            <Button className="flex-1" size="sm" variant={onOwn ? 'secondary' : 'primary'} onPress={() => switchTo('page')}>
+              <Button.Label>The page</Button.Label>
+            </Button>
+          </View>
+        ) : null}
 
         <Section title="Our controls">
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" onPress={() => send({ type: 'play' })} isDisabled={!source}>
+            <Button size="sm" onPress={play} isDisabled={!source}>
               <Button.Label>Play</Button.Label>
             </Button>
-            <Button size="sm" variant="secondary" onPress={() => send({ type: 'pause' })} isDisabled={!source}>
+            <Button size="sm" variant="secondary" onPress={pause} isDisabled={!source}>
               <Button.Label>Pause</Button.Label>
             </Button>
-            <Button size="sm" variant="secondary" onPress={() => send({ type: 'seek', t: Math.max(0, status.t - 5) })} isDisabled={!source}>
+            <Button size="sm" variant="secondary" onPress={() => seek(Math.max(0, clock.t - 5))} isDisabled={!source}>
               <Button.Label>Back 5 s</Button.Label>
             </Button>
             <Button
@@ -183,6 +504,7 @@ export default function StreamTestScreen() {
               variant="secondary"
               isDisabled={!source}
               onPress={() => {
+                own.muted = !muted;
                 send({ type: 'mute', on: !muted });
                 setMuted(!muted);
               }}
@@ -192,15 +514,21 @@ export default function StreamTestScreen() {
             <Button
               size="sm"
               variant="secondary"
-              isDisabled={!source || source.driver === 'tiktok'}
+              isDisabled={!source || (!onOwn && source.driver === 'tiktok')}
               onPress={() => {
-                send({ type: 'rate', r: fast ? 1 : 2 });
+                own.playbackRate = fast ? 1 : 2;
+                if (source?.driver !== 'tiktok') send({ type: 'rate', r: fast ? 1 : 2 });
                 setFast(!fast);
               }}
             >
               <Button.Label>{fast ? 'Normal speed' : 'Double speed'}</Button.Label>
             </Button>
-            {generic ? (
+            {generic && !status.ready ? (
+              <Button size="sm" variant="secondary" onPress={() => send({ type: 'start' })}>
+                <Button.Label>Start it</Button.Label>
+              </Button>
+            ) : null}
+            {generic && !onOwn ? (
               <Button
                 size="sm"
                 variant="secondary"
@@ -217,7 +545,7 @@ export default function StreamTestScreen() {
 
         <Section title="Clip" right={<AppText variant="label">{clip ? `${fmt(clip.start)} – ${fmt(clip.end)}` : 'Not set'}</AppText>}>
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onPress={setStart} isDisabled={!status.ready}>
+            <Button size="sm" variant="secondary" onPress={setStart} isDisabled={onOwn ? !ownReady : !status.ready}>
               <Button.Label>Start here</Button.Label>
             </Button>
             <Button size="sm" variant="secondary" onPress={setEnd} isDisabled={!clip}>
@@ -229,19 +557,34 @@ export default function StreamTestScreen() {
           </View>
         </Section>
 
+        {ownReady ? (
+          <Section title="Film strip" right={<AppText variant="label">{facts.strip}</AppText>}>
+            <View className="flex-row">
+              {strip.map((frame, i) => (
+                <Image key={i} source={frame} style={{ width: 32, height: 56 }} contentFit="cover" />
+              ))}
+            </View>
+            <Button size="sm" variant="secondary" onPress={() => void makeStrip(clip)}>
+              <Button.Label>{clip ? 'Make it for the clip' : 'Make it again'}</Button.Label>
+            </Button>
+          </Section>
+        ) : null}
+
         <Section title="Stills">
           <View className="flex-row flex-wrap gap-2">
             <Button size="sm" variant="secondary" onPress={() => send({ type: 'still' })} isDisabled={!status.ready}>
               <Button.Label>Still from the page</Button.Label>
             </Button>
-            {status.url ? (
-              <Button size="sm" variant="secondary" onPress={() => setNative(true)} isDisabled={native}>
-                <Button.Label>Try our own player</Button.Label>
-              </Button>
-            ) : null}
+            <Button size="sm" variant="secondary" onPress={() => void ownStillNow()} isDisabled={!ownReady}>
+              <Button.Label>Still from our own player</Button.Label>
+            </Button>
           </View>
-          {still ? <Image source={{ uri: still }} style={{ width: 152, height: 268, borderRadius: 20 }} contentFit="cover" /> : null}
-          {native && status.url ? <NativeStream url={status.url} clip={loop ? clip : null} onLog={add} /> : null}
+          {pageStill || ownStill ? (
+            <View className="flex-row gap-3">
+              {pageStill ? <Image source={{ uri: pageStill }} style={{ width: 152, height: 268, borderRadius: 20 }} contentFit="cover" /> : null}
+              {ownStill ? <Image source={ownStill} style={{ width: 152, height: 268, borderRadius: 20 }} contentFit="cover" /> : null}
+            </View>
+          ) : null}
         </Section>
 
         <Section
@@ -266,46 +609,5 @@ export default function StreamTestScreen() {
         </Section>
       </ScrollView>
     </Screen>
-  );
-}
-
-/**
- * The same stream address in our own native player (expo-video): if this plays and makes stills,
- * the app's current player, trimmer film strip and exercise cards can stay exactly as they are.
- */
-function NativeStream({ url, clip, onLog }: { url: string; clip: StreamClip | null; onLog: (line: string) => void }) {
-  const [thumb, setThumb] = useState<VideoThumbnail | null>(null);
-  const player = useVideoPlayer({ uri: url }, (p) => {
-    p.muted = true;
-    p.loop = true;
-    p.timeUpdateEventInterval = 0.05;
-    p.play();
-  });
-
-  useEventListener(player, 'statusChange', ({ status, error }) => onLog(`Our own player: ${status}${error ? ` (${error.message})` : ''}`));
-  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    if (clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
-  });
-
-  const grab = async () => {
-    try {
-      const [frame] = await player.generateThumbnailsAsync([player.currentTime], { maxWidth: 360 });
-      setThumb(frame ?? null);
-      onLog(frame ? 'Our own player made a still' : 'Our own player made no still');
-    } catch (e) {
-      onLog(`Our own player couldn't make a still: ${(e as Error).message}`);
-    }
-  };
-
-  return (
-    <View className="gap-3">
-      <View className="flex-row gap-3">
-        <VideoView player={player} style={{ width: 152, height: 268, borderRadius: 20 }} contentFit="cover" nativeControls={false} />
-        {thumb ? <Image source={thumb} style={{ width: 152, height: 268, borderRadius: 20 }} contentFit="cover" /> : null}
-      </View>
-      <Button size="sm" variant="secondary" onPress={grab}>
-        <Button.Label>Still from our own player</Button.Label>
-      </Button>
-    </View>
   );
 }

@@ -1,21 +1,41 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandScript, firstLink, streamSource } from '../stream.ts';
+import { commandScript, firstLink, instagramCode, resolveInstagramShare, streamExpiry, streamSource } from '../stream.ts';
 
 test('finds the link inside shared text', () => {
   assert.equal(firstLink('Leg day 🔥 https://www.instagram.com/reel/DAbc123xyz/?igsh=abc, save it!'), 'https://www.instagram.com/reel/DAbc123xyz/?igsh=abc');
   assert.equal(firstLink('no link here'), null);
 });
 
-test('Instagram posts and reels play from their public embed page', () => {
+test('Instagram posts play from their own page, or their embed when asked', () => {
   assert.deepEqual(streamSource('https://www.instagram.com/reel/DAbc123xyz/?igsh=abc'), {
     platform: 'instagram',
     driver: 'generic',
     id: 'DAbc123xyz',
-    url: 'https://www.instagram.com/reel/DAbc123xyz/embed/',
+    url: 'https://www.instagram.com/reel/DAbc123xyz/',
   });
-  assert.equal(streamSource('https://instagram.com/p/C9_x-Yz/')?.url, 'https://www.instagram.com/p/C9_x-Yz/embed/');
-  assert.equal(streamSource('https://www.instagram.com/coach/reels/DAbc123xyz/')?.url, 'https://www.instagram.com/reel/DAbc123xyz/embed/');
+  assert.equal(streamSource('https://www.instagram.com/reel/DAbc123xyz/?igsh=abc', 'embed')?.url, 'https://www.instagram.com/reel/DAbc123xyz/embed/');
+  assert.equal(streamSource('https://instagram.com/p/C9_x-Yz/', 'embed')?.url, 'https://www.instagram.com/p/C9_x-Yz/embed/');
+  assert.equal(streamSource('https://www.instagram.com/coach/reels/DAbc123xyz/')?.url, 'https://www.instagram.com/reel/DAbc123xyz/');
+  assert.deepEqual(instagramCode('https://www.instagram.com/tv/XYZ_12/'), { kind: 'p', code: 'XYZ_12' });
+  assert.equal(instagramCode('https://example.com/reel/XYZ/'), null);
+});
+
+test('Instagram share links are kept as they are until we know the post', () => {
+  assert.deepEqual(streamSource('https://www.instagram.com/share/_q6lBNBKa'), { platform: 'instagram', driver: 'generic', id: null, url: 'https://www.instagram.com/share/_q6lBNBKa' });
+});
+
+test('a share link resolves through its redirect, or the address in its page', async () => {
+  const redirected = async () => ({ url: 'https://www.instagram.com/reel/DgEAvuFN4VI/?igsh=xyz', text: async () => '' });
+  assert.deepEqual(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', redirected), { kind: 'reel', code: 'DgEAvuFN4VI' });
+  const inPage = async () => ({ url: 'https://www.instagram.com/share/_q6lBNBKa', text: async () => '<link rel="canonical" href="https:\\/\\/www.instagram.com\\/reel\\/DgEAvuFN4VI\\/">' });
+  assert.deepEqual(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', inPage), { kind: 'reel', code: 'DgEAvuFN4VI' });
+  const login = async () => ({ url: 'https://www.instagram.com/accounts/login/?next=%2Freel%2FDgEAvuFN4VI%2F%3Figsh%3Dxyz', text: async () => '' });
+  assert.deepEqual(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', login), { kind: 'reel', code: 'DgEAvuFN4VI' });
+  const offline = async () => {
+    throw new Error('offline');
+  };
+  assert.equal(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', offline), null);
 });
 
 test('TikTok and YouTube use their official players', () => {
@@ -24,12 +44,19 @@ test('TikTok and YouTube use their official players', () => {
   assert.equal(streamSource('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5')?.driver, 'youtube');
   assert.equal(streamSource('https://youtube.com/shorts/dQw4w9WgXcQ')?.driver, 'youtube');
   assert.equal(streamSource('https://m.youtube.com/watch?v=dQw4w9WgXcQ')?.driver, 'youtube');
+  assert.equal(streamSource('https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ#t=4')?.driver, 'youtube');
+  assert.equal(streamSource('https://www.youtube.com/watch?v=short')?.driver, 'generic');
 });
 
 test('other links, and short links we cannot read, load their own page', () => {
   assert.deepEqual(streamSource('https://vm.tiktok.com/ZMabc123/'), { platform: 'web', driver: 'generic', url: 'https://vm.tiktok.com/ZMabc123/' });
   assert.equal(streamSource('https://www.facebook.com/reel/123456789')?.driver, 'generic');
   assert.equal(streamSource('just words'), null);
+});
+
+test('a signed stream address says when it stops working', () => {
+  assert.equal(streamExpiry('https://scontent.cdninstagram.com/v/t66/x.mp4?oh=abc&oe=6939A1B2')?.toISOString(), new Date(0x6939a1b2 * 1000).toISOString());
+  assert.equal(streamExpiry('https://example.com/video.mp4'), null);
 });
 
 test('commands reach the page as one line of script', () => {

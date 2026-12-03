@@ -4,6 +4,7 @@
  * One in-app web page per post, with a small script that hands its video to our player:
  * - Instagram, Facebook and other sites: the post's page loads as the page itself and GENERIC_DRIVER
  *   finds its <video> element (Android can't add scripts to frames inside a page, so never wrap it).
+ *   When that video plays from a plain address, our own native player can stream the same address.
  * - YouTube and TikTok: our own page holds their official player and drives it with their documented
  *   commands, because their rules require that.
  * Every driver answers the same commands and sends the same messages, so the app sees one player.
@@ -11,8 +12,12 @@
 
 export type StreamClip = { start: number; end: number };
 
+/** Which Instagram page plays a post: the post's own page, or its public embed. */
+export type InstagramPage = 'post' | 'embed';
+
 export type StreamSource =
-  | { platform: 'instagram'; driver: 'generic'; id: string; url: string }
+  /** `id` is null for a share link (instagram.com/share/…) we couldn't read: its page redirects to the post. */
+  | { platform: 'instagram'; driver: 'generic'; id: string | null; url: string }
   | { platform: 'tiktok'; driver: 'tiktok'; id: string }
   | { platform: 'youtube'; driver: 'youtube'; id: string }
   | { platform: 'web'; driver: 'generic'; url: string };
@@ -20,6 +25,8 @@ export type StreamSource =
 export type StreamCommand =
   | { type: 'play' }
   | { type: 'pause' }
+  /** Get the video going without a tap (the page's play button), for pages that wait for one. */
+  | { type: 'start' }
   | { type: 'seek'; t: number }
   | { type: 'clip'; clip: StreamClip | null; loop: boolean }
   | { type: 'mute'; on: boolean }
@@ -33,6 +40,14 @@ export type StreamMessage =
   | { type: 'time'; t: number; d: number; paused: boolean }
   | { type: 'event'; name: string; t?: number; d?: number }
   | { type: 'still'; t: number; data: string }
+  /** The site is asking the person about cookies: only they can answer, so the page has to be shown. */
+  | { type: 'consent'; showing: boolean }
+  /** Starting it without a tap didn't work: the page has to be shown so the person can tap it. */
+  | { type: 'needs-tap' }
+  /** Where the page ended up after its redirects (a share link's post, or a login page). */
+  | { type: 'page'; url: string }
+  /** The page's own title and description (Instagram puts the caption there). */
+  | { type: 'meta'; title: string | null; description: string | null }
   | { type: 'error'; message: string }
   | { type: 'log'; message: string };
 
@@ -45,8 +60,29 @@ export function firstLink(text: string): string | null {
   return m ? m[0].replace(/[),.;!?]+$/, '') : null;
 }
 
+/** The post's code in any Instagram post, reel or TV address, or null. */
+export function instagramCode(link: string): { kind: 'p' | 'reel'; code: string } | null {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  const at = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p));
+  const code = at >= 0 ? parts[at + 1] : undefined;
+  if (!code || !/^[\w-]+$/.test(code)) return null;
+  return { kind: parts[at] === 'p' || parts[at] === 'tv' ? 'p' : 'reel', code };
+}
+
+/** The page that plays an Instagram post. Built from the code alone, so share tracking never comes along. */
+export function instagramPageUrl(post: { kind: 'p' | 'reel'; code: string }, page: InstagramPage): string {
+  return `https://www.instagram.com/${post.kind}/${post.code}/${page === 'embed' ? 'embed/' : ''}`;
+}
+
 /** Which page and driver plays a link. Null when the text holds no link. */
-export function streamSource(text: string): StreamSource | null {
+export function streamSource(text: string, instagramPage: InstagramPage = 'post'): StreamSource | null {
   const link = firstLink(text.trim());
   if (!link) return null;
   let url: URL;
@@ -59,12 +95,9 @@ export function streamSource(text: string): StreamSource | null {
   const parts = url.pathname.split('/').filter(Boolean);
 
   if (host === 'instagram.com' || host.endsWith('.instagram.com')) {
-    const at = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p));
-    const code = at >= 0 ? parts[at + 1] : undefined;
-    if (code && /^[\w-]+$/.test(code)) {
-      const kind = parts[at] === 'p' || parts[at] === 'tv' ? 'p' : 'reel';
-      return { platform: 'instagram', driver: 'generic', id: code, url: `https://www.instagram.com/${kind}/${code}/embed/` };
-    }
+    const post = instagramCode(url.toString());
+    if (post) return { platform: 'instagram', driver: 'generic', id: post.code, url: instagramPageUrl(post, instagramPage) };
+    if (parts[0] === 'share') return { platform: 'instagram', driver: 'generic', id: null, url: url.toString() };
   }
 
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
@@ -74,7 +107,8 @@ export function streamSource(text: string): StreamSource | null {
   }
 
   if (host === 'youtu.be' || host === 'youtube.com' || host === 'music.youtube.com') {
-    const id = host === 'youtu.be' ? parts[0] : url.searchParams.get('v') ?? (['shorts', 'embed', 'live', 'v'].includes(parts[0] ?? '') ? parts[1] : undefined);
+    // The v parameter read by hand: the phone's URL class throws on badly encoded queries.
+    const id = host === 'youtu.be' ? parts[0] : (/[?&]v=([\w-]{11})(?:[&#]|$)/.exec(url.toString())?.[1] ?? (['shorts', 'embed', 'live', 'v'].includes(parts[0] ?? '') ? parts[1] : undefined));
     if (id && /^[\w-]{11}$/.test(id)) return { platform: 'youtube', driver: 'youtube', id };
   }
 
@@ -82,19 +116,71 @@ export function streamSource(text: string): StreamSource | null {
   return { platform: 'web', driver: 'generic', url: url.toString() };
 }
 
+/** The post in an Instagram address, or in the address a login page was asked to go on to (`next`). */
+function postIn(address: string): { kind: 'p' | 'reel'; code: string } | null {
+  const direct = instagramCode(address);
+  if (direct) return direct;
+  try {
+    const next = new URL(address).searchParams.get('next');
+    return next ? instagramCode(new URL(next, 'https://www.instagram.com').toString()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The post behind an Instagram share link (instagram.com/share/…), which names whoever shared it.
+ * Follows the redirect, or failing that reads the post's address from the page. Null if neither works.
+ */
+export async function resolveInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ kind: 'p' | 'reel'; code: string } | null> {
+  try {
+    const res = await get(link, { headers: { Accept: 'text/html' } });
+    const direct = res.url ? postIn(res.url) : null;
+    if (direct) return direct;
+    const html = await res.text();
+    const m = html.match(/instagram\.com\\?\/(p|reel|reels|tv)\\?\/([\w-]+)/);
+    return m ? instagramCode(`https://www.instagram.com/${m[1]}/${m[2]}/`) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** When a signed Instagram/Facebook stream address stops working (its `oe` parameter), or null. */
+export function streamExpiry(address: string): Date | null {
+  try {
+    const oe = new URL(address).searchParams.get('oe');
+    const seconds = oe && /^[0-9a-f]{6,12}$/i.test(oe) ? parseInt(oe, 16) : NaN;
+    return Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Injected into the post's own page (main frame). Finds the page's <video>, keeps it muted and inline,
- * loops the clip, reports the time and takes stills. Plain ES5 on purpose: it runs inside other sites.
+ * loops the clip, reports the time and takes stills. Pages that only show a poster until tapped (Instagram
+ * when signed out) get a tap on their play button, never while the site is asking about cookies: only the
+ * person can answer that. Plain ES5 on purpose: it runs inside other sites.
  */
 export const GENERIC_DRIVER = `(function () {
   if (window.__sf) { return true; }
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now(), warned = false;
+  var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now();
+  var tries = 0, lastTry = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
   var kindOf = function (v) { var s = v.currentSrc || v.src || ''; return s.indexOf('blob:') === 0 ? 'blob' : (/^https?:/.test(s) ? 'url' : 'none'); };
   var ready = function () {
     if (!video) { return; }
     var k = kindOf(video);
     send({ type: 'ready', d: video.duration || 0, src: k, url: k === 'url' ? (video.currentSrc || video.src) : null, w: video.videoWidth, h: video.videoHeight });
+  };
+  var meta = function () {
+    if (metaSent) { return; }
+    metaSent = true;
+    var get = function (p) {
+      var el = document.querySelector('meta[property="' + p + '"]') || document.querySelector('meta[name="' + p + '"]');
+      return el ? el.getAttribute('content') : null;
+    };
+    send({ type: 'meta', title: get('og:title') || document.title || null, description: get('og:description') || get('description') });
   };
   var styleFill = function () {
     var s = document.getElementById('__sf_fill');
@@ -116,8 +202,9 @@ export const GENERIC_DRIVER = `(function () {
         if (name === 'loadedmetadata') { ready(); }
       });
     });
-    send({ type: 'log', message: 'Found the video (' + kindOf(v) + ')' });
+    send({ type: 'log', message: 'Found the video (' + kindOf(v) + ') after ' + ((Date.now() - started) / 1000).toFixed(1) + ' s' });
     ready();
+    meta();
   };
   var still = function () {
     try {
@@ -141,11 +228,53 @@ export const GENERIC_DRIVER = `(function () {
         .catch(function () { send({ type: 'log', message: 'The video server blocks reading across sites: stills have to come from our own player' }); });
     } catch (e) {}
   };
+  var consentShowing = function () {
+    var text = (document.body && document.body.innerText) || '';
+    return /Allow all cookies|Decline optional cookies|use of cookies from/i.test(text);
+  };
+  var describe = function (el) {
+    var label = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('role'))) || '';
+    return el.tagName.toLowerCase() + (label ? ' "' + label.slice(0, 40) + '"' : '');
+  };
+  var tap = function (el, x, y) {
+    var o = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
+    var fire = function (Type, name) { try { el.dispatchEvent(new Type(name, o)); } catch (e) {} };
+    if (window.PointerEvent) { fire(PointerEvent, 'pointerdown'); }
+    fire(MouseEvent, 'mousedown');
+    if (window.PointerEvent) { fire(PointerEvent, 'pointerup'); }
+    fire(MouseEvent, 'mouseup');
+    fire(MouseEvent, 'click');
+  };
+  var find = function (selector) { try { return document.querySelector(selector); } catch (e) { return null; } };
+  var tryStart = function () {
+    tries++;
+    lastTry = Date.now();
+    var el = find('[aria-label="Play" i], [aria-label^="Play " i]') || find('[aria-label="Play"], [aria-label="play"]');
+    var x, y, r;
+    if (el) {
+      r = el.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    } else {
+      var best = null, area = 0, imgs = document.getElementsByTagName('img');
+      for (var i = 0; i < imgs.length; i++) {
+        var b = imgs[i].getBoundingClientRect();
+        if (b.width > 80 && b.height > 80 && b.width * b.height > area) { area = b.width * b.height; best = b; }
+      }
+      x = best ? best.left + best.width / 2 : window.innerWidth / 2;
+      y = best ? best.top + best.height / 2 : window.innerHeight / 2;
+      el = document.elementFromPoint(x, y);
+    }
+    if (!el) { send({ type: 'log', message: 'Nothing to tap yet (page ' + window.innerWidth + '×' + window.innerHeight + ')' }); return; }
+    send({ type: 'log', message: 'Starting it without a tap (try ' + tries + '): pressed ' + describe(el) });
+    tap(el, x, y);
+  };
   window.__sf = {
     cmd: function (c) {
       if (c.type === 'fill') { fill = !!c.on; styleFill(); return; }
       if (c.type === 'mute') { muted = !!c.on; if (video) { video.muted = muted; } return; }
       if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (video && clip) { video.currentTime = clip.start; } return; }
+      if (c.type === 'start') { if (video) { video.play(); } else { tries = 0; askedForTap = false; started = Date.now(); tryStart(); } return; }
       if (!video) { send({ type: 'error', message: 'No video on the page yet. Tap the video in the page once.' }); return; }
       if (c.type === 'play') {
         var p = video.play();
@@ -157,18 +286,30 @@ export const GENERIC_DRIVER = `(function () {
     }
   };
   setInterval(function () {
+    var now = Date.now();
     var v = document.querySelector('video');
     if (v && v !== video) { attach(v); }
     if (!video) {
-      if (!warned && Date.now() - started > 8000) { warned = true; send({ type: 'log', message: 'No video element on the page after 8 s. Tap the video in the page once.' }); }
+      if (now - lastLook > 1000) {
+        lastLook = now;
+        var asking = consentShowing();
+        if (asking !== consent) {
+          consent = asking;
+          send({ type: 'consent', showing: asking });
+          if (!asking) { tries = 0; askedForTap = false; started = now; }
+        }
+      }
+      if (consent) { return; }
+      if (tries < 3 && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
+      else if (tries >= 3 && !askedForTap && now - lastTry > 3000) { askedForTap = true; send({ type: 'needs-tap' }); }
       return;
     }
     var t = video.currentTime;
     if (clip && loop && !video.paused && (t >= clip.end - 0.03 || t < clip.start - 0.5)) { video.currentTime = clip.start; }
-    var now = Date.now();
     if (now - lastSent > 200) { lastSent = now; send({ type: 'time', t: t, d: video.duration || 0, paused: video.paused }); }
   }, 50);
-  send({ type: 'log', message: 'Driver running on ' + location.host + location.pathname });
+  send({ type: 'page', url: location.href });
+  send({ type: 'log', message: 'Driver running on ' + location.host + location.pathname + ' (' + window.innerWidth + '×' + window.innerHeight + ')' });
   return true;
 })();`;
 
@@ -195,7 +336,7 @@ window.onYouTubeIframeAPIReady = function () {
 };
 window.__sf = { cmd: function (c) {
   if (!player || !player.playVideo) { send({ type: 'error', message: 'YouTube player not ready yet' }); return; }
-  if (c.type === 'play') { player.playVideo(); }
+  if (c.type === 'play' || c.type === 'start') { player.playVideo(); }
   else if (c.type === 'pause') { player.pauseVideo(); }
   else if (c.type === 'seek') { player.seekTo(c.t, true); }
   else if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (clip) { player.seekTo(clip.start, true); } }
@@ -237,7 +378,7 @@ window.addEventListener('message', function (e) {
   send({ type: 'event', name: m.type + (m.value !== undefined ? ' ' + JSON.stringify(m.value) : ''), t: t, d: d });
 });
 window.__sf = { cmd: function (c) {
-  if (c.type === 'play') { post('play'); }
+  if (c.type === 'play' || c.type === 'start') { post('play'); }
   else if (c.type === 'pause') { post('pause'); }
   else if (c.type === 'seek') { post('seekTo', c.t); }
   else if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (clip) { post('seekTo', clip.start); } }
