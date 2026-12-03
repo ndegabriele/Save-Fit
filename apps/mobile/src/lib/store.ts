@@ -160,7 +160,7 @@ export const useStore = create<State>()(
 
       toggleFavorite: (id) => get().update(id, (w) => ({ ...w, favorite: !w.favorite })),
 
-      // Addresses found for streamed posts are for this session only (they run out): never saved.
+      // Addresses found for streamed posts run out, so a workout never keeps one (lib/stream-video remembers them apart).
       update: (id, fn) =>
         set({ workouts: get().workouts.map((w) => (w.id === id ? dropStreamAddresses(fn(w)) : w)) }),
 

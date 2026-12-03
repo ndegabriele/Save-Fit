@@ -22,6 +22,7 @@ import { ExerciseDetails } from '@/components/workout/exercise-details';
 import { RoundsBar } from '@/components/workout/rounds-bar';
 import { Sheet } from '@/components/ui/sheet';
 import { VideoClip } from '@/components/workout/video-clip';
+import { StreamResolver } from '@/components/workout/stream-resolver';
 import { PhaseGlow } from '@/components/workout/phase-glow';
 import { EndWorkoutSheet } from '@/components/workout/end-workout-sheet';
 import { FinishSummary, type TimeSplit } from '@/components/workout/finish-summary';
@@ -52,6 +53,8 @@ export default function PlayScreen() {
   return (
     <>
       <StatusBar style="light" />
+      {/* Finds a streamed post's video while the player is open: the one behind the screens stops under it. */}
+      <StreamResolver host="player" />
       <Player />
     </>
   );

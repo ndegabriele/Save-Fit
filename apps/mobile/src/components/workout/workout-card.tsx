@@ -16,6 +16,7 @@ import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
 import { isStreamed } from '@/lib/stream';
+import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { FavoriteButton } from './favorite-button';
@@ -37,11 +38,13 @@ export interface WorkoutCardProps {
 }
 
 export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay, onRetry, onRemove, active = false }: WorkoutCardProps) {
+  // A streamed workout's video, found on this phone while the tile is on screen (before the early returns: it's a hook).
+  const streamed = useTileStream(workout, active && workout.status === 'ready');
   if (workout.status === 'processing') return <ProcessingCard workout={workout} onRemove={onRemove} />;
   if (workout.status === 'failed') return <FailedCard workout={workout} onRetry={onRetry} onRemove={onRemove} />;
 
   const minutes = workoutMinutes(workout);
-  const video = workoutVideo(workout);
+  const video = workoutVideo(workout) ?? streamed;
   const media = mediaUrl(workoutThumbnail(workout));
 
   return (

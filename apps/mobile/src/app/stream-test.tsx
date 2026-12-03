@@ -47,7 +47,7 @@ import {
   type StreamMessage,
   type StreamSource,
 } from '@/lib/stream';
-import { useStreamAddresses } from '@/lib/stream-video';
+import { shortPost, useStreamAddresses, useStreamLog } from '@/lib/stream-video';
 
 /** A still from our own player as a JPEG file on the phone: what the server reads. */
 async function jpeg(still: VideoThumbnail, compress: number): Promise<string> {
@@ -897,7 +897,72 @@ export default function StreamTestScreen() {
             )}
           </View>
         </Section>
+
+        <SavedVideos />
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * How saved streamed workouts found their videos on this phone (lib/stream-video): the addresses it
+ * remembers and what each post's hidden page did, oldest last, to copy into a report.
+ */
+function SavedVideos() {
+  const lines = useStreamLog((s) => s.lines);
+  const posts = useStreamAddresses((s) => s.posts);
+  const [copied, setCopied] = useState(false);
+  const entries = Object.entries(posts);
+  const known = entries.filter(([, f]) => f.state === 'ready').length;
+  const states = entries.map(
+    ([post, f]) =>
+      `${shortPost(post)}: ${f.state}${f.quiet ? ' (for its tile)' : ''}${f.tries && f.state !== 'ready' ? `, try ${f.tries}` : ''}${f.until ? `, address works until ${new Date(f.until).toLocaleString()}` : ''}${f.error ? `. ${f.error}` : ''}`,
+  );
+  const copyAll = async () => {
+    await Clipboard.setStringAsync([`Saved workouts’ videos: ${known} ${known === 1 ? 'address' : 'addresses'} remembered`, ...states, '', ...[...lines].reverse()].join('\n'));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <Section
+      title="Saved workouts’ videos"
+      right={
+        <Button size="sm" variant="tertiary" onPress={() => void copyAll()}>
+          <Button.Label>{copied ? 'Copied' : 'Copy'}</Button.Label>
+        </Button>
+      }
+    >
+      <AppText variant="caption">
+        {known
+          ? `This phone remembers where ${known} streamed ${known === 1 ? 'post’s video plays' : 'posts’ videos play'} from, until each address runs out.`
+          : 'This phone remembers no streamed videos yet: opening a streamed workout finds its video.'}
+      </AppText>
+      <View className="gap-1">
+        {states.map((line) => (
+          <AppText key={line} variant="caption" selectable>
+            {line}
+          </AppText>
+        ))}
+      </View>
+      <View className="gap-1">
+        {lines.length ? (
+          lines.map((line, i) => (
+            <AppText key={`${i}-${line}`} variant="caption" selectable>
+              {line}
+            </AppText>
+          ))
+        ) : (
+          <AppText variant="caption">Nothing found since the app started.</AppText>
+        )}
+      </View>
+      <View className="flex-row flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onPress={() => useStreamAddresses.getState().forget()} isDisabled={!entries.length}>
+          <Button.Label>Forget the addresses</Button.Label>
+        </Button>
+        <Button size="sm" variant="secondary" onPress={() => useStreamLog.getState().clear()} isDisabled={!lines.length}>
+          <Button.Label>Clear the log</Button.Label>
+        </Button>
+      </View>
+    </Section>
   );
 }
