@@ -22,6 +22,7 @@ import {
   resolveTikTokShort,
   streamExpiry,
   streamSource,
+  tiktokPlayerUrl,
   type InstagramPage,
   type TikTokMode,
   type StreamClip,
@@ -98,6 +99,7 @@ export default function StreamTestScreen() {
   const [ownClock, setOwnClock] = useState<Clock>(CLOCK_EMPTY);
   const [view, setView] = useState<'page' | 'own'>('page');
   const [ask, setAsk] = useState<string | null>(null);
+  const [pageVideo, setPageVideo] = useState(false);
   const [clip, setClip] = useState<StreamClip | null>(null);
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -152,6 +154,7 @@ export default function StreamTestScreen() {
     setOwnClock(CLOCK_EMPTY);
     setView('page');
     setAsk(null);
+    setPageVideo(false);
     setClip(null);
     setLoop(false);
     setMuted(true);
@@ -185,7 +188,12 @@ export default function StreamTestScreen() {
       const video = await resolveTikTokShort(link);
       if (id !== loadId.current) return;
       if (video) {
-        next = tt === 'page' ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url } : { platform: 'tiktok', driver: 'tiktok', id: video.id };
+        next =
+          tt === 'page'
+            ? { platform: 'tiktok', driver: 'generic', id: video.id, url: video.url }
+            : tt === 'direct'
+              ? { platform: 'tiktok', driver: 'generic', id: video.id, url: tiktokPlayerUrl(video.id) }
+              : { platform: 'tiktok', driver: 'tiktok', id: video.id };
         share = `TikTok link opened as video ${video.id} before loading`;
         add(`TikTok link opened as video ${video.id}`);
       } else {
@@ -197,7 +205,16 @@ export default function StreamTestScreen() {
     loadAt.current = Date.now();
     setSource(next);
     setLoadKey((k) => k + 1);
-    const where = next.driver === 'tiktok' ? "TikTok's official player" : next.driver === 'youtube' ? "YouTube's official player" : next.platform === 'instagram' ? `its ${choice} page` : 'its own page';
+    const where =
+      next.driver === 'tiktok'
+        ? "TikTok's official player, in our page"
+        : next.driver === 'youtube'
+          ? "YouTube's official player"
+          : next.platform === 'instagram'
+            ? `its ${choice} page`
+            : next.platform === 'tiktok' && next.url.includes('/player/v1/')
+              ? "TikTok's player, opened directly"
+              : 'its own page';
     add(`Loading ${next.platform} through ${where}${hidden && next.driver === 'generic' ? ', hidden' : ''}`);
   };
 
@@ -266,7 +283,14 @@ export default function StreamTestScreen() {
         setView('page');
         send({ type: 'play' });
       }
-      if (hidden && generic) setAsk("Our own player couldn't play it, so here's the page.");
+      // The page can still play it: show only its video, under our controls, as our own player would look.
+      if (hidden && generic) {
+        setPageVideo(true);
+        setFill(true);
+        send({ type: 'fill', on: true });
+        send({ type: 'play' });
+        add("Showing the page's own video under our controls instead");
+      }
       return;
     }
     if (state !== 'readyToPlay' || tookOver.current === url) return;
@@ -406,8 +430,10 @@ export default function StreamTestScreen() {
         ? `Instagram ${igPage} page`
         : source.platform === 'tiktok'
           ? source.driver === 'tiktok'
-            ? "TikTok's official player"
-            : 'TikTok page'
+            ? "TikTok's official player, in our page"
+            : source.url.includes('/player/v1/')
+              ? "TikTok's player, opened directly"
+              : 'TikTok page'
           : source.platform === 'youtube'
             ? "YouTube's official player"
             : 'its own page';
@@ -432,7 +458,7 @@ export default function StreamTestScreen() {
     add('Results copied');
   };
 
-  const covered = !!source && generic && hidden && !ask && !onOwn;
+  const covered = !!source && generic && hidden && !ask && !onOwn && !pageVideo;
   const coverText = !status.ready ? 'Starting the video in a hidden page…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The page is hidden.';
 
   return (
@@ -473,7 +499,7 @@ export default function StreamTestScreen() {
                 <Button.Label>{choice === 'post' ? 'Instagram post page' : 'Instagram embed page'}</Button.Label>
               </Button>
             ))}
-            {(['player', 'page'] as const).map((mode) => (
+            {(['player', 'direct', 'page'] as const).map((mode) => (
               <Button
                 key={mode}
                 size="sm"
@@ -483,7 +509,7 @@ export default function StreamTestScreen() {
                   if (source && text.trim()) void load(text, igPage, mode);
                 }}
               >
-                <Button.Label>{mode === 'player' ? 'TikTok player' : 'TikTok page'}</Button.Label>
+                <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : 'TikTok page'}</Button.Label>
               </Button>
             ))}
             <Button size="sm" variant={hidden ? 'primary' : 'secondary'} onPress={() => setHidden(!hidden)}>

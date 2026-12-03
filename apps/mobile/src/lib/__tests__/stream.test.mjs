@@ -91,6 +91,9 @@ test('a TikTok plays in its official player, or from its own page when asked', (
     url: 'https://www.tiktok.com/@coach/video/7301234567890123456',
   });
   assert.equal(streamSource('https://m.tiktok.com/v/7301234567890123456.html')?.driver, 'tiktok');
+  const direct = streamSource('https://www.tiktok.com/@coach/video/7301234567890123456', 'post', 'direct');
+  assert.equal(direct?.driver, 'generic');
+  assert.ok(direct && 'url' in direct && direct.url.startsWith('https://www.tiktok.com/player/v1/7301234567890123456?autoplay=1&muted=1'));
 });
 
 test('a TikTok short link resolves through its redirect, or the id in its page', async () => {

@@ -15,8 +15,11 @@ export type StreamClip = { start: number; end: number };
 /** Which Instagram page plays a post: the post's own page, or its public embed. */
 export type InstagramPage = 'post' | 'embed';
 
-/** How a TikTok plays: TikTok's official embed player, or the video's own page (the Instagram route). */
-export type TikTokMode = 'player' | 'page';
+/**
+ * How a TikTok plays: TikTok's official player inside our page ('player'), that player opened on its own
+ * with our script on its video ('direct'), or the video's own TikTok page (the Instagram route, 'page').
+ */
+export type TikTokMode = 'player' | 'direct' | 'page';
 
 export type StreamSource =
   /** `id` is null for a share link (instagram.com/share/…) we couldn't read: its page redirects to the post. */
@@ -55,8 +58,19 @@ export type StreamMessage =
   | { type: 'error'; message: string }
   | { type: 'log'; message: string };
 
-/** Origin our own wrapper pages claim; YouTube's player refuses to load without a referrer. */
-export const WRAPPER_ORIGIN = 'https://localhost';
+/**
+ * Origin our own wrapper pages claim: our own domain. YouTube's and TikTok's players check where they are
+ * embedded (YouTube refuses to load without a referrer; TikTok's gave error 2001 under "localhost").
+ */
+export const WRAPPER_ORIGIN = 'https://savefit.app';
+
+/** How TikTok's official player is set up: muted autoplay, its own controls, no extras. */
+const TIKTOK_PARAMS = 'autoplay=1&muted=1&loop=0&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=0&timestamp=1&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
+
+/** TikTok's official player on its own, as a browser would open it (not inside a page of ours). */
+export function tiktokPlayerUrl(id: string): string {
+  return `https://www.tiktok.com/player/v1/${id}?${TIKTOK_PARAMS}`;
+}
 
 /** The first link in shared text ("Check this out https://…"). */
 export function firstLink(text: string): string | null {
@@ -135,6 +149,7 @@ export function streamSource(text: string, instagramPage: InstagramPage = 'post'
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
     const id = tiktokId(url.toString());
     if (id && tiktokMode === 'page') return { platform: 'tiktok', driver: 'generic', id, url: url.toString().split(/[?#]/)[0] ?? url.toString() };
+    if (id && tiktokMode === 'direct') return { platform: 'tiktok', driver: 'generic', id, url: tiktokPlayerUrl(id) };
     if (id) return { platform: 'tiktok', driver: 'tiktok', id };
   }
 
@@ -211,25 +226,32 @@ export const GENERIC_DRIVER = `(function () {
     var k = kindOf(video);
     send({ type: 'ready', d: video.duration || 0, src: k, url: k === 'url' ? (video.currentSrc || video.src) : null, w: video.videoWidth, h: video.videoHeight });
   };
+  var metaTries = 0;
+  var metaGet = function (p) {
+    var el = document.querySelector('meta[property="' + p + '"]') || document.querySelector('meta[name="' + p + '"]');
+    return el ? el.getAttribute('content') : null;
+  };
   var meta = function () {
     if (metaSent) { return; }
+    var description = metaGet('og:description') || metaGet('description');
+    // Sites that build the page as it loads (TikTok) fill these in a moment later.
+    if (!description && metaTries++ < 5) { setTimeout(meta, 1000); return; }
     metaSent = true;
-    var get = function (p) {
-      var el = document.querySelector('meta[property="' + p + '"]') || document.querySelector('meta[name="' + p + '"]');
-      return el ? el.getAttribute('content') : null;
-    };
-    send({ type: 'meta', title: get('og:title') || document.title || null, description: get('og:description') || get('description') });
+    send({ type: 'meta', title: metaGet('og:title') || document.title || null, description: description });
   };
   var styleFill = function () {
     var s = document.getElementById('__sf_fill');
     if (!fill) { if (s) { s.parentNode.removeChild(s); } return; }
     if (!s) { s = document.createElement('style'); s.id = '__sf_fill'; (document.head || document.documentElement).appendChild(s); }
     s.textContent = 'html,body{background:#000!important;overflow:hidden!important}' +
-      'video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;' +
-      'object-fit:cover!important;z-index:2147483647!important;background:#000!important}';
+      'video[data-sf]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;' +
+      'object-fit:contain!important;z-index:2147483647!important;background:#000!important}' +
+      'video:not([data-sf]){visibility:hidden!important}';
   };
   var attach = function (v) {
+    if (video && video !== v) { video.removeAttribute('data-sf'); }
     video = v;
+    v.setAttribute('data-sf', '1');
     v.muted = muted;
     v.playsInline = true;
     v.setAttribute('playsinline', '');
@@ -262,7 +284,11 @@ export const GENERIC_DRIVER = `(function () {
   var probe = function (src) {
     try {
       fetch(src, { method: 'HEAD', mode: 'cors', credentials: 'omit' })
-        .then(function () { send({ type: 'log', message: 'The video server allows reading across sites: stills can work with a small change' }); })
+        .then(function (r) {
+          send({ type: 'log', message: r.ok
+            ? 'The video server allows reading across sites (' + r.status + '): stills can work with a small change'
+            : 'The video server refused a request without the page cookies (' + r.status + '): only the page can play it' });
+        })
         .catch(function () { send({ type: 'log', message: 'The video server blocks reading across sites: stills have to come from our own player' }); });
     } catch (e) {}
   };
@@ -439,8 +465,7 @@ setInterval(function () {
 
 /** Our own page holding TikTok's official v1 embed player, driven through its postMessage commands. */
 export function tiktokPage(id: string): string {
-  const params = 'autoplay=1&muted=1&loop=0&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=0&timestamp=1&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
-  return `${PAGE_HEAD}<iframe id="p" src="https://www.tiktok.com/player/v1/${id}?${params}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
+  return `${PAGE_HEAD}<iframe id="p" src="${tiktokPlayerUrl(id)}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
 ${SEND}
 var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 0, paused = true, last = 0;
 var began = Date.now(), ready = false, timed = false, other = 0;
@@ -467,6 +492,7 @@ window.addEventListener('message', function (e) {
     return;
   }
   if (m.type === 'onPlayerReady') { ready = true; send({ type: 'log', message: "TikTok's player is ready after " + secs() }); send({ type: 'ready', d: d, src: 'official' }); }
+  if (m.type === 'onPlayerError' || m.type === 'onError') { send({ type: 'error', message: "TikTok's player reported an error: " + JSON.stringify(m.value) }); return; }
   if (m.type === 'onStateChange') { paused = m.value !== 1; }
   send({ type: 'event', name: m.type + (m.value !== undefined ? ' ' + JSON.stringify(m.value) : ''), t: t, d: d });
 });
