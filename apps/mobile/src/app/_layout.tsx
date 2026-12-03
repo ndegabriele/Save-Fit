@@ -106,7 +106,7 @@ export default function RootLayout() {
           <AccountSync />
           <ImportRunner />
           <ShareIntentHandler />
-          {/* Finds streamed posts' videos out of sight, so it sits under every screen. */}
+          {/* Finds streamed posts' videos for our player; it sits under every screen. */}
           <StreamResolver />
           <StatusBar style={dark ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>

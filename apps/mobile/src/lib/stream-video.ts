@@ -54,10 +54,11 @@ export const streamLog = (line: string) => useStreamLog.getState().add(line);
 export const shortPost = (post: string) => post.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 
 /**
- * Where finding one post's video stands. `ask`: the site wants the person (its cookie question, a tap).
- * `tries`: page loads so far. `quiet`: only a library tile wants it, so it never interrupts the person.
+ * Where finding one post's video stands. `ask`: the site wants the person (a tap, a login), which waits
+ * until they choose to open the post (`show`): nothing ever pops up by itself. `tries`: page loads so
+ * far. `quiet`: only a library tile wants it.
  */
-export type Finding = { state: 'finding' | 'ask' | 'ready' | 'failed'; address?: string; until?: number; error?: string; at: number; tries?: number; quiet?: boolean };
+export type Finding = { state: 'finding' | 'ask' | 'ready' | 'failed'; address?: string; until?: number; error?: string; at: number; tries?: number; quiet?: boolean; show?: boolean };
 
 type StreamAddresses = {
   posts: Record<string, Finding>;
@@ -65,6 +66,8 @@ type StreamAddresses = {
   want: (post: string, quiet?: boolean) => void;
   found: (post: string, address: string) => void;
   ask: (post: string) => void;
+  /** The person chose to open the post's page to answer it (the workout page's button). */
+  show: (post: string) => void;
   /** This page load didn't work: load the page once more, or give up after the last try. */
   again: (post: string, error: string) => void;
   fail: (post: string, error: string) => void;
@@ -116,14 +119,15 @@ export const useStreamAddresses = create<StreamAddresses>()(
         },
         ask: (post) => {
           const f = get().posts[post];
-          if (!f || f.state === 'ready') return;
-          if (f.quiet) {
-            streamLog(`${shortPost(post)} wants an answer from you: left for when you open the workout`);
-            put(post, { ...f, state: 'failed', error: 'The post’s page wants an answer: open the workout to give it.' });
-          } else {
-            streamLog(`${shortPost(post)} wants an answer from you: showing its page`);
-            put(post, { ...f, state: 'ask' });
-          }
+          if (!f || f.state === 'ready' || f.state === 'ask') return;
+          streamLog(`${shortPost(post)} wants a tap from you: waiting until you open the post from its workout`);
+          put(post, { ...f, state: 'ask', show: false });
+        },
+        show: (post) => {
+          const f = get().posts[post];
+          if (f?.state !== 'ask') return;
+          streamLog(`Opening ${shortPost(post)} for you`);
+          put(post, { ...f, show: true, quiet: false });
         },
         again: (post, error) => {
           const f = get().posts[post];
@@ -172,7 +176,7 @@ export const useStreamAddresses = create<StreamAddresses>()(
 );
 
 /**
- * Which instance of the hidden page is in use. iOS takes the screens under a full-screen modal (the
+ * Which screen hosts the page that finds videos. iOS takes the screens under a full-screen modal (the
  * player) out of the window, and a page out of the window stops its video, so the player hosts its own.
  */
 export const useResolverHost = create<{ hosts: string[]; push: (h: string) => void; pop: (h: string) => void }>()((set, get) => ({

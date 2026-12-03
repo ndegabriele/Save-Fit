@@ -15,11 +15,12 @@ const GIVE_UP_MS = 30_000;
 
 /**
  * Finds the video of each streamed post a screen or tile asks for (see lib/stream-video): the post's
- * own page loads out of sight and our driver hands over the address its video plays from. One post at
- * a time, what a screen needs before what a tile wants. When the site wants the person (its cookie
- * question, a tap), the page comes up in a sheet so they can answer, and goes away as soon as the video
- * is found. Mounted behind the screens at the root, and again inside the player (`host`): iOS takes
- * the screens under a full-screen modal out of the window, and the page's video stops there.
+ * own page loads in the background and our driver hands over the address its video plays from, for
+ * our own player. One post at a time, what a screen needs before what a tile wants. Nothing pops up by
+ * itself: when the site wants the person (a tap, a login), the workout page offers to open the post,
+ * and only then does it come up in a sheet. Mounted at the root under the screens, and again inside the
+ * player (`host`): iOS takes the screens under a full-screen modal out of the window, and a page's
+ * video stops there.
  */
 export function StreamResolver({ host = 'root' }: { host?: string }) {
   const inUse = useResolverHost((s) => s.hosts[s.hosts.length - 1] === host);
@@ -32,7 +33,9 @@ export function StreamResolver({ host = 'root' }: { host?: string }) {
   if (!inUse) return null;
   const entries = Object.entries(posts);
   const current =
-    entries.find(([, f]) => f.state === 'ask') ?? entries.find(([, f]) => f.state === 'finding' && !f.quiet) ?? entries.find(([, f]) => f.state === 'finding');
+    entries.find(([, f]) => f.state === 'ask' && f.show) ??
+    entries.find(([, f]) => f.state === 'finding' && !f.quiet) ??
+    entries.find(([, f]) => f.state === 'finding');
   if (!current) return null;
   const [post, finding] = current;
   // A new key for each try loads the page afresh.
@@ -88,7 +91,7 @@ function Finder({ post, asking }: { post: string; asking: boolean }) {
     );
   }
 
-  // Out of sight behind the screens, but laid out like a phone screen so the page plays as usual.
+  // Under the screens, laid out like a phone screen so the page plays as usual.
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: 360, height: 640, opacity: 0.01 }}>
       {player}
@@ -108,7 +111,9 @@ export function StreamNotice({ workout }: { workout: Workout | undefined }) {
     finding.state === 'failed'
       ? `Couldn’t find the video in the original post. ${finding.error ?? ''}`.trim()
       : finding.state === 'ask'
-        ? 'The original post needs you once: answer it in the sheet.'
+        ? finding.show
+          ? 'Tap the video in the post to start it.'
+          : 'The original post wants a tap from you before its video plays.'
         : (finding.tries ?? 1) > 1
           ? 'Still finding the video: loading the original post again…'
           : 'Finding the video in the original post…';
@@ -120,6 +125,10 @@ export function StreamNotice({ workout }: { workout: Workout | undefined }) {
       {finding.state === 'failed' ? (
         <Button size="sm" variant="secondary" onPress={() => useStreamAddresses.getState().retry(post)}>
           <Button.Label>Try again</Button.Label>
+        </Button>
+      ) : finding.state === 'ask' && !finding.show ? (
+        <Button size="sm" variant="secondary" onPress={() => useStreamAddresses.getState().show(post)}>
+          <Button.Label>Open the post</Button.Label>
         </Button>
       ) : null}
     </View>

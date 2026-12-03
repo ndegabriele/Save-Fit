@@ -122,7 +122,7 @@ const NO_FACTS: Facts = {
 
 /**
  * Test bench for streaming a post instead of keeping a copy on our server (plan: "Stream, don't store").
- * The post's own page loads hidden and starts its video without a tap; its stream address then plays in
+ * The post's own page loads in the background and starts its video without a tap; its stream address then plays in
  * our own native player, with a film strip, clip loop and stills. The page only shows when the site asks
  * about cookies or the video needs a tap. Temporary: reached from Settings → Testing.
  */
@@ -132,7 +132,7 @@ export default function StreamTestScreen() {
   const [text, setText] = useState('');
   const [igPage, setIgPage] = useState<InstagramPage>('post');
   const [ttMode, setTtMode] = useState<TikTokMode>('player');
-  const [hidden, setHidden] = useState(true);
+  const [pageShown, setPageShown] = useState(false);
   const [source, setSource] = useState<StreamSource | null>(null);
   const [loadKey, setLoadKey] = useState(0);
   const [status, setStatus] = useState<PageStatus>(PAGE_EMPTY);
@@ -282,7 +282,7 @@ export default function StreamTestScreen() {
             : next.platform === 'tiktok' && next.url.includes('/player/v1/')
               ? "TikTok's player, opened directly"
               : 'its own page';
-    add(`Loading ${next.platform} through ${where}${hidden && next.driver === 'generic' ? ', hidden' : ''}`);
+    add(`Loading ${next.platform} through ${where}${pageShown && next.driver === 'generic' ? ', with its page showing' : ''}`);
     if (next.platform === 'tiktok') void checkTikTokInfo(id, next.id, [videoPage, link]);
   };
 
@@ -370,7 +370,7 @@ export default function StreamTestScreen() {
         send({ type: 'play' });
       }
       // The page can still play it: show only its video, under our controls, as our own player would look.
-      if (hidden && generic) {
+      if (!pageShown && generic) {
         setPageVideo(true);
         setFill(true);
         send({ type: 'fill', on: true });
@@ -384,7 +384,7 @@ export default function StreamTestScreen() {
     setOwnReady(true);
     add(`Our own player opened it${own.duration ? `, ${fmt(own.duration)} long` : ''}`);
     // Whatever the page needed from the person (cookies, a tap) is done once the video plays here.
-    if (hidden && generic) {
+    if (!pageShown && generic) {
       setAsk(null);
       switchTo('own');
     }
@@ -412,7 +412,7 @@ export default function StreamTestScreen() {
         if (!found.current) {
           found.current = true;
           const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
-          const how = !hidden || !generic ? 'with the page showing' : facts.tapAsked ? 'after your tap' : facts.cookies ? 'by itself after the cookie question' : 'by itself';
+          const how = pageShown || !generic ? 'with the page showing' : facts.tapAsked ? 'after your tap' : facts.cookies ? 'by itself after the cookie question' : 'by itself';
           note({ started: `${how}, video found ${secs} s after loading` });
           add(`Video found ${how}, ${secs} s after loading`);
         }
@@ -421,7 +421,7 @@ export default function StreamTestScreen() {
           add(`Ready: ${HOW[m.src] ?? m.src}${m.d ? `, ${fmt(m.d)} long` : ''}${m.w ? `, ${m.w}×${m.h}` : ''}`);
         }
         if (m.src === 'url' && m.url && !ownUrlRef.current) openOwn(m.url);
-        if (m.src === 'blob' && hidden && generic && !ask) showPage('This site streams the video in pieces, so only its page can play it.');
+        if (m.src === 'blob' && !pageShown && generic && !ask) showPage('This site streams the video in pieces, so only its page can play it.');
         return;
       }
       case 'event': {
@@ -467,6 +467,8 @@ export default function StreamTestScreen() {
       case 'error':
         return add(`Problem: ${m.message}`);
       case 'log':
+        // The page answers a cookie question by itself (declining the optional ones).
+        if (m.message.startsWith('Answered the cookie question')) note({ cookies: true });
         return add(m.message);
     }
   };
@@ -609,7 +611,7 @@ export default function StreamTestScreen() {
             : 'its own page';
     const summary = [
       `Link: ${text.trim()}`,
-      `Setup: ${setup}, ${hidden ? 'hidden' : 'shown'}`,
+      `Setup: ${setup}, ${pageShown ? 'its page showing' : 'our player in front'}`,
       `Played as: ${source ? `${source.platform}, ${source.driver}` : 'nothing loaded'}`,
       `Share link: ${facts.share}`,
       `Cookie question: ${facts.cookies ? 'asked' : 'not asked'}`,
@@ -629,7 +631,7 @@ export default function StreamTestScreen() {
     add('Results copied');
   };
 
-  const covered = !!source && generic && hidden && !ask && !onOwn && !pageVideo;
+  const covered = !!source && generic && !pageShown && !ask && !onOwn && !pageVideo;
   const coverState = !ttInfo
     ? facts.info === NO_FACTS.info
       ? 'Asking TikTok…'
@@ -641,7 +643,7 @@ export default function StreamTestScreen() {
         : facts.cover.startsWith('refused')
           ? 'Cover refused'
           : 'Loading the cover…';
-  const coverText = !status.ready ? 'Starting the video in a hidden page…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The page is hidden.';
+  const coverText = !status.ready ? 'Getting the video from the post…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The post’s page is loaded. Show it with the button above.';
 
   return (
     <Screen top={false} className="pt-8">
@@ -694,8 +696,8 @@ export default function StreamTestScreen() {
                 <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : 'TikTok page'}</Button.Label>
               </Button>
             ))}
-            <Button size="sm" variant={hidden ? 'primary' : 'secondary'} onPress={() => setHidden(!hidden)}>
-              <Button.Label>{hidden ? 'Page hidden' : 'Page shown'}</Button.Label>
+            <Button size="sm" variant="secondary" onPress={() => setPageShown(!pageShown)}>
+              <Button.Label>{pageShown ? 'Back to our player' : 'Show the post’s page'}</Button.Label>
             </Button>
           </View>
         </View>
@@ -712,7 +714,7 @@ export default function StreamTestScreen() {
           ) : (
             <View className="flex-1 items-center justify-center px-8">
               <AppText variant="body" className="text-center text-white/70">
-                Paste a link. The post's page loads hidden and its video should start by itself, then plays in our own player.
+                Paste a link. Its video should start by itself and play in our own player.
               </AppText>
             </View>
           )}
@@ -906,7 +908,7 @@ export default function StreamTestScreen() {
 
 /**
  * How saved streamed workouts found their videos on this phone (lib/stream-video): the addresses it
- * remembers and what each post's hidden page did, oldest last, to copy into a report.
+ * remembers and what each post's page did, oldest last, to copy into a report.
  */
 function SavedVideos() {
   const lines = useStreamLog((s) => s.lines);

@@ -53,7 +53,7 @@ export default function PlayScreen() {
   return (
     <>
       <StatusBar style="light" />
-      {/* Finds a streamed post's video while the player is open: the one behind the screens stops under it. */}
+      {/* Finds a streamed post's video while the player is open: iOS stops the one under the screens meanwhile. */}
       <StreamResolver host="player" />
       <Player />
     </>

@@ -50,7 +50,7 @@ export type StreamMessage =
   | { type: 'time'; t: number; d: number; paused: boolean }
   | { type: 'event'; name: string; t?: number; d?: number }
   | { type: 'still'; t: number; data: string }
-  /** The site is asking the person about cookies: only they can answer, so the page has to be shown. */
+  /** The site is asking about cookies and declining the optional ones by itself didn't work: only the person can answer now. */
   | { type: 'consent'; showing: boolean }
   /** Starting it without a tap didn't work: the page has to be shown so the person can tap it. */
   | { type: 'needs-tap' }
@@ -345,19 +345,23 @@ export function streamExpiry(address: string): Date | null {
  * Injected into the post's own page (main frame). Finds the page's <video>, keeps it muted and inline,
  * loops the clip, reports the time and takes stills. Pages that only show a poster until tapped (Instagram
  * when signed out: "Watch this reel in the app", with a "Continue on web" link) get a tap on that link or
- * their play button, never on a link that only opens the app, and never while the site is asking about
- * cookies: only the person can answer that. Plain ES5 on purpose: it runs inside other sites.
+ * their play button, never on a link that only opens the app. A cookie question gets the privacy-safe
+ * answer, "Decline optional cookies" (only the cookies the site needs), so the person never has to see
+ * it; nothing else that answers the site is ever pressed. Plain ES5 on purpose: it runs inside other sites.
  */
 export const GENERIC_DRIVER = `(function () {
   if (window.__sf) { return true; }
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now(), jumping = false;
   var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
+  var cookies = false, cookieLooks = 0, declines = 0;
   var MAX_TRIES = 4;
   // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
   var WEB_ON = /^(continue (on|to|in) (the )?(web|browser)|weiter im (web|browser)|continuar (en|na) (la )?web|continuer sur (le )?web|continua (sul|nel) web|verder (op|in) (het )?web)$/i;
   // Links that only open the app or its store page: pressing them never plays anything here.
   var APP_LINK = /applink\\.instagram\\.com|apps\\.apple\\.com|itunes\\.apple\\.com|play\\.google\\.com|^instagram:|^intent:|^fb:/i;
+  // The answer to a cookie question that allows only the cookies the site needs, in the languages we've seen.
+  var DECLINE = /^(decline optional cookies|reject optional cookies|only allow essential cookies|allow essential cookies only|use essential cookies only|reject all cookies|reject all|decline all|optionale cookies ablehnen|refuser les cookies optionnels|rechazar cookies opcionales|rifiuta cookie facoltativi|optionele cookies weigeren|recusar cookies opcionais)$/i;
   var kindOf = function (v) { var s = v.currentSrc || v.src || ''; return s.indexOf('blob:') === 0 ? 'blob' : (/^https?:/.test(s) ? 'url' : 'none'); };
   var ready = function () {
     if (!video) { return; }
@@ -553,14 +557,32 @@ export const GENERIC_DRIVER = `(function () {
     if (!video) {
       if (now - lastLook > 1000) {
         lastLook = now;
-        var asking = consentShowing();
-        if (asking !== consent) {
-          consent = asking;
-          send({ type: 'consent', showing: asking });
-          if (!asking) { tries = 0; webPresses = 0; askedForTap = false; started = now; }
+        cookies = consentShowing();
+        if (cookies) {
+          cookieLooks++;
+          // Decline the optional cookies: the answer that needs nobody's consent. The person is only
+          // asked when that button can't be found or pressing it three times changed nothing.
+          var no = declines < 3 ? byText(DECLINE) : null;
+          if (no) {
+            declines++;
+            var b = clickable(no) || no, r = b.getBoundingClientRect();
+            send({ type: 'log', message: 'Answered the cookie question: ' + textOf(b).slice(0, 40) });
+            tap(b, r.left + r.width / 2, r.top + r.height / 2);
+          } else if (!consent && cookieLooks >= 3) {
+            consent = true;
+            send({ type: 'consent', showing: true });
+          }
+        } else {
+          cookieLooks = 0;
+          if (consent) {
+            consent = false;
+            send({ type: 'consent', showing: false });
+            tries = 0; webPresses = 0; askedForTap = false; started = now;
+          }
         }
       }
-      if (consent) { return; }
+      // Nothing else is pressed while the site is asking.
+      if (cookies) { return; }
       if (tries < MAX_TRIES && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
       else if (tries >= MAX_TRIES && !askedForTap && now - lastTry > 3000) {
         askedForTap = true;

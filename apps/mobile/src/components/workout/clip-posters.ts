@@ -7,7 +7,7 @@ import { mediaUrl } from '@/lib/api';
 type Clip = { start: number; end: number };
 
 /**
- * Still frames for a list of clips from one coach video: one hidden, never-playing player
+ * Still frames for a list of clips from one coach video: one player that never plays or shows
  * per video grabs a frame a moment into each clip. Lets a carousel show every move without
  * a live player per card. Returns null for a clip until its frame is ready (and always on web,
  * where expo-video can't make thumbnails).
