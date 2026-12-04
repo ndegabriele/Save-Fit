@@ -62,6 +62,12 @@ const VOICE_GO: Record<Coach, number> = {
   samantha: require('../../assets/sounds/coach-samantha-go.wav'),
 };
 
+/** The coach's "rest", said as a rest period starts. */
+const VOICE_REST: Record<Coach, number> = {
+  noah: require('../../assets/sounds/coach-noah-rest.wav'),
+  samantha: require('../../assets/sounds/coach-samantha-rest.wav'),
+};
+
 const TICK_TRACKS: Record<CountdownKind | 'readySetSolo', number> = {
   count: require('../../assets/sounds/countdown-tick.wav'),
   // Same ticks, the last two already softened to sit under "ready, set".
@@ -198,6 +204,7 @@ export function preloadAudio() {
     const coach = settings().coach;
     Object.values(VOICE_TRACKS[coach] ?? VOICE_TRACKS.noah).forEach(trackPlayer);
     trackPlayer(VOICE_GO[coach] ?? VOICE_GO.noah);
+    trackPlayer(VOICE_REST[coach] ?? VOICE_REST.noah);
     Object.values(TICK_TRACKS).forEach(trackPlayer);
   } catch {}
 }
@@ -212,15 +219,21 @@ export function play(sound: Sfx) {
   } catch {}
 }
 
-/** The coach says "go" (when the coach voice is on). */
-export function sayGo() {
+/** The coach says one word (when the coach voice is on). */
+function say(words: Record<Coach, number>) {
   const s = settings();
   if (!s.voice || s.voiceVolume <= 0) return;
   void ensureAudio();
   try {
-    startAt(trackPlayer(VOICE_GO[s.coach] ?? VOICE_GO.noah), s.voiceVolume);
+    startAt(trackPlayer(words[s.coach] ?? words.noah), s.voiceVolume);
   } catch {}
 }
+
+/** The coach says "go". */
+export const sayGo = () => say(VOICE_GO);
+
+/** The coach says "rest". */
+export const sayRest = () => say(VOICE_REST);
 
 /** The last-5-seconds countdown (voice and ticks). */
 let active: AudioPlayer | null = null;

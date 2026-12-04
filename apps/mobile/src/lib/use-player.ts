@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio, sayGo } from './feedback';
+import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio, sayGo, sayRest } from './feedback';
 import { buildSequence, type Step } from './sequence';
 import type { Workout } from './types';
 
@@ -95,6 +95,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
       } else {
         setPhase('running');
         if (s.kind === 'rest' || s.mode === 'time') startTimer(s.durationSec);
+        // "Rest" as every rest starts (not for a blink of a rest, where it would talk over the countdown).
+        if (s.kind === 'rest' && s.durationSec > 3) sayRest();
         if (s.kind === 'work') {
           play('go');
           haptic.firm();
