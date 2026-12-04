@@ -16,6 +16,7 @@ import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { PageReader } from '@/components/workout/page-reader';
+import { discardShots, usePlayerStills, type PlayerShots } from '@/components/workout/player-stills';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
@@ -32,6 +33,7 @@ import {
   instagramCode,
   instagramPageUrl,
   instagramPostIn,
+  officialName,
   isTikTokShort,
   addressLine,
   readInstagramShare,
@@ -48,6 +50,7 @@ import {
   youtubeId,
   youtubePostUrl,
   type InstagramPage,
+  type OfficialVideo,
   type TikTokInfo,
   type TikTokMode,
   type StreamClip,
@@ -151,6 +154,8 @@ type Facts = {
   embed: string;
   /** YouTube's embed info and the video's page, read on the phone. */
   yt: string;
+  /** Stills from snapshots of TikTok's or YouTube's own player. */
+  shots: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -169,6 +174,7 @@ const NO_FACTS: Facts = {
   post: 'nothing yet',
   embed: 'not read',
   yt: 'not read',
+  shots: 'not taken',
 };
 
 /**
@@ -220,6 +226,10 @@ export default function StreamTestScreen() {
   const [readUrl, setReadUrl] = useState<string | null>(null);
   /** What YouTube says about the video: title, description, channel and its picture. */
   const [yt, setYt] = useState<YouTubePage | null>(null);
+  /** Stills taken from TikTok's or YouTube's own player for this video, until Save as workout sends them. */
+  const [taken, setTaken] = useState<PlayerShots | null>(null);
+  const takenRef = useRef<PlayerShots | null>(null);
+  const stills = usePlayerStills();
   const account = useAccount((s) => s.account);
 
   const loadId = useRef(0);
@@ -249,6 +259,9 @@ export default function StreamTestScreen() {
   const clock: Clock = onOwn ? ownClock : status;
   const tiktok = source?.platform === 'tiktok';
   const youtube = source?.platform === 'youtube';
+  /** A video only TikTok's or YouTube's own player plays: its stills come from snapshots of that player. */
+  const officialVideo: OfficialVideo | null =
+    source?.platform === 'tiktok' && source.driver !== 'photos' ? { platform: 'tiktok', id: source.id } : source?.platform === 'youtube' ? { platform: 'youtube', id: source.id } : null;
   /** What the post is, from its page's data or else its embed page's: a carousel's pictures beat a bare mention. */
   const post = pagePost?.items ? pagePost : embedPost?.items ? embedPost : (pagePost ?? embedPost);
   /** A post of pictures (a photo post or, until each video can play on its own, a carousel): imported from its caption and photos. */
@@ -279,6 +292,39 @@ export default function StreamTestScreen() {
     add(tiktok ? 'A photo post: it’s imported from its caption and photos' : `This post is ${describePost(post).split(',')[0]}: it’s imported from its caption and photos`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoPost]);
+
+  /**
+   * Stills from TikTok's or YouTube's own player: it plays the video once, muted, full screen, while the
+   * phone snapshots what it shows (see components/workout/player-stills).
+   */
+  const takeStills = async (video: OfficialVideo): Promise<PlayerShots | null> => {
+    const name = officialName(video);
+    // Ours waits: two players of the same video at once only slow each other down.
+    send({ type: 'pause' });
+    add(`Taking stills from ${name}’s player…`);
+    const began = Date.now();
+    try {
+      const got = await stills.take(video, video.platform === 'tiktok' || !!postUrl?.includes('/shorts/'));
+      const secs = Math.round((Date.now() - began) / 1000);
+      note({ shots: `${got.blank ? 'BLANK, ' : ''}${got.line}, in ${secs} s` });
+      add(`Stills from ${name}’s player in ${secs} s: ${got.line}`);
+      if (got.blank) add(`The stills look blank: iOS didn’t show the app ${name}’s video, so an import sends the caption only`);
+      return got;
+    } catch (e) {
+      note({ shots: `failed: ${(e as Error).message}` });
+      add(`No stills from ${name}’s player: ${(e as Error).message}`);
+      return null;
+    }
+  };
+
+  /** Takes the stills without importing, to see them: Save as workout then sends these. */
+  const testStills = async () => {
+    if (!officialVideo) return;
+    const got = await takeStills(officialVideo);
+    discardShots(takenRef.current);
+    takenRef.current = got;
+    setTaken(got);
+  };
 
   /** Show the page to the person: only they can answer the site or tap its video. */
   const showPage = (why: string) => {
@@ -319,6 +365,9 @@ export default function StreamTestScreen() {
     setTtPage(null);
     setReadUrl(null);
     setYt(null);
+    discardShots(takenRef.current);
+    takenRef.current = null;
+    setTaken(null);
     played.current = false;
     found.current = false;
     readyKey.current = '';
@@ -765,10 +814,10 @@ export default function StreamTestScreen() {
 
   /**
    * Makes a workout of the post the way an import does, without keeping its video: the server gets the
-   * caption and stills from our own player (TikTok: its caption only; YouTube: its title and description;
-   * a post of pictures: its photos), and
-   * the workout streams the post. The cover and the coach's picture are kept on the phone. Then the usual
-   * import progress and review screen take over.
+   * caption and stills from our own player (TikTok and YouTube: their caption, and stills from snapshots
+   * of their own players; a post of pictures: its photos), and the workout streams the post. The cover
+   * and the coach's picture are kept on the phone. Then the usual import progress and review screen take
+   * over.
    */
   const saveAsWorkout = async () => {
     if (!source || !postUrl || saving) return;
@@ -786,6 +835,26 @@ export default function StreamTestScreen() {
       let tt = ttPage;
       let yv = yt;
       const ytId = youtube ? youtubeId(postUrl) : null;
+      /** Stills from TikTok's or YouTube's own player: the ones taken already for this video, or a take now. */
+      const playerStills = async () => {
+        if (!officialVideo) return;
+        let got = takenRef.current;
+        takenRef.current = null;
+        setTaken(null);
+        if (!got) {
+          setSaving('Taking stills…');
+          got = await takeStills(officialVideo);
+        }
+        if (!got || got.blank || !got.frames.length) {
+          discardShots(got);
+          add('No stills to send: the import reads the caption only');
+          return;
+        }
+        // Handed over: sent with the import, then deleted with its other files.
+        frames.push(...got.frames);
+        marks.push(...got.marks);
+        if (got.duration) duration = Math.round(got.duration * 100) / 100;
+      };
       if (tiktok) {
         setSaving('Reading the caption…');
         if (!ttInfo?.caption && !tt?.caption && !tt?.photos) {
@@ -813,7 +882,6 @@ export default function StreamTestScreen() {
         caption = [yv?.title, yv?.description].filter(Boolean).join('\n\n') || null;
         title = yv?.title ?? null;
         handle = yv?.handle ?? null;
-        if (!caption) throw new Error('YouTube gave no title or description to make the workout from');
       } else {
         caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
         title = pageMeta.title;
@@ -826,7 +894,6 @@ export default function StreamTestScreen() {
       let itemStarts: number[] = [];
       let photoUrls = shots;
       const videos = !tiktok && ofPictures ? (post?.items ?? []).flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video }] : [])) : [];
-      if (tiktok && !caption && !shots.length) throw new Error('TikTok gave no caption to make the workout from');
       if (ofPictures) {
         if (!shots.length) throw new Error('The post’s photos aren’t known yet: wait a moment and try again');
         if (videos.length && post?.items) {
@@ -871,6 +938,8 @@ export default function StreamTestScreen() {
             add(`YouTube’s cover didn’t save: ${(e as Error).message}`);
           }
         }
+        await playerStills();
+        if (!caption && !frames.length) throw new Error('YouTube gave no title or description, and its player no stills');
       } else if (tiktok) {
         duration = status.d || tt?.duration || null;
         const image = ttInfo?.cover ?? tt?.cover ?? tt?.previewImage ?? null;
@@ -881,6 +950,8 @@ export default function StreamTestScreen() {
             add(`TikTok’s cover didn’t save: ${(e as Error).message}`);
           }
         }
+        await playerStills();
+        if (!caption && !frames.length) throw new Error('TikTok gave no caption, and its player no stills');
       } else {
         if (!ownReady) throw new Error('Wait until our own player has the video');
         duration = own.duration || status.d || null;
@@ -978,6 +1049,7 @@ export default function StreamTestScreen() {
         : youtube
           ? [`YouTube info: ${facts.yt}`]
           : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
+      ...(officialVideo ? [`Stills from the player: ${facts.shots}`] : []),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
       `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
@@ -1129,14 +1201,32 @@ export default function StreamTestScreen() {
                 : photoPost
                 ? `Makes a workout from the caption and the post’s ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}, like a normal import. The photos stay on ${tiktok ? 'TikTok' : 'Instagram'}: this phone keeps only the first, as the workout’s cover.`
                 : tiktok
-                  ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'
+                  ? 'Makes a workout from TikTok’s caption and stills, like a normal import. TikTok never hands the app its video, so its own player plays it once, muted, while the app snapshots what it shows. The video stays on TikTok.'
                   : youtube
-                  ? 'Makes a workout from the video’s title and description on YouTube, like a normal import. YouTube gives no stills, so you pick each move’s clip in the trimmer, which plays YouTube’s own player. The video stays on YouTube.'
+                  ? 'Makes a workout from the video’s title, description and stills, like a normal import. YouTube’s own player plays it once, muted, while the app snapshots what it shows. The video stays on YouTube.'
                   : 'Makes a workout from the caption and stills of our own player, like a normal import. Nothing of the video is kept: the workout streams the post.'}
             </AppText>
-            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (!tiktok && !youtube && !ownReady && !photoPost)}>
+            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || stills.taking || !postUrl || (!tiktok && !youtube && !ownReady && !photoPost)}>
               <Button.Label>{saving ?? 'Save as workout'}</Button.Label>
             </Button>
+            {officialVideo && !photoPost ? (
+              <Button variant="secondary" onPress={() => void testStills()} isDisabled={!!saving || stills.taking}>
+                <Button.Label>{taken ? 'Take the stills again' : `Test the stills from ${officialName(officialVideo)}’s player`}</Button.Label>
+              </Button>
+            ) : null}
+            {taken ? (
+              <View className="gap-2">
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1">
+                  {taken.frames.map((f) => (
+                    <Image key={f.uri} source={{ uri: f.uri }} style={{ width: 48, height: 84, borderRadius: 4 }} contentFit="cover" />
+                  ))}
+                </ScrollView>
+                <AppText variant="caption" selectable>
+                  {taken.blank ? 'These look blank: iOS didn’t show the app the video, so Save as workout would send the caption only. ' : 'Save as workout sends these. '}
+                  {taken.line}
+                </AppText>
+              </View>
+            ) : null}
           </Section>
         ) : null}
 
@@ -1331,6 +1421,7 @@ export default function StreamTestScreen() {
         <SavedVideos />
       </ScrollView>
       {readUrl ? <PageReader key={readUrl} url={readUrl} onMessage={onReader} /> : null}
+      {stills.element}
     </Screen>
   );
 }
