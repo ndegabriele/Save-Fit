@@ -6,10 +6,10 @@ import type { Workout } from '@/lib/types';
 
 /**
  * The intro's demo workouts, shown with the app's real components (tiles, cards, the player).
- * The clips are royalty-free stock (Mixkit Free License, mixkit.co), cut to 9:16 and bundled.
+ * The clips are stock footage Nick supplied (Vecteezy), cut to 9:16 and bundled.
  * Coaches are fictional.
  */
-const MEDIA = [require('../../../assets/intro/kettlebell.mp4'), require('../../../assets/intro/kettlebell.jpg'), require('../../../assets/intro/yoga.mp4'), require('../../../assets/intro/yoga.jpg')];
+const MEDIA = [require('../../../assets/intro/dumbbell.mp4'), require('../../../assets/intro/dumbbell.jpg'), require('../../../assets/intro/stretch.mp4'), require('../../../assets/intro/stretch.jpg')];
 
 let n = 0;
 const id = () => `intro-${++n}`;
@@ -19,13 +19,11 @@ function make(draft: WorkoutDraft, extra?: Partial<Workout>): Workout {
 }
 
 export interface Demo {
-  kettlebellVideo: string;
-  yogaVideo: string;
-  /** The post being saved (strength, kettlebell clip). */
-  kettlebell: Workout;
-  /** The same post while it's being read. */
-  saving: Workout;
-  yoga: Workout;
+  dumbbellVideo: string;
+  stretchVideo: string;
+  /** The post being saved (strength, dumbbell clip). */
+  dumbbell: Workout;
+  stretch: Workout;
   warmup: Workout;
   /** The three parts merged into one session. */
   merged: Workout;
@@ -35,28 +33,30 @@ export function useDemo(): Demo | null {
   const [assets] = useAssets(MEDIA);
   return useMemo(() => {
     if (!assets) return null;
-    const [kbVideo, kbPoster, yogaVideo, yogaPoster] = assets.map((a) => a.localUri ?? a.uri);
-    const kettlebell = make({
-      title: 'Kettlebell Power Circuit',
+    const [dbVideo, dbPoster, stVideo, stPoster] = assets.map((a) => a.localUri ?? a.uri);
+    const dumbbell = make({
+      title: 'Dumbbell Arm Circuit',
       category: 'strength',
       difficulty: 'intermediate',
       creators: [{ name: 'Leo Marsh', handle: '@leo.lifts', platform: 'instagram' }],
+      equipment: ['Dumbbells'],
+      targetMuscles: ['Biceps', 'Forearms', 'Shoulders'],
       blocks: [
         {
           kind: 'circuit',
           rounds: 3,
           restBetweenRoundsSec: 60,
           exercises: [
-            { name: 'Clean and Press', mode: 'reps', reps: 10, restSec: 20, equipment: ['Kettlebell'], clip: { start: 0.6, end: 2.4 } },
-            { name: 'Goblet Squat', mode: 'reps', reps: 12, restSec: 20, equipment: ['Kettlebell'], clip: { start: 2.4, end: 3.8 } },
-            { name: 'Overhead Hold', mode: 'time', durationSec: 30, restSec: 20, equipment: ['Kettlebell'], clip: { start: 3.8, end: 5.8 } },
+            { name: 'Bicep Curl', mode: 'reps', reps: 12, restSec: 20, equipment: ['Dumbbells'], clip: { start: 0.2, end: 2.6 } },
+            { name: 'Hammer Curl', mode: 'reps', reps: 10, restSec: 20, equipment: ['Dumbbells'], clip: { start: 2.6, end: 5.2 } },
+            { name: 'Curl Hold', mode: 'time', durationSec: 30, restSec: 20, equipment: ['Dumbbells'], clip: { start: 5.2, end: 7.8 } },
           ],
         },
       ],
-      source: { url: 'https://www.instagram.com/reel/…', videoUrl: kbVideo, thumbnailUrl: kbPoster },
+      source: { url: 'https://www.instagram.com/reel/…', videoUrl: dbVideo, thumbnailUrl: dbPoster },
     });
-    const yoga = make({
-      title: 'Sunset Yoga Stretch',
+    const stretch = make({
+      title: 'Park Stretch',
       category: 'mobility',
       difficulty: 'beginner',
       creators: [{ name: 'Ana Ruiz', handle: '@ana.flows', platform: 'tiktok' }],
@@ -65,20 +65,24 @@ export function useDemo(): Demo | null {
           kind: 'cooldown',
           rounds: 1,
           restBetweenRoundsSec: 0,
-          exercises: [{ name: 'Triangle Pose', mode: 'time', durationSec: 30, perSide: true, restSec: 10, equipment: ['Mat'], clip: { start: 0, end: 5.8 } }],
+          exercises: [{ name: 'Cross-body Shoulder Stretch', mode: 'time', durationSec: 30, perSide: true, restSec: 10, equipment: [], clip: { start: 0, end: 4.8 } }],
         },
       ],
-      source: { url: 'https://www.tiktok.com/@ana.flows/video/…', videoUrl: yogaVideo, thumbnailUrl: yogaPoster },
+      source: { url: 'https://www.tiktok.com/@ana.flows/video/…', videoUrl: stVideo, thumbnailUrl: stPoster },
     });
     const warmup = make(SAMPLE_WORKOUTS[0]!);
     const merged: Workout = {
       ...make({ title: 'My Saturday Session', category: 'mixed', difficulty: 'intermediate', blocks: [] }),
-      creators: [...warmup.creators, ...kettlebell.creators, ...yoga.creators],
-      blocks: [...warmup.blocks, ...kettlebell.blocks.map((b) => ({ ...b, source: kettlebell.source })), ...yoga.blocks.map((b) => ({ ...b, source: yoga.source }))],
+      creators: [...warmup.creators, ...dumbbell.creators, ...stretch.creators],
+      blocks: [
+        ...warmup.blocks.map((b) => ({ ...b, source: warmup.source ? { ...warmup.source, creator: warmup.creators[0], workoutTitle: warmup.title } : b.source })),
+        ...dumbbell.blocks.map((b) => ({ ...b, source: { ...dumbbell.source!, creator: dumbbell.creators[0], workoutTitle: dumbbell.title } })),
+        ...stretch.blocks.map((b) => ({ ...b, source: { ...stretch.source!, creator: stretch.creators[0], workoutTitle: stretch.title } })),
+      ],
+      equipment: [...new Set([...warmup.equipment, ...dumbbell.equipment, ...stretch.equipment])],
       source: null,
-      mergedFrom: [warmup.id, kettlebell.id, yoga.id],
+      mergedFrom: [warmup.id, dumbbell.id, stretch.id],
     };
-    const saving: Workout = { ...kettlebell, status: 'processing', jobStage: 'reading' };
-    return { kettlebellVideo: kbVideo!, yogaVideo: yogaVideo!, kettlebell, saving, yoga, warmup, merged };
+    return { dumbbellVideo: dbVideo!, stretchVideo: stVideo!, dumbbell, stretch, warmup, merged };
   }, [assets]);
 }

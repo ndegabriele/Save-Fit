@@ -12,7 +12,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { setIntroMuted } from '@/components/intro/beats';
 import { useDemo } from '@/components/intro/demo';
-import { ConvertSlide, FindSlide, FollowSlide, MergeSlide, PlayerSlide, ShareSlide, type SlideProps } from '@/components/intro/slides';
+import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, SaveSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
 import { introSound } from '@/lib/feedback';
 import { useStore } from '@/lib/store';
 
@@ -24,8 +24,8 @@ import { useStore } from '@/lib/store';
  */
 const SLIDES: { title: string; body: string; stage: string; Scene: (p: SlideProps) => React.ReactNode }[] = [
   { title: 'Find a workout you love', body: 'Spot one on Instagram, TikTok, Facebook or YouTube Shorts.', stage: 'bg-cat-strength', Scene: FindSlide },
-  { title: 'Share it to save it', body: 'Tap Share and pick Save workout, or paste the link in the app.', stage: 'bg-cat-core', Scene: ShareSlide },
-  { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', stage: 'bg-cat-mixed', Scene: ConvertSlide },
+  { title: 'Paste it to save it', body: 'Tap Save workout and paste the link, or share the post straight to the app.', stage: 'bg-cat-core', Scene: SaveSlide },
+  { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', stage: 'bg-cat-mixed', Scene: WorkoutSlide },
   { title: 'Press play and follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', stage: 'bg-cat-hiit', Scene: PlayerSlide },
   { title: 'Mix and match coaches', body: 'Merge a warm-up, a circuit and a stretch into one session.', stage: 'bg-cat-cardio', Scene: MergeSlide },
   { title: 'Support the creators', body: 'Don’t forget to follow and support the people who make this wonderful content.', stage: 'bg-violet-soft', Scene: FollowSlide },

@@ -1,8 +1,7 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { GridView, History, Layers, Link2, ListView, MoreHorizontal, Plus, Search, X } from '@/components/ui/icons';
+import { History, Layers, Link2, Plus, Search } from '@/components/ui/icons';
 import { ActionRow } from '@/components/ui/action-row';
-import { ChoicePill } from '@/components/ui/choice';
 import { Sheet } from '@/components/ui/sheet';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
@@ -10,26 +9,24 @@ import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
 import { dateKey, dayTitle, plansOn, upcomingDays, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, ScrollView, TextInput, View } from 'react-native';
+import { AppState, FlatList, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
 import { AppText } from '@/components/ui/text';
-import { InboxCard } from '@/components/workout/inbox-card';
 import { WorkoutCard } from '@/components/workout/workout-card';
 import { WorkoutRow } from '@/components/workout/workout-row';
-import { Icon } from '@/components/ui/icon';
+import { LibraryHeader, type LibraryFilter } from '@/components/home/library-header';
 import { homeTab } from '@/lib/home-tab';
 import { matchesQuery } from '@/lib/search';
-import { useColor } from '@/lib/theme';
 import { CATEGORY_LABEL } from '@/lib/format';
 import { retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
 import type { Category, Workout } from '@/lib/types';
 
-type Filter = 'all' | 'favorites' | Category;
+type Filter = LibraryFilter;
 
 /** Matches the gap on the list's content container (gap-4 cards, gap-3 rows). */
 const CARD_GAP = 16;
@@ -182,45 +179,21 @@ export default function Library() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ListHeaderComponent={
-          <View
-            className="gap-5 pb-1 pt-2"
+          <LibraryHeader
+            readyCount={readyCount}
+            query={query}
+            onQuery={setQuery}
+            layout={layout}
+            onToggleLayout={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
+            onMore={() => setMoreOpen(true)}
+            filters={filters}
+            activeFilter={activeFilter}
+            onFilter={setFilter}
             onLayout={(e) => {
               headerH.current = e.nativeEvent.layout.height;
               recompute();
             }}
-          >
-            {/* The library's size is the title (Nick, 2026-12-01). */}
-            <AppText variant="hero" className="mt-3">
-              {readyCount} {readyCount === 1 ? 'Workout' : 'Workouts'}
-            </AppText>
-            {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}
-            <View className="flex-row items-center gap-2">
-              {/* Stays while a search is typed, even if deleting left one workout, so it can be cleared. */}
-              <View className="flex-1">{readyCount > 1 || query ? <SearchField value={query} onChange={setQuery} /> : null}</View>
-              <RoundButton
-                icon={layout === 'list' ? GridView : ListView}
-                label={layout === 'list' ? 'Show as cards' : 'Show as list'}
-                size={48}
-                feedback="select"
-                onPress={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
-              />
-              <RoundButton icon={MoreHorizontal} label="More" size={48} onPress={() => setMoreOpen(true)} />
-            </View>
-            {filters.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
-                {filters.map((c) => (
-                  <ChoicePill
-                    key={c}
-                    label={c === 'all' ? 'All' : c === 'favorites' ? 'Favourites' : CATEGORY_LABEL[c]}
-                    accessibilityLabel={`Show ${c === 'all' ? 'all' : c === 'favorites' ? 'favourites' : CATEGORY_LABEL[c]}`}
-                    selected={activeFilter === c}
-                    onPress={() => setFilter(c)}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
-            <InboxCard />
-          </View>
+          />
         }
         renderItem={({ item, index }) => {
           const Item = layout === 'list' ? WorkoutRow : WorkoutCard;
@@ -333,32 +306,6 @@ function DayView({
         <RoundButton icon={Plus} label="Plan a workout" tone="accent" size={52} onPress={() => onAddAt(next)} />
       </View>
       <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} bottomInset={144} />
-    </View>
-  );
-}
-
-/** Search box above the filters: matches titles, coaches, types and exercise names. */
-function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const muted = useColor('muted');
-  const foreground = useColor('foreground');
-  return (
-    <View className="h-12 flex-row items-center gap-2 rounded-full bg-surface pl-4 pr-1 shadow-surface">
-      <View className="shrink-0">
-        <Icon icon={Search} size={20} color="muted" />
-      </View>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder="Search workouts"
-        placeholderTextColor={muted}
-        // outlineStyle: the web preview draws a focus box inside the pill otherwise.
-        style={{ flex: 1, minWidth: 0, color: foreground, fontSize: 16, height: 48, outlineStyle: 'none' } as object}
-        returnKeyType="search"
-        autoCorrect={false}
-        clearButtonMode="never"
-        accessibilityLabel="Search workouts"
-      />
-      {value ? <RoundButton icon={X} label="Clear search" tone="ghost" size={40} feedback="select" onPress={() => onChange('')} /> : null}
     </View>
   );
 }

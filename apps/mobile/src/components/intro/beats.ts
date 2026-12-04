@@ -25,7 +25,7 @@ export function sound(k: IntroSound, gain = 1) {
 }
 
 // Durations (ms). Routine entrances stay under 300; the slide's one authored move takes longer.
-export const MS = { pop: 420, enter: 460, move: 560, focal: 680, exit: 300 } as const;
+export const MS = { pop: 520, enter: 560, move: 680, focal: 760, exit: 320 } as const;
 
 /** Ease out to `to` (arrivals). */
 export const arrive = (v: SharedValue<number>, ms: number = MS.enter, to = 1) => {
@@ -50,7 +50,7 @@ export const float = (v: SharedValue<number>, ms: number, delay = 0) => {
 };
 /** A press: quick dip and back. */
 export const press = (v: SharedValue<number>) => {
-  v.value = withSequence(withTiming(1, { duration: 100, easing: EASE_OUT }), withTiming(0, { duration: 220, easing: EASE_OUT }));
+  v.value = withSequence(withTiming(1, { duration: 120, easing: EASE_OUT }), withTiming(0, { duration: 320, easing: EASE_OUT }));
 };
 
 /**
