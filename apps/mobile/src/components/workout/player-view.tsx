@@ -144,13 +144,12 @@ export function PlayerView({
           </View>
         ) : (
           // Large: a solid disc the size of the timer ring, so a rep move doesn't look like a timed one.
-          // The time spent on it sits underneath on its own pill.
+          // Just the number and "reps", centred; the time on the move sits in the row underneath.
           <View className="items-center justify-center rounded-full bg-default" style={{ width: size, height: size }}>
             <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
               {big.value}
             </AppText>
             <DiscLabel size={size} text={big.unit} />
-            <ClockPill size="lg" className="mt-3" text={stopwatch(p.repElapsed)} />
           </View>
         )}
       </Tappable>
@@ -235,6 +234,13 @@ export function PlayerView({
               <>
                 <Pillbutton icon={Plus} label="15 s" onPress={() => p.addTime(15)} />
                 <Pillbutton icon={ChevronsRight} label="Skip rest" onPress={p.next} />
+              </>
+            ) : isReps ? (
+              // Rep moves: the time on the move, with Left / Right either side of it on each-side moves (the current one lit).
+              <>
+                {side ? <SideTag label="Left" on={side.startsWith('Left')} compact /> : null}
+                <ClockPill size="lg" text={stopwatch(p.repElapsed)} />
+                {side ? <SideTag label="Right" on={side.startsWith('Right')} compact /> : null}
               </>
             ) : side ? (
               // Which side now: both shown, the current one lit.
@@ -409,10 +415,11 @@ function SidePill({ side, compact, on = true, className, style }: { side: string
 }
 
 /** Left / Right, the same size as the action pills; the side you're on is lime. */
-function SideTag({ label, on }: { label: string; on: boolean }) {
+function SideTag({ label, on, compact }: { label: string; on: boolean; compact?: boolean }) {
+  // compact: narrower, so Left, the rep clock and Right fit on one row.
   return (
     <View
-      className={cn('h-14 min-w-32 items-center justify-center rounded-full px-6', on ? 'bg-accent' : 'bg-default')}
+      className={cn('h-14 items-center justify-center rounded-full px-6', compact ? 'min-w-24' : 'min-w-32', on ? 'bg-accent' : 'bg-default')}
       accessibilityLabel={on ? `${label} side now` : `${label} side`}
     >
       <AppText variant="headline" className={cn('uppercase', on ? 'text-accent-foreground' : 'text-muted')}>
