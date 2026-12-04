@@ -20,8 +20,8 @@ export const setIntroMuted = (m: boolean) => {
   if (m) introSound.stop();
 };
 
-export function sound(k: IntroSound, gain = 1) {
-  if (!muted) introSound.play(k, gain);
+export function sound(k: IntroSound, gain = 1, at = 0) {
+  if (!muted) introSound.play(k, gain, at);
 }
 
 // Durations (ms). Routine entrances stay under 300; the slide's one authored move takes longer.

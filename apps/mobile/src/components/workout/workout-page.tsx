@@ -41,6 +41,7 @@ export function WorkoutPageContent({
   onTray,
   viewportWidth,
   carouselRef,
+  stills,
 }: {
   workout: Workout;
   /** Space above the hero's buttons (the status bar). */
@@ -55,6 +56,8 @@ export function WorkoutPageContent({
   viewportWidth?: number;
   /** The first part's carousel, for the intro to swipe. */
   carouselRef?: AnimatedRef<Animated.ScrollView>;
+  /** Ready-made stills per part (by block id), for the intro. */
+  stills?: Record<string, (string | null)[]>;
 }) {
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
@@ -125,6 +128,7 @@ export function WorkoutPageContent({
               onTrim={onTrim}
               viewportWidth={viewportWidth}
               scrollRef={i === 0 ? carouselRef : undefined}
+              stills={stills?.[block.id]}
             />
           </View>
         ))}

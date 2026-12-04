@@ -1,6 +1,7 @@
-# Builds the intro slides' extra sounds, in the same family as the workout bleeps (plain sines,
+# Builds the intro slides' two extra sounds, in the same family as the workout bleeps (plain sines,
 # soft attack, short smooth decay; see /mnt/project-files/save-fit/audio/build-sounds.py).
-# The intro otherwise reuses the app's own tick / go / done and the coach's countdown.
+# The intro otherwise uses the app's own done chime, go beep and Samantha's count.
+# Nick (2026-12-04): only taps, a celebration and the hearts popping; nothing for things appearing.
 # Run: python3 scripts/build-intro-sounds.py assets/sounds
 import math, struct, sys, wave
 
@@ -17,24 +18,19 @@ def write(name, s, db):
     w.close()
 
 
-def sine(f, dur, attack=0.008, decay=0.07):
+def sweep(f0, f1, dur, attack, decay):
     n = int(dur * SR)
-    return [math.sin(2 * math.pi * f * i / SR) * min(1, (i / SR) / attack) * math.exp(-(i / SR) / decay) * min(1, (n - i) / (0.01 * SR)) for i in range(n)]
-
-
-def seq(*parts):
-    n = max(int(o * SR) + len(s) for o, s in parts)
-    out = [0.0] * n
-    for o, s in parts:
-        for i, x in enumerate(s):
-            out[int(o * SR) + i] += x
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / SR
+        f = f0 + (f1 - f0) * min(1, t / dur)
+        ph += 2 * math.pi * f / SR
+        out.append(math.sin(ph) * min(1, t / attack) * math.exp(-t / decay) * min(1, (n - i) / (0.004 * SR)))
     return out
 
 
-# Boop: low and round, for something arriving or settling.
-write('intro-boop', sine(523.25, 0.22, decay=0.075), -14)
-# Beep: a light touch, for a tap.
-write('intro-beep', sine(880, 0.14, attack=0.004, decay=0.04), -16)
-# Two-tone up (boop, beep): something saved or ready.
-write('intro-ready', seq((0, sine(659.25, 0.2, decay=0.06)), (0.13, sine(987.77, 0.28, decay=0.09))), -14)
+# Tap: a short, soft touch, like a key on the phone's keyboard.
+write('intro-tap', sweep(1500, 1100, 0.05, 0.001, 0.012), -20)
+# Pop: a small bubble, falling in pitch; the hearts each play one.
+write('intro-pop', sweep(950, 420, 0.09, 0.002, 0.03), -18)
 print('ok')

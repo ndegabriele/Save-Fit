@@ -9,7 +9,8 @@ import { useStore } from '@/lib/store';
 import { Fit } from './parts';
 
 /** The phone the intro shows the app in: laid out at a real phone's width, then scaled to the stage. */
-export const PHONE = { w: 360, h: 720, bezel: 8, radius: 52 } as const;
+/** An iPhone's width in points, so every screen lays out exactly as on a device; 9:16 tall. */
+export const PHONE = { w: 393 + 16, h: 700 + 16, bezel: 8, radius: 56 } as const;
 export const SCREEN_W = PHONE.w - PHONE.bezel * 2;
 export const SCREEN_H = PHONE.h - PHONE.bezel * 2;
 /** The status bar and home indicator space the app's screens leave, as on an iPhone. */
@@ -17,10 +18,11 @@ const INSETS = { top: 48, bottom: 20, left: 0, right: 0 };
 
 /**
  * A phone with the app's real screens inside. The screens get the phone's own safe-area insets,
- * so headers and bottom bars sit exactly as they do on a device. `dark` shows the player's theme.
+ * so headers and bottom bars sit exactly as they do on a device. The app is always shown in its
+ * dark theme (Nick, 2026-12-04: one look for every slide); only the stage around it follows the mode.
  * `p` (0→1) brings the phone in: a fade and a short rise.
  */
-export function Phone({ w, h, p, dark, children }: { w: number; h: number; p?: SharedValue<number>; dark?: boolean; children: ReactNode }) {
+export function Phone({ w, h, p, children }: { w: number; h: number; p?: SharedValue<number>; children: ReactNode }) {
   const palette = useStore((s) => s.settings.palette ?? 'default');
   const inA = useAnimatedStyle(() => {
     const v = p ? p.value : 1;
@@ -36,7 +38,7 @@ export function Phone({ w, h, p, dark, children }: { w: number; h: number; p?: S
     <Fit w={w} h={h} pad={16} dw={PHONE.w} dh={PHONE.h}>
       <Animated.View style={inA}>
         <View className="flex-1 shadow-overlay" style={{ padding: PHONE.bezel, borderRadius: PHONE.radius, borderCurve: 'continuous', backgroundColor: '#101012' }}>
-          {dark ? <ScopedTheme theme={playerTheme(palette) as Parameters<typeof ScopedTheme>[0]['theme']}>{screen}</ScopedTheme> : screen}
+          <ScopedTheme theme={playerTheme(palette) as Parameters<typeof ScopedTheme>[0]['theme']}>{screen}</ScopedTheme>
         </View>
       </Animated.View>
     </Fit>
@@ -100,5 +102,15 @@ export function Push({ p, under, children }: { p: SharedValue<number>; under: Re
         {children}
       </Animated.View>
     </View>
+  );
+}
+
+/** The app's dark theme for a scene that isn't in a phone (the closing card), so every slide shows the same look. */
+export function DarkApp({ children }: { children: ReactNode }) {
+  const palette = useStore((s) => s.settings.palette ?? 'default');
+  return (
+    <ScopedTheme theme={playerTheme(palette) as Parameters<typeof ScopedTheme>[0]['theme']}>
+      <View className="flex-1">{children}</View>
+    </ScopedTheme>
   );
 }

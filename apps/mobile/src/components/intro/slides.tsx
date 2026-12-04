@@ -1,7 +1,7 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { cn } from 'heroui-native';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { View, type LayoutChangeEvent } from 'react-native';
 import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { FloatingTabBar } from '@/components/home/floating-tab-bar';
 import { LibraryHeader, type LibraryFilter } from '@/components/home/library-header';
@@ -12,13 +12,14 @@ import { CreatorAvatar } from '@/components/ui/avatar';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { ClockPill } from '@/components/ui/clock-pill';
 import { Icon } from '@/components/ui/icon';
-import { Check, Facebook, Heart, Instagram, Link2, Maximize2, Pause, SkipBack, SkipForward, TikTok, UserPlus, X, YouTube, type AppIcon } from '@/components/ui/icons';
+import { Check, Heart, Link2, Maximize2, Pause, SkipBack, SkipForward, UserPlus, X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { ProgressSquare } from '@/components/ui/progress-square';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { DiscLabel } from '@/components/workout/disc-label';
+import { exKey } from '@/components/workout/exercise-carousel';
 import { ExerciseTile } from '@/components/workout/exercise-tile';
 import { MergeList } from '@/components/workout/merge-list';
 import { RoundsBar } from '@/components/workout/rounds-bar';
@@ -34,7 +35,7 @@ import { buildSequence, workoutMinutes } from '@/lib/sequence';
 import type { Workout } from '@/lib/types';
 import { arrive, land, MS, press, sound, travel, useBeats, type Beat } from './beats';
 import type { Demo } from './demo';
-import { Phone, PageSheet, Push, SCREEN_H, SCREEN_W } from './phone';
+import { DarkApp, Phone, PageSheet, Push, SCREEN_H, SCREEN_W } from './phone';
 import { Reel, reelHeight, TapRipple, type Post } from './parts';
 
 export interface SlideProps {
@@ -124,7 +125,22 @@ function IntroHome({ workouts, active, pressFirst, onFirst }: { workouts: Workou
 }
 
 /** The workout page as the app shows it, scrolled by `scroll` (0→1 of the way down) and with its first carousel swiped by `swipe` (in cards). */
-function IntroWorkoutPage({ workout, scroll, swipe, scrollTo: upTo = 1 }: { workout: Workout; scroll: SharedValue<number>; swipe?: SharedValue<number>; scrollTo?: number }) {
+function IntroWorkoutPage({
+  workout,
+  stills,
+  scroll,
+  swipe,
+  scrollTo: upTo = 1,
+  playing = null,
+}: {
+  workout: Workout;
+  stills: Record<string, (string | null)[]>;
+  scroll: SharedValue<number>;
+  swipe?: SharedValue<number>;
+  scrollTo?: number;
+  /** The move whose clip plays (exKey). */
+  playing?: string | null;
+}) {
   const pageRef = useAnimatedRef<Animated.ScrollView>();
   const carouselRef = useAnimatedRef<Animated.ScrollView>();
   const maxY = useSharedValue(0);
@@ -152,7 +168,7 @@ function IntroWorkoutPage({ workout, scroll, swipe, scrollTo: upTo = 1 }: { work
         <WorkoutPageContent
           workout={workout}
           top={48}
-          playing={null}
+          playing={playing}
           onPlaying={noop}
           onInfo={noop}
           onTrim={noop}
@@ -161,6 +177,7 @@ function IntroWorkoutPage({ workout, scroll, swipe, scrollTo: upTo = 1 }: { work
           onTray={noop}
           viewportWidth={SCREEN_W}
           carouselRef={carouselRef}
+          stills={stills}
         />
       </Animated.ScrollView>
       <WorkoutPageBar workout={workout} onEdit={noop} onStart={noop} />
@@ -174,44 +191,18 @@ function IntroWorkoutPage({ workout, scroll, swipe, scrollTo: upTo = 1 }: { work
 type App = 'instagram' | 'tiktok' | 'facebook' | 'youtube';
 const APPS: App[] = ['instagram', 'tiktok', 'facebook', 'youtube'];
 
+/** The apps' own icons (supplied by Nick), clipped to the home-screen squircle. */
+const APP_ICONS: Record<App, number> = {
+  instagram: require('../../../assets/intro/apps/instagram.png'),
+  tiktok: require('../../../assets/intro/apps/tiktok.png'),
+  facebook: require('../../../assets/intro/apps/facebook.png'),
+  youtube: require('../../../assets/intro/apps/youtube.png'),
+};
+
 function AppIconTile({ app, size = 64 }: { app: App; size?: number }) {
-  const r = size * 0.2246;
-  const box = { width: size, height: size, borderRadius: r, borderCurve: 'continuous' as const };
-  const glyph = (icon: AppIcon, color: string, k: number) => <Icon icon={icon} size={g4(size * k)} color={color} />;
-  if (app === 'instagram') {
-    return (
-      <View className="items-center justify-center overflow-hidden" style={box}>
-        <LinearGradient colors={['#FFD600', '#FF7A00', '#FF0069', '#D300C5', '#7638FA']} locations={[0, 0.25, 0.5, 0.75, 1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-        <View style={{ zIndex: 1 }}>{glyph(Instagram, '#FFFFFF', 0.64)}</View>
-      </View>
-    );
-  }
-  if (app === 'tiktok') {
-    // The note in white over its cyan and red offsets.
-    const k = 0.56;
-    const at = (dx: number, dy: number, color: string) => (
-      <View className="absolute" style={{ transform: [{ translateX: dx }, { translateY: dy }] }}>
-        {glyph(TikTok, color, k)}
-      </View>
-    );
-    return (
-      <View className="items-center justify-center bg-black" style={box}>
-        {at(-1.5, -1.5, '#25F4EE')}
-        {at(1.5, 1.5, '#FE2C55')}
-        {at(0, 0, '#FFFFFF')}
-      </View>
-    );
-  }
-  if (app === 'facebook') {
-    return (
-      <View className="items-center justify-center bg-white" style={box}>
-        {glyph(Facebook, '#0866FF', 0.8)}
-      </View>
-    );
-  }
   return (
-    <View className="items-center justify-center bg-white" style={box}>
-      {glyph(YouTube, '#FF0033', 0.72)}
+    <View className="overflow-hidden bg-white" style={{ width: size, height: size, borderRadius: size * 0.2246, borderCurve: 'continuous' }}>
+      <Image source={APP_ICONS[app]} style={{ width: size, height: size }} contentFit="cover" />
     </View>
   );
 }
@@ -254,10 +245,10 @@ export function FindSlide({ active, w, h, demo }: SlideProps) {
   // Lead: the reel. Then the apps it can come from fan out from behind it, from one point,
   // each a little sooner after the last; a soft settle, no bounce.
   const beats: Beat[] = [
-    [0, () => (arrive(reelIn!, MS.focal), sound('boop'))],
+    [0, () => (arrive(reelIn!, MS.focal))],
     ...[360, 420, 468, 504].map((at, i): Beat => [at, () => (fans[i]!.value = withTiming(1, { duration: 820, easing: EASE_DRAWER }))]),
-    [2100, () => (travel(swipe!, MS.move), sound('boop', 0.5))],
-    [2900, () => (arrive(like!, 220), sound('beep'))],
+    [2100, () => (travel(swipe!, MS.move))],
+    [2900, () => (arrive(like!, 220), sound('tap'))],
   ];
   const stage = useBeats(active, [reelIn!, ...fans, swipe!, like!], beats);
   const reelA = useAnimatedStyle(() => ({ opacity: reelIn!.value, transform: [{ translateY: (1 - reelIn!.value) * 24 }, { scale: interpolate(reelIn!.value, [0, 1], [0.97, 1]) }] }));
@@ -291,18 +282,20 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
   }, [active]);
 
   const beats: Beat[] = [
-    [0, () => (arrive(phoneIn!, MS.focal), sound('boop', 0.7))],
-    [760, () => (travel(tapTab!, 560), press(pressTab!), sound('beep'))],
+    [0, () => (arrive(phoneIn!, MS.focal))],
+    [760, () => (travel(tapTab!, 560), press(pressTab!), sound('tap'))],
     // The sheet rises on the system's drawer curve, Home steps back under it.
-    [900, () => ((sheet!.value = withTiming(1, { duration: 560, easing: EASE_DRAWER })), sound('boop', 0.5))],
-    [1900, () => (travel(tapPaste!, 560), sound('beep'))],
-    [2020, () => (setUrl(LINK), sound('tick', 0.6))],
-    [2800, () => (travel(tapSave!, 560), press(pressSave!), sound('beep'))],
+    [900, () => ((sheet!.value = withTiming(1, { duration: 560, easing: EASE_DRAWER })))],
+    [1900, () => (travel(tapPaste!, 560), sound('tap'))],
+    [2020, () => setUrl(LINK)],
+    [2800, () => (travel(tapSave!, 560), press(pressSave!), sound('tap'))],
     // The form gives way to the steps, which tick off one by one.
     [3000, () => (arrive(working!, MS.enter), setReached(1))],
-    [3500, () => (setDoneCount(1), setReached(2), sound('tick', 0.7))],
-    [4050, () => (setDoneCount(2), setReached(3), sound('tick', 0.7))],
-    [4600, () => (setDoneCount(3), setReached(4), sound('tick', 0.7))],
+    [3500, () => (setDoneCount(1), setReached(2))],
+    [4050, () => (setDoneCount(2), setReached(3))],
+    [4600, () => (setDoneCount(3), setReached(4))],
+    // The workout is written: the one celebration.
+    [5100, () => (setDoneCount(4), sound('done', 0.8))],
   ];
   const ends = new Map([
     [tapTab!, 0],
@@ -378,15 +371,22 @@ const PASTE_Y = 32 + 44 + 12 + 20 + 44 + 16 + 72 + 8 + 66 + 16 + 24;
 export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
   const [phoneIn, tap, pressCard, push, scroll, swipe] = useValues(6) as SharedValue<number>[];
   const [cardY, setCardY] = useState(240);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const block = demo.dumbbell.blocks[0]!;
+  useEffect(() => {
+    if (!active) setPlaying(null);
+  }, [active]);
   const beats: Beat[] = [
-    [0, () => (arrive(phoneIn!, MS.focal), sound('boop', 0.7))],
-    [1000, () => (travel(tap!, 560), press(pressCard!), sound('beep'))],
+    [0, () => (arrive(phoneIn!, MS.focal))],
+    [1000, () => (travel(tap!, 560), press(pressCard!), sound('tap'))],
     // iOS pushes the page in on a critically damped spring: quick, then a long soft settle.
-    [1160, () => ((push!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })), sound('boop', 0.5))],
+    [1160, () => ((push!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })))],
     // A slow, even scroll down to the moves.
     [2300, () => travel(scroll!, 1300)],
-    // Then a swipe through the clips, one card at a time.
-    [3900, () => ((swipe!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })), sound('boop', 0.4))],
+    // The first move's clip plays, then a swipe to the next one, which plays in turn.
+    [3600, () => setPlaying(exKey(block, block.exercises[0]!))],
+    [5000, () => (swipe!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER }))],
+    [5500, () => setPlaying(exKey(block, block.exercises[1]!))],
   ];
   const ends = new Map([
     [tap!, 0],
@@ -403,7 +403,7 @@ export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
     <Stage opacity={stage}>
       <Phone w={w} h={h} p={phoneIn}>
         <Push p={push!} under={home}>
-          <IntroWorkoutPage workout={demo.dumbbell} scroll={scroll!} swipe={swipe} scrollTo={0.72} />
+          <IntroWorkoutPage workout={demo.dumbbell} stills={demo.stills} scroll={scroll!} swipe={swipe} scrollTo={0.72} playing={playing} />
         </Push>
       </Phone>
     </Stage>
@@ -412,10 +412,10 @@ export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
 
 /* ───────────── 4. Press play: the player's video view, a swipe to the big timer, Samantha counts 5 to 1 ───────────── */
 
-/** The timed move's length and where the scene joins it (seconds left), then its rest. */
-const MOVE_SEC = 30;
-const JOIN_LEFT = 8;
+/** The scene joins a rest with 6 s left; Samantha counts the last 3 and says "go" as the timed move starts. */
 const REST_SEC = 20;
+const JOIN_LEFT = 6;
+const MOVE_SEC = 30;
 
 export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   const [phoneIn, swipe] = useValues(2) as SharedValue<number>[];
@@ -426,7 +426,7 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
     0,
     steps.findIndex((s) => s.kind === 'work' && s.exercise.id === exercise.id),
   );
-  // The clock: the timed move joined with 8 s left, then its rest.
+  // The clock: the rest joined with 6 s left, then the timed move.
   const [t0, setT0] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -440,22 +440,23 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, [active]);
-  const moveEnds = (t0 ?? 0) + JOIN_LEFT * 1000;
-  const resting = t0 != null && now >= moveEnds;
-  const remaining = t0 == null ? JOIN_LEFT : resting ? Math.max(0, REST_SEC - (now - moveEnds) / 1000) : Math.max(0, (moveEnds - now) / 1000);
+  const restEnds = (t0 ?? 0) + JOIN_LEFT * 1000;
+  const resting = t0 == null || now < restEnds;
+  const remaining = t0 == null ? JOIN_LEFT : resting ? Math.max(0, (restEnds - now) / 1000) : Math.max(0, MOVE_SEC - (now - restEnds) / 1000);
   const total = resting ? REST_SEC : MOVE_SEC;
   const progress = 1 - remaining / total;
-  const endsAt = t0 == null ? null : resting ? moveEnds + REST_SEC * 1000 : moveEnds;
+  const endsAt = t0 == null ? null : resting ? restEnds : restEnds + MOVE_SEC * 1000;
   const timerKey = `${resting ? 'rest' : 'work'}-${t0 ?? 0}`;
   const color = resting ? 'violet' : 'accent';
 
   const beats: Beat[] = [
     [0, () => arrive(phoneIn!, MS.focal)],
     // Two views of one move: the coach's clip, then a swipe to the big timer.
-    [1900, () => ((swipe!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })), sound('boop', 0.5))],
-    // Samantha's count starts with 5 s on the clock, the bleeps under her, the start beep at zero.
-    [(JOIN_LEFT - 5) * 1000, () => (sound('count'), sound('countTicks', 0.55))],
-    [JOIN_LEFT * 1000, () => sound('go')],
+    [1900, () => ((swipe!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })))],
+    // Samantha counts 3, 2, 1 (her 5-to-1 take from "three"), the bleeps under her,
+    // then the start beep and her "go" as the move begins.
+    [(JOIN_LEFT - 3) * 1000, () => (sound('count', 1, 2), sound('countTicks', 0.55, 2))],
+    [JOIN_LEFT * 1000, () => (sound('go'), sound('sayGo'))],
   ];
   const stage = useBeats(active, [phoneIn!, swipe!], beats);
   const pagerA = useAnimatedStyle(() => ({ transform: [{ translateX: -swipe!.value * SCREEN_W }] }));
@@ -463,7 +464,7 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   const dotB = useAnimatedStyle(() => ({ width: 8 + 24 * swipe!.value }));
 
   const title = resting ? 'Rest' : exercise.name;
-  const meta = resting ? 'Next: Bicep Curl' : 'Round 1 of 3';
+  const meta = resting ? `Next: ${exercise.name}` : 'Round 1 of 3';
   const time = (size: number) => (
     <>
       <AppText variant="number" className="text-white" style={{ fontSize: g4(size * 0.3), lineHeight: g4(size * 0.36), fontVariant: ['tabular-nums'] }}>
@@ -482,7 +483,7 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   return (
     <Stage opacity={stage}>
       {/* The player is always dark, as in the app. */}
-      <Phone w={w} h={h} p={phoneIn} dark>
+      <Phone w={w} h={h} p={phoneIn}>
         <View className="flex-1 bg-background pb-4" style={{ paddingTop: 48 }}>
           <View className="flex-row items-center justify-between px-5">
             <RoundButton icon={X} label="End workout" tone="ghost" size={48} />
@@ -568,11 +569,11 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
   const taps = [t1!, t2!, t3!];
   // Picks come a little quicker each time (the person knows what they want).
   const beats: Beat[] = [
-    [0, () => (arrive(phoneIn!, MS.focal), sound('boop', 0.7))],
-    ...[900, 1300, 1900].map((at, i): Beat => [at, () => (travel(taps[i]!, 520), setOrder(parts.slice(0, i + 1).map((p) => p.id)), sound('beep'))]),
+    [0, () => (arrive(phoneIn!, MS.focal))],
+    ...[900, 1300, 1900].map((at, i): Beat => [at, () => (travel(taps[i]!, 520), setOrder(parts.slice(0, i + 1).map((p) => p.id)), sound('tap'))]),
     [1440, () => travel(lift!, 520)],
-    [2500, () => (travel(tapBtn!, 520), press(btn!), sound('beep'))],
-    [2700, () => ((push!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })), sound('ready'))],
+    [2500, () => (travel(tapBtn!, 520), press(btn!), sound('tap'))],
+    [2700, () => ((push!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })), sound('done', 0.8))],
     [3700, () => travel(scroll!, 1500)],
   ];
   const ends = new Map([...taps, tapBtn!, btn!].map((v) => [v, 0] as [SharedValue<number>, number]));
@@ -608,7 +609,7 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
     <Stage opacity={stage}>
       <Phone w={w} h={h} p={phoneIn}>
         <Push p={push!} under={<PageSheet p={sheet} under={<IntroHome workouts={parts} active={false} />}>{merge}</PageSheet>}>
-          <IntroWorkoutPage workout={demo.merged} scroll={scroll!} scrollTo={0.6} />
+          <IntroWorkoutPage workout={demo.merged} stills={demo.stills} scroll={scroll!} scrollTo={0.6} />
         </Push>
       </Phone>
     </Stage>
@@ -635,11 +636,12 @@ export function FollowSlide({ active, w, h, demo }: SlideProps) {
   const btnY = top + ch - 16 - 28;
 
   const beats: Beat[] = [
-    [0, () => (arrive(cards!, MS.focal), sound('boop', 0.7))],
-    [1000, () => (travel(tap!, 520), press(pressed!), sound('beep'))],
+    [0, () => (arrive(cards!, MS.focal))],
+    [1000, () => (travel(tap!, 520), press(pressed!), sound('tap'))],
     // The press is the cause: the label, the heart and the floating hearts all answer it together.
-    [1120, () => (arrive(follow!, 260), land(love!), sound('ready'))],
-    ...hearts.map((v, i): Beat => [1160 + [0, 60, 110, 150, 180, 200][i]!, () => travel(v!, 1600)]),
+    [1120, () => (arrive(follow!, 260), land(love!), sound('pop', 0.9))],
+    // Each heart pops as it leaves, a little softer each time.
+    ...hearts.map((v, i): Beat => [1160 + [0, 60, 110, 150, 180, 200][i]!, () => (travel(v!, 1600), sound('pop', 0.75 - i * 0.08))]),
   ];
   const ends = new Map([[tap!, 0], [pressed!, 0], ...hearts.map((v) => [v!, 0] as [SharedValue<number>, number])]);
   const stage = useBeats(active, [cards!, tap!, pressed!, follow!, love!, ...hearts], beats, ends);
@@ -651,6 +653,7 @@ export function FollowSlide({ active, w, h, demo }: SlideProps) {
   const card = { left: (w - cw) / 2, top, width: cw, height: ch };
   return (
     <Stage opacity={stage}>
+      <DarkApp>
       <Animated.View className="absolute rounded-[32px] bg-cat-strength" style={[card, backL]} />
       <Animated.View className="absolute rounded-[32px] bg-cat-core" style={[card, backR]} />
       <Animated.View className="absolute items-center rounded-[32px] bg-surface px-4 pt-6 shadow-overlay" style={[card, front]}>
@@ -671,6 +674,7 @@ export function FollowSlide({ active, w, h, demo }: SlideProps) {
       {HEARTS.map((hh, i) => (
         <FloatingHeart key={i} p={hearts[i]!} x={w / 2 + hh.dx} y={btnY - 8} {...hh} />
       ))}
+      </DarkApp>
     </Stage>
   );
 }

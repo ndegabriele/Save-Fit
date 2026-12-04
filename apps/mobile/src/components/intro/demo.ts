@@ -9,7 +9,17 @@ import type { Workout } from '@/lib/types';
  * The clips are stock footage Nick supplied (Vecteezy), cut to 9:16 and bundled.
  * Coaches are fictional.
  */
-const MEDIA = [require('../../../assets/intro/dumbbell.mp4'), require('../../../assets/intro/dumbbell.jpg'), require('../../../assets/intro/stretch.mp4'), require('../../../assets/intro/stretch.jpg')];
+const MEDIA = [
+  require('../../../assets/intro/dumbbell.mp4'),
+  require('../../../assets/intro/dumbbell.jpg'),
+  require('../../../assets/intro/stretch.mp4'),
+  require('../../../assets/intro/stretch.jpg'),
+  // A still of each move's clip, so the carousels show them straight away.
+  require('../../../assets/intro/dumbbell-1.jpg'),
+  require('../../../assets/intro/dumbbell-2.jpg'),
+  require('../../../assets/intro/dumbbell-3.jpg'),
+  require('../../../assets/intro/stretch-1.jpg'),
+];
 
 let n = 0;
 const id = () => `intro-${++n}`;
@@ -27,13 +37,15 @@ export interface Demo {
   warmup: Workout;
   /** The three parts merged into one session. */
   merged: Workout;
+  /** Stills for the carousels, by block id. */
+  stills: Record<string, (string | null)[]>;
 }
 
 export function useDemo(): Demo | null {
   const [assets] = useAssets(MEDIA);
   return useMemo(() => {
     if (!assets) return null;
-    const [dbVideo, dbPoster, stVideo, stPoster] = assets.map((a) => a.localUri ?? a.uri);
+    const [dbVideo, dbPoster, stVideo, stPoster, db1, db2, db3, st1] = assets.map((a) => a.localUri ?? a.uri);
     const dumbbell = make({
       title: 'Dumbbell Arm Circuit',
       category: 'strength',
@@ -83,6 +95,10 @@ export function useDemo(): Demo | null {
       source: null,
       mergedFrom: [warmup.id, dumbbell.id, stretch.id],
     };
-    return { dumbbellVideo: dbVideo!, stretchVideo: stVideo!, dumbbell, stretch, warmup, merged };
+    const stills: Record<string, (string | null)[]> = {
+      [dumbbell.blocks[0]!.id]: [db1 ?? null, db2 ?? null, db3 ?? null],
+      [stretch.blocks[0]!.id]: [st1 ?? null],
+    };
+    return { dumbbellVideo: dbVideo!, stretchVideo: stVideo!, dumbbell, stretch, warmup, merged, stills };
   }, [assets]);
 }

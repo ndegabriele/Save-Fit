@@ -44,6 +44,7 @@ export function ExerciseCarousel({
   onTrim,
   viewportWidth,
   scrollRef,
+  stills,
 }: {
   workout: Workout;
   block: Block;
@@ -55,6 +56,8 @@ export function ExerciseCarousel({
   viewportWidth?: number;
   /** Lets the intro swipe the row itself. */
   scrollRef?: AnimatedRef<Animated.ScrollView>;
+  /** Ready-made stills, one per move, used before generated ones (the intro's bundled clips). */
+  stills?: (string | null)[];
 }) {
   const window = useWindowDimensions();
   const width = viewportWidth ?? window.width;
@@ -99,7 +102,7 @@ export function ExerciseCarousel({
             ex={ex}
             category={workout.category}
             video={clipVideo(ex, source)}
-            poster={(carousel ? itemPosters[i] : posters[i]) ?? null}
+            poster={stills?.[i] ?? (carousel ? itemPosters[i] : posters[i]) ?? null}
             playing={playing === key}
             onToggle={() => onPlaying(playing === key ? null : key)}
             onInfo={() => onInfo(key)}
@@ -131,7 +134,7 @@ function MoveCard({
   category: Category;
   /** The block's coach video; the card only plays when the move also has a clip. */
   video: string | null;
-  poster: VideoThumbnail | null;
+  poster: VideoThumbnail | string | null;
   playing: boolean;
   onToggle: () => void;
   onInfo: () => void;
