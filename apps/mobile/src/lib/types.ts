@@ -78,6 +78,12 @@ export interface Exercise {
    * its items (Source.items) the clip is in, its times in that video.
    */
   clip?: { start: number; end: number; item?: number | null } | null;
+  /**
+   * A still of this move from a streamed post's video, kept on this phone (`local:stills/…`) with the
+   * workout, as its cover is. Its card shows it straight away: TikTok's and YouTube's own players play
+   * one clip at a time, and only once they've loaded (see lib/move-stills).
+   */
+  still?: string | null;
 }
 
 export interface Block {

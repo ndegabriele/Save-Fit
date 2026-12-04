@@ -268,7 +268,7 @@ export function PlayerView({
             video && !wide ? (
               <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
                 <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" still poster={cover} />
+                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" still poster={exercise?.still ?? cover} />
                   <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
                     <Icon icon={Maximize2} size={12} color="#FFFFFF" />
                   </View>
@@ -314,7 +314,7 @@ export function PlayerView({
           {video ? (
             <View className="flex-1 py-3 pl-5">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={cover} />
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
               </View>
             </View>
           ) : null}
@@ -339,7 +339,7 @@ export function PlayerView({
             // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
             <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front poster={cover} />
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
               </View>
               <ExerciseTile
                 stepIndex={p.index}

@@ -11,10 +11,11 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { useClipPosters, useItemPosters } from '@/components/workout/clip-posters';
 import { VideoClip } from '@/components/workout/video-clip';
+import { mediaUrl } from '@/lib/api';
 import { shortDuration, workLabel } from '@/lib/format';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
-import { clipVideo, hasItemVideos } from '@/lib/stream';
+import { clipVideo, hasItemVideos, officialOf } from '@/lib/stream';
 import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
 import type { Block, Category, Exercise, Workout } from '@/lib/types';
 
@@ -31,9 +32,10 @@ export const exKey = (block: Block, ex: Exercise) => `${block.id}:${ex.id}`;
 
 /**
  * One block's exercises as a horizontal row of 3:4 cards (a peek of the next shows it scrolls).
- * A card shows a still of its clip; tap plays it (one at a time across the page, stops when
- * scrolled away). The + beside the name opens the how-to card, the scissors open the trimmer. A move with no clip
- * is a plain tile with its name. Lives on the workout page under each block's title.
+ * A card shows a still of its clip (TikTok's and YouTube's: the one kept when it was saved, or the
+ * post's cover); tap plays it (one at a time across the page, stops when scrolled away). The + beside
+ * the name opens the how-to card, the scissors open the trimmer. A move with no clip is a plain tile
+ * with its name. Lives on the workout page under each block's title.
  */
 export function ExerciseCarousel({
   workout,
@@ -70,6 +72,8 @@ export function ExerciseCarousel({
   const posters = useClipPosters(carousel ? null : blockVideo(block, workout), clips);
   const itemPosters = useItemPosters(carousel ? block.exercises.map((e) => clipVideo(e, source)) : [], carousel ? clips : []);
   const offsets = useMemo(() => block.exercises.map((_, i) => i * (cardW + GAP)), [block.exercises, cardW]);
+  // TikTok's and YouTube's players make no stills here: a workout saved before moves kept theirs shows its cover.
+  const cover = source?.thumbnailUrl ?? null;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!playing) return;
@@ -95,14 +99,17 @@ export function ExerciseCarousel({
     >
       {block.exercises.map((ex, i) => {
         const key = exKey(block, ex);
+        const video = clipVideo(ex, source);
+        const kept = ex.still ?? (officialOf(video) ? cover : null);
         return (
           <MoveCard
             key={key}
             n={i + 1}
             ex={ex}
             category={workout.category}
-            video={clipVideo(ex, source)}
-            poster={stills?.[i] ?? (carousel ? itemPosters[i] : posters[i]) ?? null}
+            video={video}
+            poster={stills?.[i] ?? (carousel ? itemPosters[i] : posters[i]) ?? mediaUrl(kept)}
+            still={kept}
             playing={playing === key}
             onToggle={() => onPlaying(playing === key ? null : key)}
             onInfo={() => onInfo(key)}
@@ -122,6 +129,7 @@ function MoveCard({
   category,
   video,
   poster,
+  still,
   playing,
   onToggle,
   onInfo,
@@ -135,6 +143,8 @@ function MoveCard({
   /** The block's coach video; the card only plays when the move also has a clip. */
   video: string | null;
   poster: VideoThumbnail | string | null;
+  /** The move's kept still (or the post's cover): TikTok's or YouTube's player shows it until the clip plays. */
+  still: string | null;
   playing: boolean;
   onToggle: () => void;
   onInfo: () => void;
@@ -153,7 +163,7 @@ function MoveCard({
         <View className="overflow-hidden rounded-[28px] bg-surface-secondary" style={{ width, height }}>
           {playing ? (
             <Animated.View entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ width, height }}>
-              <VideoClip uri={video as string} clip={ex.clip} paused={false} width={width} height={height} className="rounded-[28px]" />
+              <VideoClip uri={video as string} clip={ex.clip} paused={false} width={width} height={height} className="rounded-[28px]" poster={still} />
             </Animated.View>
           ) : poster ? (
             <Image source={poster} style={{ width, height }} contentFit="cover" transition={160} />

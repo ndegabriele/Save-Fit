@@ -52,7 +52,7 @@ export function ExerciseInfoSheet({ workout, openKey, onClose }: { workout: Work
           <View key={it.key} style={{ width: pageW, paddingHorizontal: 20 }} className="gap-6">
             <View className="flex-row items-center gap-4">
               {it.video && it.ex.clip && Math.abs(i - page) <= 1 ? (
-                <VideoClip uri={it.video} clip={it.ex.clip} paused={i !== page} width={CLIP_W} height={CLIP_H} className="rounded-[16px]" />
+                <VideoClip uri={it.video} clip={it.ex.clip} paused={i !== page} width={CLIP_W} height={CLIP_H} className="rounded-[16px]" poster={it.ex.still} />
               ) : null}
               <View className="flex-1 gap-1">
                 <AppText variant="title">{it.ex.name}</AppText>

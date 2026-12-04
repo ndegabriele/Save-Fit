@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ensureAccount } from './account';
 import { getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
 import { haptic, play } from './feedback';
+import { dropHeldStills, keepMoveStills } from './move-stills';
 import { useStore } from './store';
 import type { SourceItem } from './types';
 
@@ -83,6 +84,7 @@ export function ImportRunner() {
         pending.map(async (w) => {
           if (Date.now() - w.updatedAt > GIVE_UP_MS) {
             failImport(w.id, 'This import took too long. Check the server is running, then try again.');
+            dropHeldStills(w.id);
             return;
           }
           try {
@@ -93,13 +95,17 @@ export function ImportRunner() {
               } catch {
                 // A malformed result would otherwise be fetched (and fail) forever.
                 failImport(w.id, 'The workout came back in a shape Save Fit can’t read. Try again.');
+                dropHeldStills(w.id);
                 return;
               }
+              // A streamed post: each move keeps one of the stills it was read from, for its card.
+              void keepMoveStills(w.id);
               haptic.success();
               play('done');
               void ensureAccount();
             } else if (job.status === 'failed') {
               failImport(w.id, job.error ?? 'The server could not read this video.');
+              dropHeldStills(w.id);
               // A failed import gives its conversion back.
               void ensureAccount();
             } else {
@@ -107,7 +113,10 @@ export function ImportRunner() {
             }
           } catch (e) {
             // A 404 means the server restarted and lost the job. Network blips just retry on the next tick.
-            if (e instanceof Error && /404|not found/i.test(e.message)) failImport(w.id, 'The import was interrupted. Try again.');
+            if (e instanceof Error && /404|not found/i.test(e.message)) {
+              failImport(w.id, 'The import was interrupted. Try again.');
+              dropHeldStills(w.id);
+            }
           }
         }),
       );

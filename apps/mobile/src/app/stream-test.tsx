@@ -23,6 +23,7 @@ import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
 import { uid } from '@/lib/id';
 import { beginStreamImport } from '@/lib/import-runner';
+import { holdStills } from '@/lib/move-stills';
 import { readItemVideos } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
 import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar, type YouTubePage } from '@/lib/post-data';
@@ -928,9 +929,9 @@ export default function StreamTestScreen() {
   /**
    * Makes a workout of the post the way an import does, without keeping its video: the server gets the
    * caption and stills from our own player (TikTok and YouTube: their caption, and stills from snapshots
-   * of their own players; a post of pictures: its photos), and the workout streams the post. The cover
-   * and the coach's picture are kept on the phone. Then the usual import progress and review screen take
-   * over.
+   * of their own players; a post of pictures: its photos), and the workout streams the post. The cover,
+   * the coach's picture and one still per move are kept on the phone. Then the usual import progress and
+   * review screen take over.
    */
   const saveAsWorkout = async () => {
     if (!source || !postUrl || saving) return;
@@ -940,6 +941,8 @@ export default function StreamTestScreen() {
     const photos: { uri: string }[] = [];
     let cover: string | null = null;
     let avatar: string | null = null;
+    /** The stills went on to wait for the moves' clips (lib/move-stills). */
+    let handedOver = false;
     try {
       let caption: string | null;
       let title: string | null = null;
@@ -1114,6 +1117,11 @@ export default function StreamTestScreen() {
       } else add('Found no picture of the coach: the workout shows their initials');
       setSaving('Sending…');
       const workoutId = await beginStreamImport({ url: postUrl, caption, title, handle, duration, frames, marks, photos, itemStarts, thumbnailUrl: cover, avatarUrl: avatar, items: kinds });
+      // One video: once the server names each move's clip, its card keeps the still nearest it.
+      if (!ofPictures && frames.length) {
+        holdStills(workoutId, frames);
+        handedOver = true;
+      }
       const sent = [frames.length ? `${frames.length} stills` : null, photos.length ? `${photos.length} photos` : null].filter(Boolean).join(' and ');
       add(`Saving as a workout: the server is reading the caption${sent ? ` and ${sent}` : ''}`);
       // The review screen can play straight away with the addresses this screen already found.
@@ -1130,7 +1138,7 @@ export default function StreamTestScreen() {
         getMore(latest);
       } else add(`Couldn't save it as a workout: ${(e as Error).message}`);
     } finally {
-      for (const f of [...frames, ...marks, ...photos]) discard(f.uri);
+      for (const f of [...(handedOver ? [] : frames), ...marks, ...photos]) discard(f.uri);
       setSaving(null);
     }
   };

@@ -310,10 +310,13 @@ function stripOld(e: Exercise): Exercise {
   return Object.fromEntries(Object.entries(e).filter(([k]) => !OLD_FIELDS.includes(k))) as unknown as Exercise;
 }
 
-/** Files of a workout's kept on this phone (streamed posts' covers and coaches' pictures). */
+/** Files of a workout's kept on this phone (streamed posts' covers, coaches' pictures, and its moves' stills). */
 function keptFiles(w: Workout): string[] {
   const sources = [w.source, ...w.blocks.map((b) => b.source)];
-  return [...sources.map((s) => s?.thumbnailUrl), ...sources.map((s) => s?.creator?.avatarUrl), ...w.creators.map((c) => c.avatarUrl)].filter((p): p is string =>
-    Boolean(p?.startsWith(LOCAL)),
-  );
+  return [
+    ...sources.map((s) => s?.thumbnailUrl),
+    ...sources.map((s) => s?.creator?.avatarUrl),
+    ...w.creators.map((c) => c.avatarUrl),
+    ...w.blocks.flatMap((b) => b.exercises.map((e) => e.still)),
+  ].filter((p): p is string => Boolean(p?.startsWith(LOCAL)));
 }

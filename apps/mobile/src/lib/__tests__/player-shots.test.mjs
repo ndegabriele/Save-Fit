@@ -60,3 +60,18 @@ test('one line says how the take went', () => {
   // How fast the video really went: a player asked for 4× that only managed about 3×.
   assert.match(shotsLine({ frames: 23, marks: 57, reached: 23, duration: 23.5, rate: 4, why: 'to the end', snapMs: 40, markBytes: [2048], emptyBytes: 819, loopMs: 7600 }), /at 4×, to the end, in 7\.6 s \(3\.0× in fact\);/);
 });
+
+test('a move’s card keeps the import’s still nearest a moment into its clip', async () => {
+  const { posterTime, stillForClip } = await import('../player-shots.ts');
+  const stills = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((t) => ({ uri: `s${t}.jpg`, t }));
+  assert.equal(posterTime({ start: 3, end: 9 }), 3.4);
+  assert.equal(posterTime({ start: 3, end: 3.5 }), 3.25);
+  assert.equal(stillForClip(stills, { start: 3, end: 9 })?.uri, 's3.jpg');
+  assert.equal(stillForClip(stills, { start: 2.7, end: 6 })?.uri, 's3.jpg');
+  // Nearer outside the clip, but one inside wins.
+  assert.equal(stillForClip(stills, { start: 4.05, end: 4.9 })?.uri, 's4.jpg');
+  assert.equal(stillForClip([{ uri: 'a', t: 3.9 }, { uri: 'b', t: 4.95 }], { start: 4, end: 4.9 })?.uri, 'a');
+  // The stills stopped short of the clip.
+  assert.equal(stillForClip(stills, { start: 20, end: 25 }), null);
+  assert.equal(stillForClip([], { start: 0, end: 5 }), null);
+});

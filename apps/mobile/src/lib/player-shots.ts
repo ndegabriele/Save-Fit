@@ -93,3 +93,18 @@ export function shotsLine(p: { frames: number; marks: number; reached: number; d
   const took = p.loopMs && p.loopMs > 0 ? `, in ${(p.loopMs / 1000).toFixed(1)} s (${((p.reached - (p.startT ?? 0)) / (p.loopMs / 1000)).toFixed(1)}× in fact)` : '';
   return `${p.frames} stills and ${p.marks} marks over ${clock(p.reached)} of ${p.duration ? clock(p.duration) : 'unknown'}${speed}, ${p.why}${took}; a snapshot took ${Math.round(p.snapMs)} ms; ${sizes} (the empty box ${kb(p.emptyBytes)})`;
 }
+
+/** Where a move's card still sits in its clip: a moment in, past a cut at its start (as useClipPosters takes it). */
+export const posterTime = (clip: { start: number; end: number }) => Math.min(clip.start + 0.4, (clip.start + clip.end) / 2);
+
+/**
+ * Which of an import's stills a move's card keeps: the one nearest its poster moment, from inside the clip
+ * when any is; null when none is within 2 s (the stills stopped short of it).
+ */
+export function stillForClip<T extends { t: number }>(stills: readonly T[], clip: { start: number; end: number }): T | null {
+  const want = posterTime(clip);
+  const inside = stills.filter((s) => s.t >= clip.start && s.t <= clip.end);
+  let best: T | null = null;
+  for (const s of inside.length ? inside : stills) if (!best || Math.abs(s.t - want) < Math.abs(best.t - want)) best = s;
+  return best && Math.abs(best.t - want) <= 2 ? best : null;
+}

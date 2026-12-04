@@ -43,7 +43,7 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
       <View className="flex-row gap-3">
         {video && ex.clip ? (
           <View>
-            <VideoClip uri={video} clip={ex.clip} paused={trimming} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" />
+            <VideoClip uri={video} clip={ex.clip} paused={trimming} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" poster={ex.still} />
             <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Trim the clip for ${ex.name}`} className="absolute bottom-2 right-2" hitSlop={4}>
               <View className="size-9 items-center justify-center rounded-full bg-black/55">
                 <Icon icon={Scissors} size={16} color="#FFFFFF" />
