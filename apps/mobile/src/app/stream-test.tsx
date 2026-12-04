@@ -422,6 +422,13 @@ export default function StreamTestScreen() {
    * the post: a single video plays in our own player from the address it names, and a carousel imports from
    * it. Only when it has nothing does the page show, for the person to see.
    */
+  const onLogin = (url: string) => {
+    if (facts.login !== NO_FACTS.login) return;
+    note({ login: `shown, at ${addressLine(url)}` });
+    add(`${source?.platform === 'instagram' ? 'Instagram' : 'The site'} showed its login page instead of the post: ${addressLine(url)}`);
+    void afterLogin(loadId.current, url);
+  };
+
   const afterLogin = async (id: number, url: string) => {
     let read = embedRead.current;
     if (!read) {
@@ -631,9 +638,11 @@ export default function StreamTestScreen() {
         }
         if (ask?.includes('cookies')) setAsk(null);
         return add('Cookie question answered');
+      case 'login':
+        return onLogin(m.url);
       case 'needs-tap': {
-        // A post of pictures has nothing to start.
-        if (photoPost) return;
+        // A post of pictures has nothing to start, and a login page has nothing to tap.
+        if (photoPost || facts.login !== NO_FACTS.login) return;
         // The post's data names its video: our own player can open it without the page playing it.
         const named = post?.video;
         if (named && !ownUrlRef.current) {
@@ -661,12 +670,7 @@ export default function StreamTestScreen() {
         return add(`The post’s page shows ${m.list.length === 1 ? 'a profile picture' : `${m.list.length} profile pictures`}: ${m.list.map((a) => a.alt).join('; ').slice(0, 160)}`);
       case 'page': {
         const path = m.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] ?? '';
-        if (/^\/(accounts\/login|challenge)/.test(path)) {
-          if (facts.login !== NO_FACTS.login) return;
-          note({ login: `shown, at ${addressLine(m.url)}` });
-          add(`Instagram showed its login page instead of the post: ${addressLine(m.url)}`);
-          return void afterLogin(loadId.current, m.url);
-        }
+        if (/^\/(accounts\/login|challenge)/.test(path)) return onLogin(m.url);
         const post = instagramCode(m.url);
         if (source?.platform === 'instagram' && source.id === null && post) {
           setPostUrl(instagramPageUrl(post, 'post'));

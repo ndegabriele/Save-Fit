@@ -116,6 +116,7 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
     // What the page did, for the log on the Streaming test screen.
     if (m.type === 'log' || m.type === 'error') streamLog(`${shortPost(post)}: ${m.message}`);
     else if (m.type === 'page') streamLog(`${shortPost(post)}: the page went to ${shortPost(m.url).slice(0, 80)}`);
+    else if (m.type === 'login') streamLog(`${shortPost(post)}: the page shows a login form`);
     else if (m.type === 'consent' && m.showing) streamLog(`${shortPost(post)}: the site is asking about cookies`);
     else if (m.type === 'needs-tap') streamLog(`${shortPost(post)}: the video won’t start without a tap`);
     else if (m.type === 'ready' && m.src !== 'url') streamLog(`${shortPost(post)}: the video plays from ${m.src === 'blob' ? 'inside the page only' : 'nowhere we can use'}`);
@@ -123,7 +124,7 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
     if (m.type === 'ready' && m.src === 'url' && m.url) found(post, m.url);
     else if (m.type === 'ready' && m.src === 'blob') again(post, 'This site only plays the video inside its own page.');
     else if ((m.type === 'consent' && m.showing) || m.type === 'needs-tap') ask(post);
-    else if (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url)) void fromEmbed();
+    else if (m.type === 'login' || (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url))) void fromEmbed();
   };
 
   if (!source || source.driver !== 'generic') return null;
