@@ -20,13 +20,17 @@ import type { Workout } from './types';
 /**
  * The one TikTok clip on screen that has TikTok's player. Each player is a whole web page, so a workout
  * with 15 moves still runs only one: a clip that's asked to play takes it when it's free or its holder is
- * paused, and the others show a play button until they're tapped.
+ * paused, and the others show a play button until they're tapped. A clip on the screen in front (the
+ * workout player) also takes it from a clip on a screen under it, which can't be seen anyway, so the
+ * workout never waits for a tap.
  */
 type TikTokSlot = {
   holder: string | null;
   /** The holder is paused, so a clip that wants to play may take the player. */
   idle: boolean;
-  take: (key: string, idle?: boolean) => void;
+  /** The holder is on the screen in front: clips on the screens under it never take its player. */
+  front: boolean;
+  take: (key: string, front?: boolean, idle?: boolean) => void;
   rest: (key: string, idle: boolean) => void;
   free: (key: string) => void;
 };
@@ -34,14 +38,20 @@ type TikTokSlot = {
 export const useTikTokSlot = create<TikTokSlot>()((set, get) => ({
   holder: null,
   idle: true,
-  take: (key, idle = false) => set({ holder: key, idle }),
+  front: false,
+  take: (key, front = false, idle = false) => set({ holder: key, idle, front }),
   rest: (key, idle) => {
     if (get().holder === key && get().idle !== idle) set({ idle });
   },
   free: (key) => {
-    if (get().holder === key) set({ holder: null, idle: true });
+    if (get().holder === key) set({ holder: null, idle: true, front: false });
   },
 }));
+
+/** Whether a clip that wants to play may take TikTok's player now (see useTikTokSlot). */
+export function mayTakeSlot(slot: { holder: string | null; idle: boolean; front: boolean }, front: boolean): boolean {
+  return !slot.holder || slot.idle || (front && !slot.front);
+}
 
 /** What happened while finding videos, newest first: shown (and copied) on the Streaming test screen. */
 export const useStreamLog = create<{ lines: string[]; add: (line: string) => void; clear: () => void }>()((set, get) => ({

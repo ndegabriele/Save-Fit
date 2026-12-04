@@ -16,6 +16,7 @@ import { DiscLabel } from '@/components/workout/disc-label';
 import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercise-tile';
 import { PhaseGlow } from '@/components/workout/phase-glow';
 import { RoundsBar } from '@/components/workout/rounds-bar';
+import { workoutThumbnail } from '@/components/workout/thumb';
 import { VideoClip } from '@/components/workout/video-clip';
 import { BLOCK_LABEL, clock, distanceLabel, stopwatch } from '@/lib/format';
 import { grid } from '@/lib/grid';
@@ -80,6 +81,9 @@ export function PlayerView({
   const source = step?.block.source ?? workout.source;
   // A carousel's clip plays from the one of its videos it was cut from.
   const video = showVideo && exercise?.clip ? clipVideo(exercise, source) : null;
+  // TikTok and YouTube play in their own player, one for the whole workout: its cover stands in for it while
+  // it's paused, and in the small tile, where a second player would load again on every swipe.
+  const cover = source?.thumbnailUrl ?? workoutThumbnail(workout);
   // Sized so the whole controls view fits on one screen, no scrolling.
   // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
   // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).
@@ -264,7 +268,7 @@ export function PlayerView({
             video && !wide ? (
               <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
                 <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
+                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" still poster={cover} />
                   <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
                     <Icon icon={Maximize2} size={12} color="#FFFFFF" />
                   </View>
@@ -310,7 +314,7 @@ export function PlayerView({
           {video ? (
             <View className="flex-1 py-3 pl-5">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" />
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={cover} />
               </View>
             </View>
           ) : null}
@@ -335,7 +339,7 @@ export function PlayerView({
             // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
             <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
+                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front poster={cover} />
               </View>
               <ExerciseTile
                 stepIndex={p.index}

@@ -936,6 +936,22 @@ var began = Date.now(), ready = false, timed = false, other = 0;
 var rate = 1, asked = 1, helped = 0, helperAt = 0;
 var post = function (type, value) { frame.contentWindow.postMessage({ type: type, value: value, 'x-tiktok-player': true }, '*'); };
 var secs = function () { return ((Date.now() - began) / 1000).toFixed(1) + ' s'; };
+// A looping clip goes back to its start at its end (or when it has wandered off it), on whichever clock
+// reported last: our helper's, ten times a second, catches the end sooner than TikTok's own.
+var keepInClip = function () {
+  if (!clip || !loop || jumping || !(t >= clip.end - 0.05 || t < clip.start - 0.5)) { return; }
+  jumping = true;
+  if (muted) {
+    post('seekTo', clip.start);
+    setTimeout(function () { jumping = false; }, 800);
+  } else {
+    // With sound, pause, jump, then play: jumping while it plays lets the sound drift.
+    post('pause');
+    post('seekTo', clip.start);
+    setTimeout(function () { post('play'); }, 250);
+    setTimeout(function () { jumping = false; }, 1200);
+  }
+};
 frame.addEventListener('load', function () { send({ type: 'log', message: "TikTok's player page loaded after " + secs() }); });
 setTimeout(function () { if (!ready) { send({ type: 'error', message: "TikTok's player hasn't said it's ready after 10 s" + (other ? '' : ', and sent no messages at all') }); } }, 10000);
 window.addEventListener('message', function (e) {
@@ -948,6 +964,7 @@ window.addEventListener('message', function (e) {
     t = m.t;
     d = m.d || d;
     paused = !!m.paused;
+    keepInClip();
     if (n0 - helperAt >= 100) { helperAt = n0; send({ type: 'time', t: t, d: d, paused: paused, r: rate }); }
     return;
   }
@@ -960,22 +977,13 @@ window.addEventListener('message', function (e) {
   other++;
   if (m.type === 'onCurrentTime') {
     if (!timed) { timed = true; send({ type: 'log', message: "TikTok's player is reporting its time (" + secs() + ')' }); }
-    t = (m.value && m.value.currentTime) || 0;
-    d = (m.value && m.value.duration) || d;
-    if (clip && loop && !jumping && (t >= clip.end - 0.05 || t < clip.start - 0.5)) {
-      jumping = true;
-      if (muted) {
-        post('seekTo', clip.start);
-        setTimeout(function () { jumping = false; }, 800);
-      } else {
-        // With sound, pause, jump, then play: jumping while it plays lets the sound drift.
-        post('pause');
-        post('seekTo', clip.start);
-        setTimeout(function () { post('play'); }, 250);
-        setTimeout(function () { jumping = false; }, 1200);
-      }
-    }
+    // While our helper reports, its clock is the fresher one: TikTok's report only counts without it.
     var n = Date.now();
+    if (n - helperAt > 600) {
+      t = (m.value && m.value.currentTime) || 0;
+      d = (m.value && m.value.duration) || d;
+      keepInClip();
+    }
     // Our helper's clock, when it has one, is the closer of the two.
     if (n - helperAt > 600 && n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused, r: rate }); }
     return;

@@ -1,26 +1,57 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { Image } from 'expo-image';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { cn } from 'heroui-native';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Play } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
 import { officialOf, officialSource, type OfficialVideo, type StreamMessage } from '@/lib/stream';
-import { useTikTokSlot } from '@/lib/stream-video';
+import { mayTakeSlot, useTikTokSlot } from '@/lib/stream-video';
 
 type Clip = { start: number; end: number };
+
+type OfficialOptions = {
+  /** On the screen in front of all others (the workout player): it takes TikTok's one player from clips on the screens under it. */
+  front?: boolean;
+  /** A picture of the video (its cover), shown over TikTok's or YouTube's player while it's paused, when they show their own panels. */
+  poster?: string | null;
+  /** TikTok and YouTube: only the picture, never a second player (each is a whole web page that loads again every time). */
+  still?: boolean;
+};
 
 /**
  * Loops one segment of the coach's video (clip.start → clip.end), muted.
  * Lets people glance at the form while they move.
  */
-export function VideoClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+export function VideoClip({
+  uri,
+  clip,
+  paused,
+  height,
+  width,
+  className,
+  front,
+  poster,
+  still,
+}: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
   const official = officialOf(uri);
-  if (official) return <OfficialSlotClip video={official} clip={clip} paused={paused} height={height} width={width} className={className} />;
+  if (official && still) return <OfficialPoster poster={poster} height={height} width={width} className={className} />;
+  if (official) return <OfficialSlotClip video={official} clip={clip} paused={paused} height={height} width={width} className={className} front={front} poster={poster} />;
   return <NativeClip uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} />;
+}
+
+/** TikTok's or YouTube's video as a picture only: its cover, or black. */
+function OfficialPoster({ poster, height, width, className }: { poster?: string | null; height?: number; width?: number; className?: string }) {
+  const src = mediaUrl(poster);
+  return (
+    <View className={cn('overflow-hidden rounded-[28px] bg-black', className)} style={{ height, width }}>
+      {src ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+    </View>
+  );
 }
 
 function NativeClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
@@ -72,23 +103,25 @@ function NativeClip({ uri, clip, paused, height, width, className }: { uri: stri
  * takes the player when it's asked to play and nobody else is playing; otherwise it shows a play button
  * that takes it.
  */
-function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
   const key = useId();
   const holder = useTikTokSlot((s) => s.holder);
   const idle = useTikTokSlot((s) => s.idle);
+  const holderFront = useTikTokSlot((s) => s.front);
   const mine = holder === key;
+  const front = !!props.front;
 
   useEffect(() => {
     const slot = useTikTokSlot.getState();
     if (mine) slot.rest(key, props.paused);
-    else if (!props.paused && (!holder || idle)) slot.take(key);
-  }, [key, mine, holder, idle, props.paused]);
+    else if (!props.paused && mayTakeSlot(slot, front)) slot.take(key, front);
+  }, [key, mine, holder, idle, holderFront, front, props.paused]);
   useEffect(() => () => useTikTokSlot.getState().free(key), [key]);
 
   if (mine) return <OfficialClip {...props} />;
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
-      <Tappable onPress={() => useTikTokSlot.getState().take(key)} accessibilityLabel="Play the clip" className="flex-1">
+      <Tappable onPress={() => useTikTokSlot.getState().take(key, front)} accessibilityLabel="Play the clip" className="flex-1">
         <View className="flex-1 items-center justify-center">
           <View className="size-11 items-center justify-center rounded-full bg-white/20">
             <Icon icon={Play} size={20} color="#FFFFFF" />
@@ -104,7 +137,7 @@ function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | und
  * player, muted and looping the clip through its official commands. Taps go to the card around it, as
  * with our own player.
  */
-function OfficialClip({ video, clip, paused, height, width, className }: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+function OfficialClip({ video, clip, paused, height, width, className, poster }: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
   const player = useRef<StreamPlayerHandle>(null);
   const ready = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -129,9 +162,13 @@ function OfficialClip({ video, clip, paused, height, width, className }: { video
     player.current?.send(p ? { type: 'pause' } : { type: 'play' });
   };
 
+  const cover = paused ? mediaUrl(poster) : null;
   return (
     <View pointerEvents="none" className={cn('overflow-hidden rounded-[28px] bg-black', className)} style={{ height, width }}>
-      <StreamPlayer ref={player} source={source} onMessage={onMessage} />
+      {/* Our helper inside TikTok's player reports its time often, so a clip loops back on time (iOS). */}
+      <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame />
+      {/* Paused, TikTok's player shows its "More videos" panel: the video's cover stands in until it plays again. */}
+      {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
     </View>
   );
 }
