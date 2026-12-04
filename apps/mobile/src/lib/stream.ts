@@ -60,6 +60,8 @@ export type StreamMessage =
   | { type: 'needs-tap' }
   /** Where the page ended up after its redirects (a share link's post, or a login page). */
   | { type: 'page'; url: string }
+  /** The page shows a login form instead of the post, wherever it is (a redirect, or in place). */
+  | { type: 'login'; url: string }
   /** The page's own title and description (Instagram puts the caption there), and its preview picture. */
   | { type: 'meta'; title: string | null; description: string | null; image?: string | null }
   /** Data about the post the page holds or fetched (see POST_READER), as text: read with lib/post-data. */
@@ -413,7 +415,7 @@ export const GENERIC_DRIVER = `(function () {
   var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   var video = null, clip = null, loop = false, muted = true, fill = false, lastSent = 0, started = Date.now(), jumping = false;
   var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
-  var cookies = false, cookieLooks = 0, declines = 0, held = false;
+  var cookies = false, cookieLooks = 0, declines = 0, held = false, login = false;
   var MAX_TRIES = 4;
   // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
   var WEB_ON = /^(continue (on|to|in) (the )?(web|browser)|weiter im (web|browser)|continuar (en|na) (la )?web|continuer sur (le )?web|continua (sul|nel) web|verder (op|in) (het )?web)$/i;
@@ -617,7 +619,12 @@ export const GENERIC_DRIVER = `(function () {
     if (!video) {
       if (now - lastLook > 1000) {
         lastLook = now;
-        cookies = consentShowing();
+        // A login form instead of the post: nothing here can start, so say so once and stop trying.
+        if (!login && document.querySelector('input[type="password"]')) {
+          login = true;
+          send({ type: 'login', url: location.href });
+        }
+        cookies = !login && consentShowing();
         if (cookies) {
           cookieLooks++;
           // Decline the optional cookies: the answer that needs nobody's consent. The person is only
@@ -642,7 +649,7 @@ export const GENERIC_DRIVER = `(function () {
         }
       }
       // Nothing else is pressed while the site is asking, or once the post turns out to have no video.
-      if (cookies || held) { return; }
+      if (cookies || held || login) { return; }
       if (tries < MAX_TRIES && now - started > 2000 && now - lastTry > 2500) { tryStart(); }
       else if (tries >= MAX_TRIES && !askedForTap && now - lastTry > 3000) {
         askedForTap = true;
