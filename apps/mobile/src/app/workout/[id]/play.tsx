@@ -1,45 +1,37 @@
 import { grid } from '@/lib/grid';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { cn } from 'heroui-native';
-import { ChevronsRight, Info, Maximize2, Pause, Play, Plus, SkipBack, SkipForward, X } from '@/components/ui/icons';
+import { ChevronsRight, Pause, Play, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Appearance, Platform, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Appearance, Platform, useWindowDimensions, View } from 'react-native';
 import Animated, { Keyframe, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Uniwind } from 'uniwind';
 import { ActionButton } from '@/components/ui/action-button';
-import { BoldCheck } from '@/components/ui/bold-check';
-import { ClockPill } from '@/components/ui/clock-pill';
 import { Icon } from '@/components/ui/icon';
-import { ProgressSquare } from '@/components/ui/progress-square';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { ExerciseDetails } from '@/components/workout/exercise-details';
-import { RoundsBar } from '@/components/workout/rounds-bar';
 import { Sheet } from '@/components/ui/sheet';
-import { VideoClip } from '@/components/workout/video-clip';
 import { StreamResolver } from '@/components/workout/stream-resolver';
-import { PhaseGlow } from '@/components/workout/phase-glow';
 import { EndWorkoutSheet } from '@/components/workout/end-workout-sheet';
+import { PlayerView } from '@/components/workout/player-view';
 import { FinishSummary, type TimeSplit } from '@/components/workout/finish-summary';
-import { BLOCK_LABEL, clock, distanceLabel, plural, stopwatch, workLabel } from '@/lib/format';
-import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
+import { clock, workLabel } from '@/lib/format';
+import { DURATION, EASE_OUT } from '@/lib/motion';
 import { playerTheme, resolveTheme } from '@/lib/palettes';
 import { useStore, useWorkout } from '@/lib/store';
-import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import { useVoiceCommands, type VoiceCommand } from '@/lib/voice-commands';
 import { saveToHealth } from '@/lib/health';
 import { usePlayer } from '@/lib/use-player';
 import { keepAlive } from '@/lib/feedback';
 import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-activity';
-import type { Exercise, Workout } from '@/lib/types';
-import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercise-tile';
-import { DiscLabel } from '@/components/workout/disc-label';
+import type { Workout } from '@/lib/types';
+import { ExerciseTile } from '@/components/workout/exercise-tile';
 
 /** A paused workout keeps running in the background this long before iOS may freeze it. */
 const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
@@ -66,7 +58,6 @@ function Player() {
   useKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   // Streamed parts play from the original post: the video found on this phone fills them in.
   const workout = useResolvedWorkout(useWorkout(id));
@@ -86,17 +77,6 @@ function Player() {
     if (pausedForExit.current) p.togglePause();
     pausedForExit.current = false;
   };
-  // 0 = video view, 1 = controls view. Remembered across exercises.
-  const [view, setView] = useState(0);
-  const [pageH, setPageH] = useState(0);
-  const viewRef = useRef(0);
-  viewRef.current = view;
-  const pager = useRef<ScrollViewInstance>(null);
-  const goToView = (i: number) => {
-    setView(i);
-    pager.current?.scrollTo({ x: i * width, animated: true });
-  };
-
   // Every workout opens with the start countdown.
   useEffect(() => {
     if (p.phase === 'ready' && p.steps.length) p.start();
@@ -228,298 +208,10 @@ function Player() {
 
   const step = p.step;
   const exercise = step?.kind === 'work' ? step.exercise : (step?.next ?? null);
-  const source = step?.block.source ?? workout.source;
-  // A carousel's clip plays from the one of its videos it was cut from.
-  const video = settings.showVideo && exercise?.clip ? clipVideo(exercise, source) : null;
-  // Sized so the whole controls view fits on one screen, no scrolling.
-  // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
-  // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).
-  const wide = width >= 768 && width > height && height >= 600;
-  const paneW = wide && video ? Math.min(560, Math.round(width * 0.45)) : width;
-  const ringSize = grid(Math.max(144, Math.min(paneW - 96, wide ? 360 : 280, (pageH || height * 0.5) - (EXERCISE_TILE_HEIGHT + 120))));
-  const workSteps = p.steps.filter((s) => s.kind === 'work').length;
-
-  const isRest = step?.kind === 'rest';
-  // Reps and distance both have no timer: the number shows, and a tap moves on when done.
-  const isReps = step?.kind === 'work' && (step.mode === 'reps' || step.mode === 'distance');
-  const big = step?.kind === 'work' ? discNumber(step) : { value: '', unit: '' };
-  const isCountdown = p.phase === 'countdown';
-
-  const meta = step?.kind === 'work' ? [step.sets > 1 ? `Set ${step.set} of ${step.sets}` : null].filter(Boolean).join('  ·  ') : '';
-
-  const gear = exercise?.equipment ?? [];
-  const side = step?.kind === 'work' && step.side ? (step.side === 'left' ? 'Left side' : 'Right side') : null;
-  const title = isRest ? `Next: ${exercise?.name ?? 'Finish'}` : (exercise?.name ?? '');
-  const hasHowTo = Boolean(exercise && (exercise.steps.length > 0 || exercise.cues.length > 0 || exercise.commonMistakes.length > 0));
-
-  // Same timer and buttons in both views, just at different sizes.
-  const small = (size: number) => size < 160;
-  // Large rings (work and rest): a small "i" in the top-right corner opens How to do it;
-  // on rep moves a pause/resume button mirrors it top-left.
-  // (Outside the pressable, which clips its overflow.)
-  const timer = (size: number) => (
-    <View style={{ width: size, height: size }}>
-      {timerBody(size)}
-      {hasHowTo && !small(size) ? (
-        // Same 56 pt height as the old pill; its right edge lines up with the elapsed-time pill in the header (20 pt from the edge).
-        <View className="absolute top-0" style={{ right: -((paneW - size) / 2 - 20) }}>
-          <RoundButton icon={Info} label={isRest ? 'How to do the next exercise' : 'How to do it'} tone="ghost" size={56} onPress={() => setHowTo(true)} />
-        </View>
-      ) : null}
-      {!isRest && small(size) && side ? (
-        // L and R side by side under the number, half over the tile's bottom edge; the side you're on is lime.
-        <View className="absolute left-0 right-0 flex-row justify-center gap-1" style={{ bottom: -SIDE_PILL / 2 }}>
-          <SidePill side="Left side" compact on={side.startsWith('Left')} />
-          <SidePill side="Right side" compact on={side.startsWith('Right')} />
-        </View>
-      ) : null}
-      {isReps && !small(size) ? (
-        // Rep moves have no timer to tap, so pause/resume sits opposite the "i", mirrored on the left.
-        <View className="absolute top-0" style={{ left: -((paneW - size) / 2 - 20) }}>
-          {/* Lit lime while paused, so it's clear what to tap to carry on. */}
-          <RoundButton icon={p.paused ? Play : Pause} label={p.paused ? 'Resume' : 'Pause'} tone={p.paused ? 'accent' : 'ghost'} size={56} feedback="none" onPress={p.togglePause} />
-        </View>
-      ) : null}
-    </View>
-  );
-  const timerBody = (size: number) =>
-    isReps && step?.kind === 'work' ? (
-      <Tappable onPress={p.next} feedback="firm" accessibilityLabel="Done, next exercise" scale={0.98}>
-        {small(size) ? (
-          // Compact: a lighter rounded square (the side pills sit on its edges, see timer()).
-          <View className="items-center justify-center rounded-3xl bg-default" style={{ width: size, height: size }}>
-            <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
-              {big.value}
-            </AppText>
-            <DiscLabel size={size} text={big.unit} />
-          </View>
-        ) : (
-          // Large: a solid disc the size of the timer ring, so a rep move doesn't look like a timed one.
-          // The time spent on it sits underneath on its own pill.
-          <View className="items-center justify-center rounded-full bg-default" style={{ width: size, height: size }}>
-            <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.4), lineHeight: grid(size * 0.44) }}>
-              {big.value}
-            </AppText>
-            <DiscLabel size={size} text={big.unit} />
-            <ClockPill size="lg" className="mt-3" text={stopwatch(p.repElapsed)} />
-          </View>
-        )}
-      </Tappable>
-    ) : (
-      <Tappable
-        onPress={isCountdown ? p.goNow : p.togglePause}
-        feedback="none"
-        accessibilityLabel={isCountdown ? 'Start now' : p.paused ? 'Resume' : 'Pause'}
-        scale={0.98}
-      >
-        {small(size) ? (
-          // Compact: the same rounded square as the compact reps, the time running round its edge.
-          <ProgressSquare
-            size={size}
-            radius={36}
-            stroke={8}
-            progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
-            color={isRest || isCountdown ? 'violet' : 'accent'}
-            stepMs={120}
-            endsAt={p.timerEndsAt}
-            timerKey={`timer-${p.timerRev}`}
-          >
-            {timerText(size)}
-          </ProgressSquare>
-        ) : (
-          <ProgressRing
-            size={size}
-            stroke={24}
-            progress={p.phaseTotal ? 1 - p.remaining / p.phaseTotal : 0}
-            color={isRest || isCountdown ? 'violet' : 'accent'}
-            stepMs={120}
-            endsAt={p.timerEndsAt}
-            timerKey={`timer-${p.timerRev}`}
-          >
-            {timerText(size)}
-          </ProgressRing>
-        )}
-      </Tappable>
-    );
-  const timerText = (size: number) => (
-    <>
-      <AppText variant="number" className="text-white" style={{ fontSize: grid(size * 0.3), lineHeight: grid(size * 0.36), fontVariant: ['tabular-nums'] }}>
-        {isCountdown ? Math.ceil(p.remaining) : clock(p.remaining)}
-      </AppText>
-      {/* The small timer on the video page has no room for "Get ready": just the number there. */}
-      {isCountdown && small(size) ? null : (
-        <DiscLabel size={size} text={p.paused ? 'Paused' : isCountdown ? 'Get ready' : isRest ? 'Rest' : 'Work'} tight={false} />
-      )}
-    </>
-  );
-
-  const mainButton = (size: number, iconSize: number) =>
-    isReps ? (
-      <Tappable onPress={p.next} feedback="firm" accessibilityLabel="Done, next exercise">
-        <View className="items-center justify-center rounded-full bg-accent" style={{ width: size, height: size }}>
-          <Animated.View key="check" entering={iconIn}>
-            <BoldCheck size={iconSize} color="accent-foreground" />
-          </Animated.View>
-        </View>
-      </Tappable>
-    ) : (
-      <Tappable onPress={p.togglePause} feedback="firm" accessibilityLabel={p.paused ? 'Resume' : 'Pause'}>
-        <View className="items-center justify-center rounded-full bg-accent" style={{ width: size, height: size }}>
-          <Animated.View key={p.paused ? 'play' : 'pause'} entering={iconIn}>
-            <Icon icon={p.paused ? Play : Pause} size={iconSize} color="accent-foreground" strokeWidth={2.6} />
-          </Animated.View>
-        </View>
-      </Tappable>
-    );
-
-  // CONTROLS VIEW: big timer and buttons; the video shrinks to a thumbnail next to the title
-  // (on a tablet in landscape the video sits beside it instead).
-  const controlsPage = (
-    <View style={{ width: paneW }} className="flex-1">
-      <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
-        {/* Timer / reps with its action row as one group, centred in the space above the exercise tile.
-              The row keeps its height even when empty, so the timer never moves. */}
-        <View className="flex-1 items-center justify-center gap-6">
-          {timer(ringSize)}
-          <View className="h-14 flex-row justify-center gap-3">
-            {isRest ? (
-              <>
-                <Pillbutton icon={Plus} label="15 s" onPress={() => p.addTime(15)} />
-                <Pillbutton icon={ChevronsRight} label="Skip rest" onPress={p.next} />
-              </>
-            ) : side ? (
-              // Which side now: both shown, the current one lit.
-              <>
-                <SideTag label="Left" on={side.startsWith('Left')} />
-                <SideTag label="Right" on={side.startsWith('Right')} />
-              </>
-            ) : null}
-          </View>
-        </View>
-        {/* Exercise tile, just above the big controls: the video page's tile mirrored. Title, set and gear on the left, the clip
-              where that page has the timer. Fixed height, so long titles or tags never move the timer. */}
-        <ExerciseTile
-          className="mt-6"
-          stepKey={step?.key}
-          title={title}
-          meta={meta}
-          equipment={gear}
-          aside={
-            video && !wide ? (
-              <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
-                <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" />
-                  <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
-                    <Icon icon={Maximize2} size={12} color="#FFFFFF" />
-                  </View>
-                </View>
-              </Tappable>
-            ) : null
-          }
-        />
-      </View>
-
-      {/* Big controls: easy to hit mid-set, sweaty hands, from a distance. */}
-      <View className="flex-row items-center justify-between px-8 pt-2">
-        <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={72} onPress={p.prev} />
-        {mainButton(104, 44)}
-        <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} onPress={p.next} />
-      </View>
-    </View>
-  );
 
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
-      {/* The countdown before a timed move carries on in the rest colour, so rest → get ready reads as one stretch. */}
-      <PhaseGlow tone={isRest || isCountdown ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />
-      {/* Top bar */}
-      <View className="flex-row items-center justify-between px-5">
-        <RoundButton icon={X} label="End workout" tone="ghost" size={48} onPress={askToEnd} />
-        <View className="items-center">
-          <AppText variant="overline">{step ? BLOCK_LABEL[step.block.kind] : ''}</AppText>
-          <AppText variant="label">
-            {Math.min(p.workDone + 1, workSteps)} / {workSteps}
-          </AppText>
-        </View>
-        <ClockPill text={stopwatch(p.elapsed)} />
-      </View>
-
-      {/* Rounds of the current part: one segment per round, filling as you go. */}
-      <RoundsBar steps={p.steps} index={p.index} />
-
-      {/* Two views of the same exercise, swipe between them. Controls work the same in both. */}
-
-      {wide ? (
-        <View className="flex-1 flex-row">
-          {video ? (
-            <View className="flex-1 py-3 pl-5">
-              <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" />
-              </View>
-            </View>
-          ) : null}
-          {controlsPage}
-        </View>
-      ) : (
-        <ScrollView
-          ref={pager}
-          horizontal
-          pagingEnabled
-          scrollEnabled={Boolean(video)}
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={(e) => setView(Math.round(e.nativeEvent.contentOffset.x / width))}
-          onScroll={(e) => {
-            const next = Math.round(e.nativeEvent.contentOffset.x / width);
-            if (next !== viewRef.current) setView(next);
-          }}
-          scrollEventThrottle={64}
-          className="flex-1"
-        >
-          {video ? (
-            // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
-            <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
-              <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
-              </View>
-              <ExerciseTile
-                stepKey={step?.key}
-                title={title}
-                meta={meta}
-                equipment={gear}
-                aside={timer(THUMB)}
-                footer={
-                  <View className="flex-row items-center justify-between px-4">
-                    <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
-                    {mainButton(72, 32)}
-                    <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
-                  </View>
-                }
-              />
-            </View>
-          ) : null}
-
-          {controlsPage}
-        </ScrollView>
-      )}
-      {/* View switcher, under the play/pause button. Not needed when both views fit side by side. */}
-      {video && !wide ? (
-        <View className="flex-row justify-center gap-1 pt-1" accessibilityRole="tablist">
-          {(['Video', 'Controls'] as const).map((label, i) => (
-            <Tappable key={label} onPress={() => goToView(i)} feedback="select" accessibilityLabel={`${label} view`} className="px-1 py-2">
-              <Animated.View
-                className={cn('h-2 rounded-full', view === i ? 'bg-foreground' : 'bg-foreground/30')}
-                style={{
-                  width: view === i ? 32 : 8,
-                  transitionProperty: ['width', 'backgroundColor'],
-                  transitionDuration: 200,
-                  transitionTimingFunction: EASE_OUT_CSS,
-                }}
-              />
-            </Tappable>
-          ))}
-        </View>
-      ) : null}
-
+    <>
+      <PlayerView workout={workout} p={p} width={width} height={height} showVideo={settings.showVideo} onEnd={askToEnd} onHowTo={() => setHowTo(true)} />
       <Sheet isOpen={howTo} onClose={() => setHowTo(false)} title={exercise?.name}>
         {exercise ? <ExerciseDetails exercise={exercise} /> : null}
       </Sheet>
@@ -533,17 +225,9 @@ function Player() {
         }}
         onKeepGoing={keepGoing}
       />
-    </View>
+    </>
   );
 }
-
-// Play/pause/done icon swap: quick fade + settle so the change reads as one button changing state.
-const iconIn = new Keyframe({
-  0: { opacity: 0, transform: [{ scale: 0.9 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE_OUT },
-})
-  .duration(DURATION.press)
-  .reduceMotion(ReduceMotion.System);
 
 // Each number lands with a short fade and settle (never from scale 0).
 const countIn = new Keyframe({
@@ -635,64 +319,4 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
       </View>
     </View>
   );
-}
-
-/** Size of the compact L / R pills under the small reps and timer tiles. */
-const SIDE_PILL = 24;
-/** The square on the right of both header tiles: the clip on the timer page, the timer on the video page. */
-const THUMB = 88;
-
-function SidePill({ side, compact, on = true, className, style }: { side: string; compact?: boolean; on?: boolean; className?: string; style?: object }) {
-  return (
-    <View
-      className={cn(
-        'items-center justify-center rounded-full',
-        on ? 'border-2 border-surface bg-accent' : 'border-2 border-surface bg-default',
-        compact ? 'size-6' : 'h-7 px-3',
-        className,
-      )}
-      style={style}
-      accessibilityLabel={on ? `${side} now` : side}
-    >
-      <AppText
-        variant="label"
-        className={cn('font-semibold uppercase', on ? 'text-accent-foreground' : 'text-muted')}
-        style={{ fontSize: compact ? 12 : 12, lineHeight: 16 }}
-      >
-        {compact ? side[0] : side.replace(' side', '')}
-      </AppText>
-    </View>
-  );
-}
-
-/** Left / Right, the same size as the action pills; the side you're on is lime. */
-function SideTag({ label, on }: { label: string; on: boolean }) {
-  return (
-    <View
-      className={cn('h-14 min-w-32 items-center justify-center rounded-full px-6', on ? 'bg-accent' : 'bg-default')}
-      accessibilityLabel={on ? `${label} side now` : `${label} side`}
-    >
-      <AppText variant="headline" className={cn('uppercase', on ? 'text-accent-foreground' : 'text-muted')}>
-        {label}
-      </AppText>
-    </View>
-  );
-}
-
-function Pillbutton({ icon, label, onPress }: { icon: typeof Plus; label: string; onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} accessibilityLabel={label}>
-      <View className="h-14 flex-row items-center gap-2 rounded-full bg-default px-6">
-        <Icon icon={icon} size={20} />
-        <AppText variant="headline">{label}</AppText>
-      </View>
-    </Tappable>
-  );
-}
-
-/** The big number on the disc and the word under it: "12" reps, "400" m, "1.5" km. */
-function discNumber(step: { mode: Exercise['mode']; reps: number; distanceM: number }): { value: string; unit: string } {
-  if (step.mode !== 'distance') return { value: String(step.reps), unit: 'reps' };
-  const [value, unit] = distanceLabel(step.distanceM).split(' ');
-  return { value: value ?? '', unit: unit ?? 'm' };
 }

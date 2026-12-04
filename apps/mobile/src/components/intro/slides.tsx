@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { cn } from 'heroui-native';
 import { useEffect, useMemo, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { FloatingTabBar } from '@/components/home/floating-tab-bar';
 import { LibraryHeader, type LibraryFilter } from '@/components/home/library-header';
@@ -10,32 +10,26 @@ import { DayStrip } from '@/components/plan/day-strip';
 import { ActionButton } from '@/components/ui/action-button';
 import { CreatorAvatar } from '@/components/ui/avatar';
 import { BottomBar } from '@/components/ui/bottom-bar';
-import { ClockPill } from '@/components/ui/clock-pill';
 import { Icon } from '@/components/ui/icon';
-import { Check, Heart, Link2, Maximize2, Pause, SkipBack, SkipForward, UserPlus, X } from '@/components/ui/icons';
+import { Check, Heart, Link2, UserPlus, X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
-import { ProgressRing } from '@/components/ui/progress-ring';
-import { ProgressSquare } from '@/components/ui/progress-square';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
-import { DiscLabel } from '@/components/workout/disc-label';
 import { exKey } from '@/components/workout/exercise-carousel';
-import { ExerciseTile } from '@/components/workout/exercise-tile';
 import { MergeList } from '@/components/workout/merge-list';
-import { RoundsBar } from '@/components/workout/rounds-bar';
-import { VideoClip } from '@/components/workout/video-clip';
 import { WorkoutCard } from '@/components/workout/workout-card';
+import { PlayerView, type PlayerControls } from '@/components/workout/player-view';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
 import { STAGE_COPY } from '@/lib/api';
-import { clock } from '@/lib/format';
 import { grid } from '@/lib/grid';
+import { toHex, useColor } from '@/lib/theme';
 import { EASE_DRAWER } from '@/lib/motion';
 import { upcomingDays } from '@/lib/plan';
 import { buildSequence, workoutMinutes } from '@/lib/sequence';
 import type { Workout } from '@/lib/types';
 import { arrive, land, MS, press, sound, travel, useBeats, type Beat } from './beats';
 import type { Demo } from './demo';
-import { DarkApp, Phone, PageSheet, Push, SCREEN_H, SCREEN_W } from './phone';
+import { DarkApp, INSETS, Phone, PageSheet, Push, SCREEN_H, SCREEN_W } from './phone';
 import { Reel, reelHeight, TapRipple, type Post } from './parts';
 
 export interface SlideProps {
@@ -75,6 +69,17 @@ const fadeRise = (p: SharedValue<number>, dy = 16) => {
 /** A press on something in the phone: a slight give, then back. */
 function usePressStyle(p: SharedValue<number>, depth = 0.03) {
   return useAnimatedStyle(() => ({ transform: [{ scale: 1 - p.value * depth }] }));
+}
+
+/** A tap landing on the middle of the element it sits in (a button). */
+function CenterRipple({ p }: { p: SharedValue<number> }) {
+  return (
+    <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+      <View className="size-12">
+        <TapRipple p={p} x={24} y={24} />
+      </View>
+    </View>
+  );
 }
 
 /* ───────────── The app's Home, drawn by its own parts ───────────── */
@@ -152,6 +157,8 @@ function IntroWorkoutPage({
   );
   const zero = useSharedValue(0);
   const s = swipe ?? zero;
+  const bg = toHex(useColor('background'));
+  const edgeA = useAnimatedStyle(() => ({ opacity: interpolate(scroll.value * maxY.value * upTo, [0, 24], [0, 1], 'clamp') }));
   useAnimatedReaction(
     () => s.value * step,
     (x) => scrollTo(carouselRef, x, 0, false),
@@ -162,12 +169,12 @@ function IntroWorkoutPage({
         ref={pageRef}
         scrollEnabled={false}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 20 + 120 }}
+        contentContainerStyle={{ paddingBottom: INSETS.bottom + 120 }}
         onContentSizeChange={(_, ch) => (maxY.value = Math.max(0, ch - SCREEN_H))}
       >
         <WorkoutPageContent
           workout={workout}
-          top={48}
+          top={INSETS.top}
           playing={playing}
           onPlaying={noop}
           onInfo={noop}
@@ -180,6 +187,10 @@ function IntroWorkoutPage({
           stills={stills}
         />
       </Animated.ScrollView>
+      {/* iOS blurs what scrolls up under the status bar (its scroll edge effect); a soft fade stands in for it. */}
+      <Animated.View pointerEvents="none" className="absolute inset-x-0 top-0" style={[{ height: INSETS.top + 16 }, edgeA]}>
+        <LinearGradient colors={[bg, `${bg}D9`, `${bg}00`]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
+      </Animated.View>
       <WorkoutPageBar workout={workout} onEdit={noop} onStart={noop} />
     </View>
   );
@@ -313,7 +324,7 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
   const home = (
     <View className="flex-1">
       <IntroHome workouts={[demo.warmup, demo.stretch]} active={false} />
-      <TapRipple p={tapTab!} x={SCREEN_W / 2} y={SCREEN_H - 24 - 28} />
+      <TapRipple p={tapTab!} x={SCREEN_W / 2} y={TAB_SAVE_Y} />
     </View>
   );
 
@@ -352,17 +363,19 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
               <BottomBar>
                 <Animated.View style={saveA}>
                   <ActionButton icon={Link2} label="Save workout" onPress={noop} />
+                  <CenterRipple p={tapSave!} />
                 </Animated.View>
               </BottomBar>
             </Animated.View>
             <TapRipple p={tapPaste!} x={SCREEN_W - 20 - 20 - 24} y={PASTE_Y} />
-            <TapRipple p={tapSave!} x={SCREEN_W / 2} y={SCREEN_H - 58 - 20 - 16 - 28} />
           </View>
         </PageSheet>
       </Phone>
     </Stage>
   );
 }
+/** Centre of the tab bar's Save workout button (it sits on the home indicator's inset, as FloatingTabBar places it). */
+const TAB_SAVE_Y = SCREEN_H - (Math.max(INSETS.bottom, 12) + 4) - 28;
 /** Centre of the Paste button inside the sheet (header, the tile's icon, title, line, then the field). */
 const PASTE_Y = 32 + 44 + 12 + 20 + 44 + 16 + 72 + 8 + 66 + 16 + 24;
 
@@ -410,28 +423,33 @@ export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
   );
 }
 
-/* ───────────── 4. Press play: the player's video view, a swipe to the big timer, Samantha counts 5 to 1 ───────────── */
+/* ───────────── 4. Press play: the player's video view, a swipe to the big timer, Samantha counts 3 to 1 ───────────── */
 
-/** The scene joins a rest with 6 s left; Samantha counts the last 3 and says "go" as the timed move starts. */
-const REST_SEC = 20;
+/** The scene joins the rest before Curl Hold with 6 s left; Samantha counts the last 3 and says "go" as the move starts. */
 const JOIN_LEFT = 6;
-const MOVE_SEC = 30;
+/** Workout time already on the clock when the scene joins (two moves in). */
+const ELAPSED_SEC = 84;
 
 export function PlayerSlide({ active, w, h, demo }: SlideProps) {
-  const [phoneIn, swipe] = useValues(2) as SharedValue<number>[];
+  const [phoneIn] = useValues(1) as SharedValue<number>[];
   const workout = demo.dumbbell;
   const steps = useMemo(() => buildSequence(workout), [workout]);
   const exercise = workout.blocks[0]!.exercises[2]!;
   const moveIx = Math.max(
-    0,
+    1,
     steps.findIndex((s) => s.kind === 'work' && s.exercise.id === exercise.id),
   );
+  const restIx = moveIx - 1;
+  const restSec = steps[restIx]?.durationSec ?? 20;
+  const moveSec = steps[moveIx]?.durationSec ?? 30;
   // The clock: the rest joined with 6 s left, then the timed move.
   const [t0, setT0] = useState<number | null>(null);
   const [now, setNow] = useState(0);
+  const [view, setView] = useState(0);
   useEffect(() => {
     if (!active) {
       setT0(null);
+      setView(0);
       return;
     }
     const start = Date.now();
@@ -442,115 +460,45 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   }, [active]);
   const restEnds = (t0 ?? 0) + JOIN_LEFT * 1000;
   const resting = t0 == null || now < restEnds;
-  const remaining = t0 == null ? JOIN_LEFT : resting ? Math.max(0, (restEnds - now) / 1000) : Math.max(0, MOVE_SEC - (now - restEnds) / 1000);
-  const total = resting ? REST_SEC : MOVE_SEC;
-  const progress = 1 - remaining / total;
-  const endsAt = t0 == null ? null : resting ? restEnds : restEnds + MOVE_SEC * 1000;
-  const timerKey = `${resting ? 'rest' : 'work'}-${t0 ?? 0}`;
-  const color = resting ? 'violet' : 'accent';
+  const remaining = t0 == null ? JOIN_LEFT : resting ? Math.max(0, (restEnds - now) / 1000) : Math.max(0, moveSec - (now - restEnds) / 1000);
+  const index = resting ? restIx : moveIx;
+  // The app's own player screen, fed the moment the scene shows (a rest, then the move it leads into).
+  const p: PlayerControls = {
+    steps,
+    index,
+    step: steps[index],
+    phase: 'running',
+    paused: !active,
+    remaining,
+    phaseTotal: resting ? restSec : moveSec,
+    timerEndsAt: t0 == null ? null : resting ? restEnds : restEnds + moveSec * 1000,
+    timerRev: (t0 ?? 0) + (resting ? 0 : 1),
+    repElapsed: 0,
+    elapsed: ELAPSED_SEC + (t0 == null ? 0 : (now - t0) / 1000),
+    workDone: 2,
+    next: noop,
+    prev: noop,
+    togglePause: noop,
+    addTime: noop,
+    goNow: noop,
+  };
 
   const beats: Beat[] = [
     [0, () => arrive(phoneIn!, MS.focal)],
     // Two views of one move: the coach's clip, then a swipe to the big timer.
-    [1900, () => ((swipe!.value = withTiming(1, { duration: 620, easing: EASE_DRAWER })))],
+    [1900, () => setView(1)],
     // Samantha counts 3, 2, 1 (her 5-to-1 take from "three"), the bleeps under her,
     // then the start beep and her "go" as the move begins.
     [(JOIN_LEFT - 3) * 1000, () => (sound('count', 1, 2), sound('countTicks', 0.55, 2))],
     [JOIN_LEFT * 1000, () => (sound('go'), sound('sayGo'))],
   ];
-  const stage = useBeats(active, [phoneIn!, swipe!], beats);
-  const pagerA = useAnimatedStyle(() => ({ transform: [{ translateX: -swipe!.value * SCREEN_W }] }));
-  const dotA = useAnimatedStyle(() => ({ width: 8 + 24 * (1 - swipe!.value) }));
-  const dotB = useAnimatedStyle(() => ({ width: 8 + 24 * swipe!.value }));
-
-  const title = resting ? 'Rest' : exercise.name;
-  const meta = resting ? `Next: ${exercise.name}` : 'Round 1 of 3';
-  const time = (size: number) => (
-    <>
-      <AppText variant="number" className="text-white" style={{ fontSize: g4(size * 0.3), lineHeight: g4(size * 0.36), fontVariant: ['tabular-nums'] }}>
-        {clock(Math.ceil(remaining))}
-      </AppText>
-      {size > 120 ? <DiscLabel size={size} text={resting ? 'Rest' : 'Work'} tight={false} /> : null}
-    </>
-  );
-  const main = (size: number, icon: number) => (
-    <View className="items-center justify-center rounded-full bg-accent" style={{ width: size, height: size }}>
-      <Icon icon={Pause} size={icon} color="accent-foreground" />
-    </View>
-  );
-  const clip = (props: { width?: number; height?: number; className?: string }) => <VideoClip uri={demo.dumbbellVideo} clip={exercise.clip} paused={!active} {...props} />;
+  const stage = useBeats(active, [phoneIn!], beats);
 
   return (
     <Stage opacity={stage}>
       {/* The player is always dark, as in the app. */}
       <Phone w={w} h={h} p={phoneIn}>
-        <View className="flex-1 bg-background pb-4" style={{ paddingTop: 48 }}>
-          <View className="flex-row items-center justify-between px-5">
-            <RoundButton icon={X} label="End workout" tone="ghost" size={48} />
-            <View className="items-center">
-              <AppText variant="overline">Circuit</AppText>
-              <AppText variant="label">3 / 9</AppText>
-            </View>
-            <ClockPill text="1:24" />
-          </View>
-          <RoundsBar steps={steps} index={moveIx} />
-          <View className="flex-1 overflow-hidden">
-            <Animated.View className="flex-1 flex-row" style={[{ width: SCREEN_W * 2 }, pagerA]}>
-              {/* Video view: the clip fills the screen, compact controls under it. */}
-              <View style={{ width: SCREEN_W }} className="flex-1 gap-3 px-4 pt-3">
-                <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">{clip({ className: 'flex-1 rounded-[32px]' })}</View>
-                <ExerciseTile
-                  title={title}
-                  meta={meta}
-                  equipment={exercise.equipment}
-                  aside={
-                    <ProgressSquare size={88} radius={36} stroke={8} progress={progress} color={color} stepMs={120} endsAt={endsAt} timerKey={timerKey}>
-                      {time(88)}
-                    </ProgressSquare>
-                  }
-                  footer={
-                    <View className="flex-row items-center justify-between px-4">
-                      <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} />
-                      {main(72, 32)}
-                      <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} />
-                    </View>
-                  }
-                />
-              </View>
-              {/* Controls view: the big timer, the clip shrunk beside the name. */}
-              <View style={{ width: SCREEN_W }} className="flex-1 px-5 pt-4">
-                <View className="flex-1 items-center justify-center">
-                  <ProgressRing size={232} stroke={24} progress={progress} color={color} stepMs={120} endsAt={endsAt} timerKey={timerKey}>
-                    {time(232)}
-                  </ProgressRing>
-                </View>
-                <ExerciseTile
-                  className="mt-4"
-                  title={title}
-                  meta={meta}
-                  equipment={exercise.equipment}
-                  aside={
-                    <View>
-                      {clip({ width: 88, height: 88, className: 'rounded-3xl' })}
-                      <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
-                        <Icon icon={Maximize2} size={12} color="#FFFFFF" />
-                      </View>
-                    </View>
-                  }
-                />
-                <View className="flex-row items-center justify-between px-3 pt-4">
-                  <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={72} />
-                  {main(104, 44)}
-                  <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} />
-                </View>
-              </View>
-            </Animated.View>
-          </View>
-          <View className="flex-row justify-center gap-2 pt-3">
-            <Animated.View className="h-2 rounded-full bg-foreground" style={dotA} />
-            <Animated.View className="h-2 rounded-full bg-foreground/30" style={dotB} />
-          </View>
-        </View>
+        <PlayerView workout={workout} p={p} width={SCREEN_W} height={SCREEN_H} showVideo onEnd={noop} onHowTo={noop} view={view} />
       </Phone>
     </Stage>
   );
@@ -600,9 +548,9 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
       <BottomBar>
         <Animated.View style={btnA}>
           <ActionButton icon={Check} label={order.length < 2 ? 'Pick at least 2' : `Merge ${order.length} workouts · ${total} min`} isDisabled={order.length < 2} onPress={noop} />
+          <CenterRipple p={tapBtn!} />
         </Animated.View>
       </BottomBar>
-      <TapRipple p={tapBtn!} x={SCREEN_W / 2} y={SCREEN_H - 58 - 20 - 16 - 28} />
     </View>
   );
   return (

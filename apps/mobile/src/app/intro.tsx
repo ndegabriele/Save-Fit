@@ -26,7 +26,7 @@ const SLIDES: { title: string; body: string; stage: string; Scene: (p: SlideProp
   { title: 'Find a workout you love', body: 'Spot one on Instagram, TikTok, Facebook or YouTube Shorts.', stage: 'bg-cat-strength', Scene: FindSlide },
   { title: 'Paste it to save it', body: 'Tap Save workout and paste the link, or share the post straight to the app.', stage: 'bg-cat-core', Scene: SaveSlide },
   { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', stage: 'bg-cat-mixed', Scene: WorkoutSlide },
-  { title: 'Press play and follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', stage: 'bg-cat-hiit', Scene: PlayerSlide },
+  { title: 'Press play, follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', stage: 'bg-cat-hiit', Scene: PlayerSlide },
   { title: 'Mix and match coaches', body: 'Merge a warm-up, a circuit and a stretch into one session.', stage: 'bg-cat-cardio', Scene: MergeSlide },
   { title: 'Support the creators', body: 'Don’t forget to follow and support the people who make this wonderful content.', stage: 'bg-violet-soft', Scene: FollowSlide },
 ];
@@ -44,6 +44,10 @@ export default function Intro() {
   const [stage, setStage] = useState<{ w: number; h: number } | null>(null);
   // Pages are as tall as the pager (a horizontal scroll view doesn't stretch its pages on every platform).
   const [pageH, setPageH] = useState(0);
+  // Every caption gets the height of the tallest one, so the stage (and the phone in it) is the same
+  // size on every slide, whatever the text size setting.
+  const [capH, setCapH] = useState(0);
+  const onCaption = useCallback((hh: number) => setCapH((m) => Math.max(m, Math.ceil(hh))), []);
   const [muted, setMuted] = useState(false);
   // Hold the first scene a moment so the screen's own entrance finishes and the sounds are loaded.
   const [ready, setReady] = useState(false);
@@ -89,7 +93,7 @@ export default function Intro() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      <View className="h-16 flex-row items-center justify-between px-5">
+      <View className="h-12 flex-row items-center justify-between px-5">
         <RoundButton
           icon={muted ? VolumeOff : Volume2}
           tone="ghost"
@@ -116,14 +120,14 @@ export default function Intro() {
         {SLIDES.map((s, i) => (
           <View key={s.title} style={{ width: W, height: pageH }}>
             <View className={cn('mx-5 flex-1 overflow-hidden rounded-[32px]', s.stage)} onLayout={i === 0 ? measure : undefined}>
-              {stage && demo ? <s.Scene active={ready && index === i} w={stage.w} h={stage.h} demo={demo} /> : null}
+              {stage && demo && capH ? <s.Scene active={ready && index === i} w={stage.w} h={stage.h} demo={demo} /> : null}
             </View>
-            <Caption title={s.title} body={s.body} i={i} x={x} W={W} />
+            <Caption title={s.title} body={s.body} i={i} x={x} W={W} minHeight={capH} onHeight={onCaption} />
           </View>
         ))}
       </Animated.ScrollView>
 
-      <View className="gap-5 px-5 pt-4" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+      <View className="gap-4 px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
         <Dots x={x} W={W} />
         <ActionButton label={last ? 'Get started' : 'Next'} onPress={next} />
       </View>
@@ -131,8 +135,27 @@ export default function Intro() {
   );
 }
 
-/** Title and line under each stage. They trail the page a little as it slides (depth), and fade at the edges. */
-function Caption({ title, body, i, x, W }: { title: string; body: string; i: number; x: SharedValue<number>; W: number }) {
+/**
+ * Title and line under each stage, kept short so the phone above gets the room (Nick, 2026-12-04).
+ * They trail the page a little as it slides (depth), and fade at the edges.
+ */
+function Caption({
+  title,
+  body,
+  i,
+  x,
+  W,
+  minHeight,
+  onHeight,
+}: {
+  title: string;
+  body: string;
+  i: number;
+  x: SharedValue<number>;
+  W: number;
+  minHeight: number;
+  onHeight: (h: number) => void;
+}) {
   const a = useAnimatedStyle(() => {
     const d = (x.value - i * W) / W; // -1..1 around this page
     return {
@@ -141,13 +164,15 @@ function Caption({ title, body, i, x, W }: { title: string; body: string; i: num
     };
   });
   return (
-    <Animated.View className="h-44 gap-3 px-6 pt-6" style={a}>
-      <AppText variant="hero" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {title}
-      </AppText>
-      <AppText variant="body" className="text-muted" numberOfLines={3}>
-        {body}
-      </AppText>
+    <Animated.View style={[{ minHeight }, a]}>
+      <View className="gap-2 px-5 pt-5" onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
+        <AppText variant="display" className="text-[28px] leading-[32px]" numberOfLines={2}>
+          {title}
+        </AppText>
+        <AppText variant="body" className="text-muted">
+          {body}
+        </AppText>
+      </View>
     </Animated.View>
   );
 }

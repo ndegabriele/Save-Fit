@@ -44,7 +44,8 @@ export function CreatorAvatar({ creator, size = 32, className }: { creator: Crea
       {src ? (
         <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} onError={failed} />
       ) : (
-        <AppText className={cn('font-semibold', INKS[i])} style={{ fontSize: Math.round(size * 0.38) }}>
+        // Line height follows the size: the body text's fixed 24 pt line cut the tops off big initials.
+        <AppText className={cn('font-semibold', INKS[i])} style={{ fontSize: Math.round(size * 0.38), lineHeight: Math.round(size * 0.48) }} numberOfLines={1}>
           {initials(creator)}
         </AppText>
       )}
