@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { looksBlank, MAX_FRAMES, MAX_MARKS, playerTime, shotSpacing, shotsLine, snapSize, thinned } from '../player-shots.ts';
+import { looksBlank, markWaitMs, MAX_FRAMES, MAX_MARKS, MIN_SNAP_MS, playerTime, shotSpacing, shotsLine, SHOTS_RATE, snapSize, thinned } from '../player-shots.ts';
 
 test('the player’s time moves on between its reports only while it plays', () => {
   assert.equal(playerTime({ t: 4, at: 1000, playing: true }, 1600), 4.6);
   assert.equal(playerTime({ t: 4, at: 1000, playing: false }, 1600), 4);
   // A report from a moment in the future (clocks differ by a hair) never moves it back.
   assert.equal(playerTime({ t: 4, at: 1700, playing: true }, 1600), 4);
+  // At double speed it moves on twice as fast.
+  assert.equal(playerTime({ t: 4, at: 1000, playing: true, r: 2 }, 1600), 5.2);
+});
+
+test('marks are spaced in video time, so a faster video waits less between them, but never too little', () => {
+  assert.equal(markWaitMs(0.25, 1), 250);
+  assert.equal(markWaitMs(0.25, 2), 125);
+  assert.equal(markWaitMs(0.25, 4), MIN_SNAP_MS);
+  assert.equal(markWaitMs(0.5, 0.5), 500);
+  // YouTube's player plays at double speed for its stills; TikTok's has no speed control.
+  assert.deepEqual(SHOTS_RATE, { tiktok: 1, youtube: 2 });
 });
 
 test('snapshots that weigh what the empty box did are blank; a video’s are not', () => {
@@ -40,7 +51,8 @@ test('thinning keeps the first and last and spreads the rest evenly', () => {
 
 test('one line says how the take went', () => {
   assert.equal(
-    shotsLine({ frames: 29, marks: 118, reached: 29.4, duration: 31.2, why: 'to the end', markBytes: [2048, 3072, 1024], emptyBytes: 819 }),
-    '29 stills and 118 marks over 0:29 of 0:31, to the end; marks 1.0 KB to 3.0 KB, middle 2.0 KB (the empty box 0.8 KB)',
+    shotsLine({ frames: 29, marks: 118, reached: 29.4, duration: 31.2, rate: 1, why: 'to the end', snapMs: 34.6, markBytes: [2048, 3072, 1024], emptyBytes: 819 }),
+    '29 stills and 118 marks over 0:29 of 0:31, to the end; a snapshot took 35 ms; marks 1.0 KB to 3.0 KB, middle 2.0 KB (the empty box 0.8 KB)',
   );
+  assert.match(shotsLine({ frames: 16, marks: 64, reached: 16, duration: 16.2, rate: 2, why: 'to the end', snapMs: 40, markBytes: [2048], emptyBytes: 819 }), /over 0:16 of 0:16 at 2×, to the end/);
 });

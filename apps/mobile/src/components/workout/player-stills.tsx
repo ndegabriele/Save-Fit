@@ -5,7 +5,7 @@ import { Modal, PixelRatio, useWindowDimensions, View, type HostInstance } from 
 import { captureRef } from 'react-native-view-shot';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
-import { FRAME_W, looksBlank, MARK_W, MAX_FRAMES, MAX_MARKS, playerTime, shotSpacing, shotsLine, SHOTS_LIMIT_MS, snapSize, thinned } from '@/lib/player-shots';
+import { FRAME_W, looksBlank, MARK_W, markWaitMs, MAX_FRAMES, MAX_MARKS, playerTime, shotSpacing, shotsLine, SHOTS_LIMIT_MS, snapSize, thinned } from '@/lib/player-shots';
 import { officialName, officialSource, type OfficialVideo, type StreamMessage } from '@/lib/stream';
 
 /** A snapshot file on the phone, and where in the video it was taken. */
@@ -27,6 +27,8 @@ type Job = {
   video: OfficialVideo;
   /** A tall video (TikTok, a Short): the player is shaped like a phone's screen, otherwise like a TV's. */
   upright: boolean;
+  /** How fast to play it: the player may round it to a speed it has. */
+  rate: number;
   onProgress?: (t: number, d: number) => void;
   resolve: (shots: PlayerShots) => void;
   reject: (e: Error) => void;
@@ -72,11 +74,12 @@ const clockText = (t: number) => {
 export function usePlayerStills() {
   const [job, setJob] = useState<Job | null>(null);
   const take = useCallback(
-    (video: OfficialVideo, upright: boolean, onProgress?: (t: number, d: number) => void) =>
+    (video: OfficialVideo, { upright, rate = 1, onProgress }: { upright: boolean; rate?: number; onProgress?: (t: number, d: number) => void }) =>
       new Promise<PlayerShots>((resolve, reject) => {
         setJob({
           video,
           upright,
+          rate,
           onProgress,
           resolve: (shots) => {
             setJob(null);
@@ -100,11 +103,11 @@ function Snapshots({ job }: { job: Job }) {
   const source = useMemo(() => officialSource(job.video), [job.video]);
   const name = officialName(job.video);
   const [live, setLive] = useState(false);
-  const [shown, setShown] = useState({ t: 0, d: 0, stills: 0 });
+  const [shown, setShown] = useState({ t: 0, d: 0, r: 1, stills: 0 });
   const stop = useRef(false);
   const mounted = useRef(true);
   const started = useRef(false);
-  const clock = useRef({ t: 0, d: 0, at: 0, playing: false, ready: false, ended: false, error: null as string | null });
+  const clock = useRef({ t: 0, d: 0, at: 0, r: 1, playing: false, ready: false, ended: false, error: null as string | null });
 
   // As big as fits under the words: shaped like the video, in whole points.
   const roomW = screenW - 48;
@@ -123,6 +126,7 @@ function Snapshots({ job }: { job: Job }) {
       c.t = m.t;
       if (m.d) c.d = m.d;
       c.at = Date.now();
+      if (m.r && m.r > 0) c.r = m.r;
       c.playing = !m.paused || moved;
     } else if (m.type === 'event') {
       if (/^(state|onStateChange) 0$/.test(m.name)) c.ended = true;
@@ -141,9 +145,14 @@ function Snapshots({ job }: { job: Job }) {
     if (started.current) return;
     started.current = true;
     const made: string[] = [];
+    // How long snapshots take on this phone: that's what limits how fast a video can play for them.
+    const timing = { total: 0, count: 0 };
     const snap = async (px: number, quality: number) => {
       const size = snapSize({ width: boxW, height: boxH }, px, PixelRatio.get());
+      const began = Date.now();
       const uri = fileUri(await captureRef(box, { format: 'jpg', quality, result: 'tmpfile', ...size }));
+      timing.total += Date.now() - began;
+      timing.count += 1;
       made.push(uri);
       return uri;
     };
@@ -166,6 +175,7 @@ function Snapshots({ job }: { job: Job }) {
       }
       player.current?.send({ type: 'seek', t: 0 });
       player.current?.send({ type: 'play' });
+      if (job.rate !== 1) player.current?.send({ type: 'rate', r: job.rate });
       const asked = Date.now();
       while (!c.playing) {
         if (gone() || stop.current) throw new Error('stopped before the video played');
@@ -209,12 +219,12 @@ function Snapshots({ job }: { job: Job }) {
           nextFrame = t + spacing.frame;
         }
         last = t;
-        setShown({ t, d: c.d, stills: frames.length });
+        setShown({ t, d: c.d, r: c.r, stills: frames.length });
         if (Math.floor(t) !== second) {
           second = Math.floor(t);
           job.onProgress?.(t, c.d);
         }
-        const rest = spacing.mark * 1000 - (Date.now() - tickAt);
+        const rest = markWaitMs(spacing.mark, c.r) - (Date.now() - tickAt);
         if (rest > 0) await wait(rest);
       }
 
@@ -230,7 +240,7 @@ function Snapshots({ job }: { job: Job }) {
         duration: c.d || reached,
         reached,
         blank,
-        line: shotsLine({ frames: keptFrames.length, marks: keptMarks.length, reached, duration: c.d, why, markBytes, emptyBytes }),
+        line: shotsLine({ frames: keptFrames.length, marks: keptMarks.length, reached, duration: c.d, rate: c.r, why, snapMs: timing.count ? timing.total / timing.count : 0, markBytes, emptyBytes }),
       };
     };
 
@@ -266,7 +276,9 @@ function Snapshots({ job }: { job: Job }) {
           {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} /> : null}
         </View>
         <AppText variant="label" className="text-white/80" style={{ fontVariant: ['tabular-nums'] }}>
-          {shown.d ? `${clockText(shown.t)} of ${clockText(shown.d)} · ${shown.stills} ${shown.stills === 1 ? 'still' : 'stills'}` : `Starting ${name}’s player…`}
+          {shown.d
+            ? `${clockText(shown.t)} of ${clockText(shown.d)}${shown.r > 1.01 ? ` at ${Math.round(shown.r * 100) / 100}×` : ''} · ${shown.stills} ${shown.stills === 1 ? 'still' : 'stills'}`
+            : `Starting ${name}’s player…`}
         </AppText>
         <Button
           variant="secondary"

@@ -17,6 +17,7 @@ import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { PageReader } from '@/components/workout/page-reader';
 import { discardShots, usePlayerStills, type PlayerShots } from '@/components/workout/player-stills';
+import { SHOTS_RATE } from '@/lib/player-shots';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
@@ -304,7 +305,7 @@ export default function StreamTestScreen() {
     add(`Taking stills from ${name}’s player…`);
     const began = Date.now();
     try {
-      const got = await stills.take(video, video.platform === 'tiktok' || !!postUrl?.includes('/shorts/'));
+      const got = await stills.take(video, { upright: video.platform === 'tiktok' || !!postUrl?.includes('/shorts/'), rate: SHOTS_RATE[video.platform] });
       const secs = Math.round((Date.now() - began) / 1000);
       note({ shots: `${got.blank ? 'BLANK, ' : ''}${got.line}, in ${secs} s` });
       add(`Stills from ${name}’s player in ${secs} s: ${got.line}`);

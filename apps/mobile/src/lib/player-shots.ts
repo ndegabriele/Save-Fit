@@ -17,6 +17,13 @@ export const SHOTS_LIMIT_MS = 120_000;
 /** The most stills and marks sent (the server takes 40 stills and 400 marks). */
 export const MAX_FRAMES = 40;
 export const MAX_MARKS = 240;
+/**
+ * How fast each player plays the video for its stills. YouTube's documented player goes up to twice
+ * normal speed (its API rounds anything faster down to that); TikTok's has no speed control at all.
+ */
+export const SHOTS_RATE: Record<'tiktok' | 'youtube', number> = { tiktok: 1, youtube: 2 };
+/** Never snapshot more often than this, whatever the speed: each one holds up the phone's screen a moment. */
+export const MIN_SNAP_MS = 100;
 
 /** How far apart, in seconds of video, marks and stills are taken: further apart in a long video. */
 export function shotSpacing(duration: number): { mark: number; frame: number } {
@@ -31,10 +38,13 @@ export function thinned<T>(items: T[], max: number): T[] {
   return Array.from({ length: max }, (_, i) => items[Math.round((i * (items.length - 1)) / (max - 1))]!);
 }
 
-/** Where the player is now: its last report, moved on by the time since while it plays. */
-export function playerTime(c: { t: number; at: number; playing: boolean }, now: number): number {
-  return c.playing ? c.t + Math.max(0, now - c.at) / 1000 : c.t;
+/** Where the player is now: its last report, moved on by the time since while it plays, at its speed. */
+export function playerTime(c: { t: number; at: number; playing: boolean; r?: number }, now: number): number {
+  return c.playing ? c.t + ((c.r ?? 1) * Math.max(0, now - c.at)) / 1000 : c.t;
 }
+
+/** How long to wait, in real time, for the next mark: marks are spaced in video time, so a faster video waits less. */
+export const markWaitMs = (spacing: number, rate: number) => Math.max(MIN_SNAP_MS, (spacing * 1000) / Math.max(1, rate));
 
 /**
  * Whether the snapshots show nothing: iOS may draw a web page's video black. A snapshot of nothing
@@ -61,9 +71,13 @@ const clock = (t: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** "29 stills and 118 marks over 0:29 of 0:31, to the end; marks 1.9 to 3.4 KB (the empty box 0.8 KB)" */
-export function shotsLine(p: { frames: number; marks: number; reached: number; duration: number; why: string; markBytes: number[]; emptyBytes: number }): string {
+/**
+ * "29 stills and 118 marks over 0:29 of 0:31 at 2×, to the end; a snapshot took 35 ms; marks 1.9 to 3.4 KB
+ * (the empty box 0.8 KB)". How long a snapshot takes on the phone is what limits the speed.
+ */
+export function shotsLine(p: { frames: number; marks: number; reached: number; duration: number; rate: number; why: string; snapMs: number; markBytes: number[]; emptyBytes: number }): string {
   const sorted = [...p.markBytes].sort((a, b) => a - b);
   const sizes = sorted.length ? `marks ${kb(sorted[0]!)} to ${kb(sorted[sorted.length - 1]!)}, middle ${kb(sorted[Math.floor(sorted.length / 2)]!)}` : 'no marks';
-  return `${p.frames} stills and ${p.marks} marks over ${clock(p.reached)} of ${p.duration ? clock(p.duration) : 'unknown'}, ${p.why}; ${sizes} (the empty box ${kb(p.emptyBytes)})`;
+  const speed = Math.abs(p.rate - 1) < 0.01 ? '' : ` at ${Math.round(p.rate * 100) / 100}×`;
+  return `${p.frames} stills and ${p.marks} marks over ${clock(p.reached)} of ${p.duration ? clock(p.duration) : 'unknown'}${speed}, ${p.why}; a snapshot took ${Math.round(p.snapMs)} ms; ${sizes} (the empty box ${kb(p.emptyBytes)})`;
 }

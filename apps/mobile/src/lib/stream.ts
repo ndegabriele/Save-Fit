@@ -52,7 +52,8 @@ export type StreamCommand =
 export type StreamMessage =
   /** `src`: how the page plays it ('url' = a plain address our own player could also stream, 'blob', 'official'). */
   | { type: 'ready'; d: number; src: 'url' | 'blob' | 'none' | 'official'; url?: string | null; w?: number; h?: number }
-  | { type: 'time'; t: number; d: number; paused: boolean }
+  /** `r`: the speed it plays at, when the player says (YouTube's). */
+  | { type: 'time'; t: number; d: number; paused: boolean; r?: number }
   | { type: 'event'; name: string; t?: number; d?: number }
   | { type: 'still'; t: number; data: string }
   /** The site is asking about cookies and declining the optional ones by itself didn't work: only the person can answer now. */
@@ -809,7 +810,7 @@ setInterval(function () {
   // A clip that runs to the very end: start it again rather than stop on YouTube's end screen.
   if (clip && loop && state === 0) { player.seekTo(clip.start, true); player.playVideo(); }
   var n = Date.now();
-  if (n - last > 200) { last = n; send({ type: 'time', t: t, d: player.getDuration(), paused: !playing }); }
+  if (n - last > 200) { last = n; send({ type: 'time', t: t, d: player.getDuration(), paused: !playing, r: player.getPlaybackRate ? player.getPlaybackRate() : 1 }); }
 }, 50);
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>`;
 }
