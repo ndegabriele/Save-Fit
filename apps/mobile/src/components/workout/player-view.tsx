@@ -223,7 +223,8 @@ export function PlayerView({
   // CONTROLS VIEW: big timer and buttons; the video shrinks to a thumbnail next to the title
   // (on a tablet in landscape the video sits beside it instead).
   const controlsPage = (
-    <View style={{ width: paneW }} className="flex-1">
+    // Clipped so the sliding exercise tile never crosses into the video beside it on a tablet.
+    <View style={{ width: paneW }} className="flex-1 overflow-hidden">
       <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
         {/* Timer / reps with its action row as one group, centred in the space above the exercise tile.
               The row keeps its height even when empty, so the timer never moves. */}
@@ -255,7 +256,7 @@ export function PlayerView({
               where that page has the timer. Fixed height, so long titles or tags never move the timer. */}
         <ExerciseTile
           className="mt-6"
-          stepKey={step?.key}
+          stepIndex={p.index}
           title={title}
           meta={meta}
           equipment={gear}
@@ -337,7 +338,7 @@ export function PlayerView({
                 <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" />
               </View>
               <ExerciseTile
-                stepKey={step?.key}
+                stepIndex={p.index}
                 title={title}
                 meta={meta}
                 equipment={gear}
