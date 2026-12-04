@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { uid } from './id';
 import { keepFile } from './local-files';
-import { instagramEmbedData, instagramEmbedUrl, tiktokPageData, type PostData, type TikTokPage } from './post-data';
+import { instagramEmbedData, instagramEmbedUrl, moreYouTube, tiktokPageData, youtubeOEmbedData, youtubePageData, type PostData, type TikTokPage, type YouTubePage } from './post-data';
 import { captionFromHtml, imageFromHtml } from './stream';
 
 /**
@@ -13,11 +13,14 @@ import { captionFromHtml, imageFromHtml } from './stream';
 
 /** Pages answer the phone as they would Safari on an iPhone: some send an empty page to anything else. */
 const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-const PAGE_HEADERS = { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-GB,en;q=0.9', 'User-Agent': SAFARI };
+/** YouTube sends a phone its mobile site, which holds its data in another form: it gets asked as Safari on a Mac. */
+const DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
+const PAGE_HEADERS = { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-GB,en;q=0.9' };
 
-export async function fetchPage(url: string): Promise<{ status: number; html: string }> {
-  const res = await fetch(url, { headers: PAGE_HEADERS });
-  return { status: res.status, html: await res.text() };
+/** A page as the phone gets it, with the address it ended at (after any redirects). */
+export async function fetchPage(url: string, agent = SAFARI): Promise<{ status: number; html: string; url: string }> {
+  const res = await fetch(url, { headers: { ...PAGE_HEADERS, 'User-Agent': agent } });
+  return { status: res.status, html: await res.text(), url: res.url || url };
 }
 
 /** "312 KB" */
@@ -83,14 +86,65 @@ export async function readInstagramEmbed(code: string): Promise<{ data: PostData
   }
 }
 
+/** "title, description 412 characters, coach picture, a cover, 16 s, by @coachsam" */
+export function describeYouTube(p: YouTubePage | null): string {
+  if (!p) return 'nothing';
+  const parts = [
+    p.title ? 'title' : 'no title',
+    p.description ? `description ${p.description.length} characters` : 'no description',
+    p.avatar ? 'coach picture' : 'no coach picture',
+    p.cover ? 'a cover' : null,
+    p.duration ? `${p.duration} s` : null,
+    p.handle ? `by @${p.handle}` : p.author ? `by ${p.author}` : null,
+  ];
+  return parts.filter(Boolean).join(', ');
+}
+
+/** In Europe YouTube may answer with its cookie question instead of the page. */
+const consentNote = (url: string) => (/consent\.(youtube|google)\./.test(url) ? ', ended at YouTube’s cookie question' : '');
+
+/**
+ * A YouTube video's details, read on the phone the way a link preview reads them: YouTube's public embed
+ * info (title, channel, cover), then the video's page for the full description and the channel's picture.
+ * The line says what each gave.
+ */
+export async function readYouTube(id: string, link?: string | null): Promise<{ page: YouTubePage | null; line: string }> {
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const lines: string[] = [];
+  let embed: YouTubePage | null = null;
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watch)}&format=json`, { headers: { 'User-Agent': DESKTOP } });
+    embed = res.ok ? youtubeOEmbedData(await res.json()) : null;
+    lines.push(`embed info ${res.status}: ${describeYouTube(embed)}`);
+  } catch (e) {
+    lines.push(`embed info couldn’t load: ${(e as Error).message}`);
+  }
+  // The watch page names the channel beside the video; a Short's own page is tried when it says less.
+  let page: YouTubePage | null = null;
+  const pages = [watch, ...(link && /\/shorts\//.test(link) ? [`https://www.youtube.com/shorts/${id}`] : [])];
+  for (const url of pages) {
+    const which = url.includes('/shorts/') ? 'Shorts page' : 'watch page';
+    try {
+      const got = await fetchPage(url, DESKTOP);
+      const read = youtubePageData(got.html);
+      page = moreYouTube(page, read);
+      lines.push(`${which} ${got.status}, ${kb(got.html)}${consentNote(got.url)}: ${describeYouTube(read)}`);
+    } catch (e) {
+      lines.push(`${which} couldn’t load: ${(e as Error).message}`);
+    }
+    if (page?.description && page.avatar) break;
+  }
+  return { page: moreYouTube(page, embed), line: lines.join('; ') };
+}
+
 /**
  * The coach's picture from their profile page, as a link preview shows it: the last place to look
  * when the post's own page didn't show it.
  */
-export async function profilePicture(platform: 'instagram' | 'tiktok', handle: string): Promise<{ url: string | null; line: string }> {
-  const page = platform === 'instagram' ? `https://www.instagram.com/${handle}/` : `https://www.tiktok.com/@${handle}`;
+export async function profilePicture(platform: 'instagram' | 'tiktok' | 'youtube', handle: string): Promise<{ url: string | null; line: string }> {
+  const page = platform === 'instagram' ? `https://www.instagram.com/${handle}/` : platform === 'tiktok' ? `https://www.tiktok.com/@${handle}` : `https://www.youtube.com/@${handle}`;
   try {
-    const { status, html } = await fetchPage(page);
+    const { status, html } = await fetchPage(page, platform === 'youtube' ? DESKTOP : SAFARI);
     const url = (platform === 'tiktok' ? tiktokPageData(html)?.avatar : null) ?? imageFromHtml(html);
     return { url, line: `${status}, ${kb(html)}, ${url ? 'a picture' : 'no picture'}` };
   } catch (e) {
@@ -98,11 +152,24 @@ export async function profilePicture(platform: 'instagram' | 'tiktok', handle: s
   }
 }
 
-/** A picture from the web as a JPEG file in the cache, at most `width` px wide: what the server reads. */
-export async function jpegFromWeb(url: string, width: number, compress = 0.7): Promise<string> {
+/**
+ * A picture from the web as a JPEG file in the cache, at most `width` px wide: what the server reads.
+ * `upright` keeps only its middle, as tall as a phone's screen is to its width: a YouTube Short's cover
+ * comes as a wide picture with black bars either side of the video.
+ */
+export async function jpegFromWeb(url: string, width: number, compress = 0.7, upright = false): Promise<string> {
   const file = await File.downloadFileAsync(url, new File(Paths.cache, `web-${uid()}`), { idempotent: true, headers: { 'User-Agent': SAFARI } });
   try {
-    const image = await ImageManipulator.manipulate(file.uri).resize({ width }).renderAsync();
+    let edit = ImageManipulator.manipulate(file.uri);
+    let wide = width;
+    if (upright) {
+      const full = await ImageManipulator.manipulate(file.uri).renderAsync();
+      const w = Math.min(full.width, Math.round((full.height * 9) / 16));
+      if (w < full.width) edit = edit.crop({ originX: Math.round((full.width - w) / 2), originY: 0, width: w, height: full.height });
+      wide = Math.min(width, w);
+      full.release();
+    }
+    const image = await edit.resize({ width: wide }).renderAsync();
     return (await image.saveAsync({ format: SaveFormat.JPEG, compress })).uri;
   } finally {
     try {
@@ -114,6 +181,6 @@ export async function jpegFromWeb(url: string, width: number, compress = 0.7): P
 }
 
 /** Keeps a picture from the web on the phone for good (a cover, a coach's picture), as a JPEG. */
-export async function keepPicture(url: string, folder: 'covers' | 'avatars', width: number): Promise<string> {
-  return keepFile(await jpegFromWeb(url, width, 0.85), folder, `${uid()}.jpg`);
+export async function keepPicture(url: string, folder: 'covers' | 'avatars', width: number, upright = false): Promise<string> {
+  return keepFile(await jpegFromWeb(url, width, 0.85, upright), folder, `${uid()}.jpg`);
 }

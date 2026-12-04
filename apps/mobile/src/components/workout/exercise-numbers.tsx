@@ -10,6 +10,7 @@ import { ClipTrimmer } from '@/components/workout/clip-trimmer';
 import { VideoClip } from '@/components/workout/video-clip';
 import { WorkStepper } from '@/components/workout/work-stepper';
 import { shortDuration } from '@/lib/format';
+import { officialName, officialOf } from '@/lib/stream';
 import type { Exercise } from '@/lib/types';
 
 const CLIP_W = 120;
@@ -22,6 +23,7 @@ const CLIP_H = 212; // 9:16, the shape of a reel
  */
 export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: string | null; onChange: (p: Partial<Exercise>) => void }) {
   const [trimming, setTrimming] = useState(false);
+  const official = officialOf(video);
   return (
     <View className="gap-3">
       <Tabs value={ex.mode} onValueChange={(v) => onChange({ mode: v as Exercise['mode'] })}>
@@ -58,7 +60,7 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
       {!ex.clip ? (
         <View className="flex-row items-center gap-3">
           <AppText variant="caption" className="flex-1">
-            No clip for this one: the video didn’t show it on its own.
+            {official ? `No clip yet: ${officialName(official)} doesn’t let the app see its video, so pick this move’s clip.` : 'No clip for this one: the video didn’t show it on its own.'}
           </AppText>
           {video ? (
             <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Pick a clip for ${ex.name} from the video`}>

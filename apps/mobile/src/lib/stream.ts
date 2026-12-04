@@ -31,7 +31,8 @@ export type StreamSource =
   | { platform: 'tiktok'; driver: 'generic'; id: string; url: string }
   /** A TikTok photo post: pictures with music, no video for any player (its pictures come from its page's data). */
   | { platform: 'tiktok'; driver: 'photos'; id: string; url: string }
-  | { platform: 'youtube'; driver: 'youtube'; id: string }
+  /** `bare`: without YouTube's own controls, under a clip player or trimmer of ours. */
+  | { platform: 'youtube'; driver: 'youtube'; id: string; bare?: boolean }
   | { platform: 'web'; driver: 'generic'; url: string };
 
 export type StreamCommand =
@@ -775,14 +776,15 @@ const PAGE_HEAD = `<!doctype html><html><head><meta name="viewport" content="wid
 const SEND = `var send = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };`;
 
 /** Our own page holding YouTube's official IFrame player, driven only through its documented API. */
-export function youtubePage(id: string): string {
+export function youtubePage(id: string, bare = false): string {
+  const vars = bare ? '{ playsinline: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, origin: location.origin }' : '{ playsinline: 1, mute: 1, controls: 1, rel: 0, origin: location.origin }';
   return `${PAGE_HEAD}<div id="p"></div><script>
 ${SEND}
 var player = null, clip = null, loop = false, last = 0;
 window.onYouTubeIframeAPIReady = function () {
   player = new YT.Player('p', {
     videoId: ${JSON.stringify(id)}, width: '100%', height: '100%',
-    playerVars: { playsinline: 1, mute: 1, controls: 1, rel: 0, origin: location.origin },
+    playerVars: ${vars},
     events: {
       onReady: function () { send({ type: 'ready', d: player.getDuration(), src: 'official' }); },
       onStateChange: function (e) { send({ type: 'event', name: 'state ' + e.data, t: player.getCurrentTime(), d: player.getDuration() }); },
@@ -802,8 +804,10 @@ window.__sf = { cmd: function (c) {
 } };
 setInterval(function () {
   if (!player || !player.getCurrentTime) { return; }
-  var t = player.getCurrentTime(), playing = player.getPlayerState() === 1;
+  var t = player.getCurrentTime(), state = player.getPlayerState(), playing = state === 1;
   if (clip && loop && playing && (t >= clip.end - 0.05 || t < clip.start - 0.5)) { player.seekTo(clip.start, true); }
+  // A clip that runs to the very end: start it again rather than stop on YouTube's end screen.
+  if (clip && loop && state === 0) { player.seekTo(clip.start, true); player.playVideo(); }
   var n = Date.now();
   if (n - last > 200) { last = n; send({ type: 'time', t: t, d: player.getDuration(), paused: !playing }); }
 }, 50);
@@ -815,6 +819,10 @@ export function tiktokPage(id: string, bare = false): string {
   return `${PAGE_HEAD}<iframe id="p" src="${tiktokPlayerUrl(id, bare)}" allow="autoplay; encrypted-media; fullscreen"></iframe><script>
 ${SEND}
 var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 0, paused = true, last = 0, jumping = false;
+// TikTok's player shows its "More videos on TikTok" panel whenever it pauses, so a muted clip loops
+// without pausing, and the player is started again if it stops while it should be playing. With its own
+// controls showing, a pause may be the person's, so only its end starts it again.
+var muted = true, wanted = false, bare = ${bare ? 'true' : 'false'};
 var began = Date.now(), ready = false, timed = false, other = 0;
 var post = function (type, value) { frame.contentWindow.postMessage({ type: type, value: value, 'x-tiktok-player': true }, '*'); };
 var secs = function () { return ((Date.now() - began) / 1000).toFixed(1) + ' s'; };
@@ -834,12 +842,17 @@ window.addEventListener('message', function (e) {
     t = (m.value && m.value.currentTime) || 0;
     d = (m.value && m.value.duration) || d;
     if (clip && loop && !jumping && (t >= clip.end - 0.05 || t < clip.start - 0.5)) {
-      // Pause, jump, then play: jumping while it plays lets the sound drift.
       jumping = true;
-      post('pause');
-      post('seekTo', clip.start);
-      setTimeout(function () { post('play'); }, 250);
-      setTimeout(function () { jumping = false; }, 1200);
+      if (muted) {
+        post('seekTo', clip.start);
+        setTimeout(function () { jumping = false; }, 800);
+      } else {
+        // With sound, pause, jump, then play: jumping while it plays lets the sound drift.
+        post('pause');
+        post('seekTo', clip.start);
+        setTimeout(function () { post('play'); }, 250);
+        setTimeout(function () { jumping = false; }, 1200);
+      }
     }
     var n = Date.now();
     if (n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused }); }
@@ -847,15 +860,23 @@ window.addEventListener('message', function (e) {
   }
   if (m.type === 'onPlayerReady') { ready = true; send({ type: 'log', message: "TikTok's player is ready after " + secs() }); send({ type: 'ready', d: d, src: 'official' }); }
   if (m.type === 'onPlayerError' || m.type === 'onError') { send({ type: 'error', message: "TikTok's player reported an error: " + JSON.stringify(m.value) }); return; }
-  if (m.type === 'onStateChange') { paused = m.value !== 1; if (jumping) { return; } }
+  if (m.type === 'onStateChange') {
+    paused = m.value !== 1;
+    if (jumping) { return; }
+    // It ended, or stopped by itself, while it should be playing: back to the clip and on.
+    if (wanted && (m.value === 0 || (bare && m.value === 2))) {
+      if (clip && loop) { post('seekTo', clip.start); }
+      post('play');
+    }
+  }
   send({ type: 'event', name: m.type + (m.value !== undefined ? ' ' + JSON.stringify(m.value) : ''), t: t, d: d });
 });
 window.__sf = { cmd: function (c) {
-  if (c.type === 'play' || c.type === 'start') { post('play'); }
-  else if (c.type === 'pause') { post('pause'); }
+  if (c.type === 'play' || c.type === 'start') { wanted = true; post('play'); }
+  else if (c.type === 'pause') { wanted = false; post('pause'); }
   else if (c.type === 'seek') { post('seekTo', c.t); }
   else if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (clip) { post('seekTo', clip.start); } }
-  else if (c.type === 'mute') { post(c.on ? 'mute' : 'unMute'); }
+  else if (c.type === 'mute') { muted = !!c.on; post(c.on ? 'mute' : 'unMute'); }
   else if (c.type === 'still') { send({ type: 'error', message: 'No stills from the official TikTok player' }); }
   else if (c.type === 'rate') { send({ type: 'error', message: 'The TikTok player has no speed control' }); }
 } };
@@ -874,16 +895,44 @@ export function commandScript(c: StreamCommand): string {
 export const TIKTOK_URI = 'tiktok:';
 export const tiktokUri = (id: string) => `${TIKTOK_URI}${id}`;
 export const tiktokIdOf = (uri: string | null | undefined): string | null => (uri?.startsWith(TIKTOK_URI) ? uri.slice(TIKTOK_URI.length) || null : null);
+/** The same for YouTube: its official player plays it. */
+export const YOUTUBE_URI = 'youtube:';
+export const youtubeUri = (id: string) => `${YOUTUBE_URI}${id}`;
+
+export type OfficialVideo = { platform: 'tiktok' | 'youtube'; id: string };
+/** The official player a stand-in plays in (TikTok's or YouTube's), or null for any other video. */
+export function officialOf(uri: string | null | undefined): OfficialVideo | null {
+  const tiktok = tiktokIdOf(uri);
+  if (tiktok) return { platform: 'tiktok', id: tiktok };
+  const youtube = uri?.startsWith(YOUTUBE_URI) ? uri.slice(YOUTUBE_URI.length) : '';
+  return youtube ? { platform: 'youtube', id: youtube } : null;
+}
+/** That official player without its own controls, under a clip player or trimmer of ours. */
+export const officialSource = (v: OfficialVideo): StreamSource =>
+  v.platform === 'tiktok' ? { platform: 'tiktok', driver: 'tiktok', id: v.id, bare: true } : { platform: 'youtube', driver: 'youtube', id: v.id, bare: true };
+export const officialName = (v: OfficialVideo) => (v.platform === 'tiktok' ? 'TikTok' : 'YouTube');
+
+/** The video id in a YouTube address (watch?v=, youtu.be/, /shorts/, /embed/, /live/), or null. */
+export function youtubeId(link: string | null | undefined): string | null {
+  const s = link ? streamSource(link) : null;
+  return s?.platform === 'youtube' ? s.id : null;
+}
+
+/** A YouTube video's address as a workout keeps it: a Short stays a Short, anything else is a watch page. */
+export function youtubePostUrl(id: string, link?: string | null): string {
+  return link && /\/shorts\//.test(link) ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`;
+}
 
 /** Whether a streamed source is a carousel with videos: each of them is found and plays on its own. */
 export const hasItemVideos = (source: Source | null | undefined): boolean => Boolean(source?.items?.some((i) => i.kind === 'video'));
 
 /**
- * The post a streamed source plays from, or null for a video of ours, a TikTok (its player needs no
- * finding), or a post of pictures only (a photo post, a carousel of photos), which has no video to find.
+ * The post a streamed source plays from, or null for a video of ours, a TikTok or YouTube video (their
+ * official players need no finding), or a post of pictures only (a photo post, a carousel of photos),
+ * which has no video to find.
  */
 export function postToFind(source: Source | null | undefined): string | null {
-  if (!source?.streamed || !source.url || tiktokId(source.url) || tiktokPhotoId(source.url)) return null;
+  if (!source?.streamed || !source.url || tiktokId(source.url) || tiktokPhotoId(source.url) || youtubeId(source.url)) return null;
   if (source.items?.length && !hasItemVideos(source)) return null;
   return source.url;
 }
@@ -910,6 +959,8 @@ export function withStreamVideo(
   if (!source?.streamed || !source.url || (source.items?.length && !hasItemVideos(source))) return source;
   const id = tiktokId(source.url);
   if (id) return { ...source, videoUrl: tiktokUri(id) };
+  const youtube = youtubeId(source.url);
+  if (youtube) return { ...source, videoUrl: youtubeUri(youtube) };
   const address = addressOf(source.url);
   const items = hasItemVideos(source) ? itemsOf(source.url) : null;
   if (!address && !items) return source;

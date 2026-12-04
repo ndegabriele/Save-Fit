@@ -12,7 +12,7 @@ import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
-import { tiktokIdOf, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
+import { officialName, officialOf, officialSource, type OfficialVideo, type StreamCommand, type StreamMessage } from '@/lib/stream';
 import { useColor } from '@/lib/theme';
 
 type Clip = { start: number; end: number };
@@ -43,15 +43,15 @@ function fit(r: Clip | null, d: number): Clip {
  * Full-screen trimmer for one exercise's clip, after the iOS Photos trimmer: the clip loops on top,
  * the whole video's filmstrip sits below with a frame around the kept part. Dragging either end of
  * the frame pauses and shows that exact frame above; letting go loops the new clip again.
- * A streamed TikTok previews in TikTok's own player, which gives no filmstrip.
+ * A streamed TikTok or YouTube video previews in its own official player, which gives no filmstrip.
  */
 export function ClipTrimmer({ uri, clip, visible, onClose, onSave }: { uri: string; clip: Clip | null | undefined; visible: boolean; onClose: () => void; onSave: (clip: Clip) => void }) {
-  const tiktok = tiktokIdOf(uri);
+  const official = officialOf(uri);
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
       {visible ? (
-        tiktok ? (
-          <TikTokTrimmer id={tiktok} initial={clip ?? null} onClose={onClose} onSave={onSave} />
+        official ? (
+          <OfficialTrimmer video={official} initial={clip ?? null} onClose={onClose} onSave={onSave} />
         ) : (
           <NativeTrimmer uri={uri} initial={clip ?? null} onClose={onClose} onSave={onSave} />
         )
@@ -148,14 +148,17 @@ function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: 
 }
 
 /**
- * A streamed TikTok: TikTok only lets its own player play its videos, so the preview is that player
+ * A streamed TikTok or YouTube video: only its own player plays it, so the preview is that player
  * (muted, without its controls) driven by our handles. It gives no frames, so the strip is plain, and
- * it's told where to show at most a few times a second while a handle moves.
+ * it's told where to show at most a few times a second while a handle moves. It never pauses: TikTok's
+ * player covers itself with "More videos on TikTok" when it does.
  */
-function TikTokTrimmer({ id, initial, onClose, onSave }: TrimmerProps & { id: string }) {
+function OfficialTrimmer({ video, initial, onClose, onSave }: TrimmerProps & { video: OfficialVideo }) {
   const trim = useTrim(initial);
   const page = useRef<StreamPlayerHandle>(null);
-  const source = useMemo<StreamSource>(() => ({ platform: 'tiktok', driver: 'tiktok', id, bare: true }), [id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => officialSource(video), [video.platform, video.id]);
+  const name = officialName(video);
   const [duration, setDuration] = useState(0);
   const [now, setNow] = useState(initial?.start ?? 0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -215,7 +218,7 @@ function TikTokTrimmer({ id, initial, onClose, onSave }: TrimmerProps & { id: st
       duration={duration}
       now={now}
       thumbs={[]}
-      stripNote={problem ?? (duration ? 'TikTok’s player follows the handles' : 'Waiting for TikTok’s player…')}
+      stripNote={problem ?? (duration ? `${name} gives no film strip: its player follows the handles` : `Waiting for ${name}’s player…`)}
       preview={
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <StreamPlayer ref={page} source={source} onMessage={onMessage} />
@@ -223,7 +226,6 @@ function TikTokTrimmer({ id, initial, onClose, onSave }: TrimmerProps & { id: st
       }
       hold={(t) => {
         send({ type: 'clip', clip: null, loop: false });
-        send({ type: 'pause' });
         seekSoon(t);
       }}
       scrub={seekSoon}
@@ -358,22 +360,24 @@ function TrimFrame({
         </View>
       </View>
 
-      <View className="items-center pb-3 pt-4">
+      <View className="items-center gap-1 pb-3 pt-4">
         <AppText variant="label" className="text-white/90" style={{ fontVariant: ['tabular-nums'] }}>
           {range ? (dragging ? fmt(range[dragging]) : `${(range.end - range.start).toFixed(1)}s · ${fmt(range.start)} – ${fmt(range.end)}`) : 'Loading…'}
         </AppText>
+        {/* Without a film strip, its note sits here: inside the strip, the frame would cover it. */}
+        {!thumbs.length && stripNote ? (
+          <AppText variant="caption" className="px-4 text-center text-white/60" numberOfLines={2}>
+            {stripNote}
+          </AppText>
+        ) : null}
       </View>
 
       {/* Filmstrip of the whole video, the kept part framed, the rest dimmed. */}
       <View className="mx-4" style={{ height: STRIP_H + 8 }}>
         <View className="absolute flex-row items-center justify-center overflow-hidden rounded-[12px] bg-white/10" style={{ left: HANDLE_W, right: HANDLE_W, top: 4, height: STRIP_H }}>
-          {thumbs.length ? (
-            thumbs.map((t, i) => <Image key={i} source={t} style={{ width: trackW / FRAME_COUNT, height: STRIP_H }} contentFit="cover" />)
-          ) : stripNote ? (
-            <AppText variant="caption" className="px-4 text-center text-white/60" numberOfLines={2}>
-              {stripNote}
-            </AppText>
-          ) : null}
+          {thumbs.map((t, i) => (
+            <Image key={i} source={t} style={{ width: trackW / FRAME_COUNT, height: STRIP_H }} contentFit="cover" />
+          ))}
         </View>
         {range && duration ? (
           <>

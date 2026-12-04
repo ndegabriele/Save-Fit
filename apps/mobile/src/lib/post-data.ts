@@ -342,3 +342,116 @@ export function tiktokPageData(html: string): TikTokPage | null {
     return null;
   }
 }
+
+/** What a YouTube video's page says about it, as a link preview reads it. */
+export type YouTubePage = {
+  title: string | null;
+  description: string | null;
+  /** The channel's name, and its handle without the @. */
+  author: string | null;
+  handle: string | null;
+  avatar: string | null;
+  cover: string | null;
+  duration: number | null;
+};
+
+/** A JavaScript string's text: '\x7b\x22title\x22…' → '{"title"…'. */
+const jsText = (s: string) =>
+  s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\s\S])/g, (_, e: string) =>
+    e.length > 1 ? String.fromCharCode(parseInt(e.slice(1), 16)) : e === 'n' ? '\n' : e === 'r' ? '\r' : e === 't' ? '\t' : e,
+  );
+
+/**
+ * The JSON a YouTube page assigns to a name (`var ytInitialPlayerResponse = {…};`), or null. YouTube's
+ * mobile site assigns some of it as a string with every character escaped (`var ytInitialData = '\x7b…';`).
+ */
+function assignedJson(html: string, name: string): unknown {
+  const m = new RegExp(`${name}["']?\\]?\\s*=\\s*\\{`).exec(html);
+  if (m) return jsonAt(html, m.index + m[0].length - 1);
+  const s = new RegExp(`${name}["']?\\]?\\s*=\\s*'((?:[^'\\\\]|\\\\[\\s\\S])*)'`).exec(html);
+  if (!s?.[1]) return null;
+  try {
+    return JSON.parse(jsText(s[1]));
+  } catch {
+    return null;
+  }
+}
+
+/** The widest picture of a YouTube list ({thumbnails: […]}, or a view model's {sources: […]}). */
+function widestPicture(v: unknown): string | null {
+  let best: string | null = null;
+  let width = -1;
+  const o = obj(v);
+  for (const t of [...list(o?.thumbnails), ...list(o?.sources)]) {
+    const p = obj(t);
+    const url = str(p?.url);
+    const w = num(p?.width) ?? 0;
+    if (url && w > width) {
+      best = url;
+      width = w;
+    }
+  }
+  return best?.startsWith('//') ? `https:${best}` : best;
+}
+
+/** A channel picture asked for at 320 px (YouTube sizes them in the address: "=s48-c-k…"). */
+const biggerAvatar = (url: string) => url.replace(/=s\d+(?=-|$)/, '=s320');
+
+/** YouTube's data from a video's page (a watch page or a Short), as the phone fetched it. */
+export function youtubePageData(html: string): YouTubePage | null {
+  const player = obj(assignedJson(html, 'ytInitialPlayerResponse'));
+  const details = obj(player?.videoDetails);
+  const micro = obj(obj(player?.microformat)?.playerMicroformatRenderer);
+  // The channel's picture: beside the video on a watch page, over it on a Short. Only from the parts
+  // that name the video's own channel: the page also shows other channels' pictures beside their videos.
+  let avatar: string | null = null;
+  for (const o of objects(assignedJson(html, 'ytInitialData'))) {
+    const bar = obj(obj(obj(o.reelChannelBarViewModel)?.decoratedAvatarViewModel)?.avatar);
+    avatar =
+      widestPicture(obj(o.videoOwnerRenderer)?.thumbnail) ??
+      widestPicture(obj(o.reelPlayerHeaderRenderer)?.channelThumbnail) ??
+      widestPicture(obj(obj(bar?.avatarViewModel)?.image)) ??
+      null;
+    if (avatar) break;
+  }
+  const og = (p: string) => {
+    const m = new RegExp(`<meta[^>]+(?:property|name)=["']${p}["'][^>]*content=["']([^"']*)["']`, 'i').exec(html);
+    return m?.[1] ? decodeHtml(m[1]) : null;
+  };
+  const profile = str(micro?.ownerProfileUrl) ?? /"canonicalBaseUrl"\s*:\s*"(\/@[^"]+)"/.exec(html)?.[1] ?? '';
+  const seconds = Number(str(details?.lengthSeconds) ?? str(micro?.lengthSeconds) ?? NaN);
+  const page: YouTubePage = {
+    title: str(details?.title) ?? str(obj(micro?.title)?.simpleText) ?? og('og:title'),
+    description: str(details?.shortDescription) ?? str(obj(micro?.description)?.simpleText) ?? og('og:description'),
+    author: str(details?.author) ?? str(micro?.ownerChannelName),
+    handle: /\/@([\w.-]+)/.exec(profile)?.[1] ?? null,
+    avatar: avatar ? biggerAvatar(avatar) : null,
+    cover: widestPicture(details?.thumbnail) ?? widestPicture(micro?.thumbnail) ?? og('og:image'),
+    duration: Number.isFinite(seconds) && seconds > 0 ? seconds : null,
+  };
+  return page.title || page.description || page.author || page.avatar ? page : null;
+}
+
+/** The same from YouTube's public embed info (oEmbed): the title, channel and cover only. */
+export function youtubeOEmbedData(json: unknown): YouTubePage | null {
+  const o = obj(json);
+  if (!o) return null;
+  const page: YouTubePage = {
+    title: str(o.title),
+    description: null,
+    author: str(o.author_name),
+    handle: /\/@([\w.-]+)/.exec(str(o.author_url) ?? '')?.[1] ?? null,
+    avatar: null,
+    cover: str(o.thumbnail_url),
+    duration: null,
+  };
+  return page.title || page.author ? page : null;
+}
+
+/** Two readings of the same video, the first one's answers first. */
+export function moreYouTube(a: YouTubePage | null, b: YouTubePage | null): YouTubePage | null {
+  if (!a || !b) return a ?? b;
+  const out = { ...a };
+  for (const k of Object.keys(out) as (keyof YouTubePage)[]) if (out[k] == null) (out as Record<string, unknown>)[k] = b[k];
+  return out;
+}

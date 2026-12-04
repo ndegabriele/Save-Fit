@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withAvatar } from '../normalize.ts';
-import { instagramEmbedData, jsonInHtml, parseJsonText, pickAvatar, postFromJson, postFromTexts, tiktokFromTexts, tiktokPageData } from '../post-data.ts';
+import { instagramEmbedData, jsonInHtml, moreYouTube, parseJsonText, pickAvatar, postFromJson, postFromTexts, tiktokFromTexts, tiktokPageData, youtubeOEmbedData, youtubePageData } from '../post-data.ts';
 
 // Instagram's app-shaped answer for a carousel: a photo, then a video.
 const appCarousel = {
@@ -180,4 +180,54 @@ test('a streamed post’s coach gets the picture kept on the phone, wherever the
   assert.equal(out.source.creator.avatarUrl, 'local:avatars/a.jpg');
   assert.equal(out.blocks[0].source.creator.avatarUrl, 'local:avatars/a.jpg');
   assert.equal(out.blocks[1].source, null);
+});
+
+test('a YouTube Short’s page: title, full description, channel, its picture at 320 px, cover and length', () => {
+  const player = {
+    videoDetails: { videoId: '9AUMle8eARQ', title: '3 kettlebell moves', lengthSeconds: '16', author: 'Coach Sam', shortDescription: 'Swings x10\nGoblet squats x8\n3 rounds', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/9AUMle8eARQ/default.jpg', width: 120 }, { url: 'https://i.ytimg.com/vi/9AUMle8eARQ/hq720.jpg', width: 1280 }] } },
+    microformat: { playerMicroformatRenderer: { ownerProfileUrl: 'http://www.youtube.com/@coachsam', ownerChannelName: 'Coach Sam' } },
+  };
+  const initial = { overlay: { reelPlayerHeaderRenderer: { channelThumbnail: { thumbnails: [{ url: 'https://yt3.ggpht.com/abc=s48-c-k-c0x00ffffff-no-rj', width: 48 }, { url: 'https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj', width: 88 }] } } } };
+  const html = `<html><head><meta property="og:title" content="3 kettlebell moves"></head><body><script>var ytInitialPlayerResponse = ${JSON.stringify(player)};var meta = {};</script><script>var ytInitialData = ${JSON.stringify(initial)};</script></body></html>`;
+  assert.deepEqual(youtubePageData(html), {
+    title: '3 kettlebell moves',
+    description: 'Swings x10\nGoblet squats x8\n3 rounds',
+    author: 'Coach Sam',
+    handle: 'coachsam',
+    avatar: 'https://yt3.ggpht.com/abc=s320-c-k-c0x00ffffff-no-rj',
+    cover: 'https://i.ytimg.com/vi/9AUMle8eARQ/hq720.jpg',
+    duration: 16,
+  });
+  // A watch page names the channel's picture beside the video; a consent page names nothing.
+  const watch = `<script>var ytInitialData = ${JSON.stringify({ c: [{ videoOwnerRenderer: { thumbnail: { thumbnails: [{ url: '//yt3.ggpht.com/xyz=s48-c', width: 48 }] } } }] })};</script><meta property="og:title" content="Leg day">`;
+  assert.equal(youtubePageData(watch).avatar, 'https://yt3.ggpht.com/xyz=s320-c');
+  assert.equal(youtubePageData(watch).title, 'Leg day');
+  assert.equal(youtubePageData('<html><form action="https://consent.youtube.com/save"></form></html>'), null);
+});
+
+test('YouTube’s embed info gives the title, channel and cover, and fills what the page left out', () => {
+  const embed = youtubeOEmbedData({ title: '3 kettlebell moves', author_name: 'Coach Sam', author_url: 'https://www.youtube.com/@coachsam', thumbnail_url: 'https://i.ytimg.com/vi/9AUMle8eARQ/hqdefault.jpg', type: 'video' });
+  assert.deepEqual(embed, { title: '3 kettlebell moves', description: null, author: 'Coach Sam', handle: 'coachsam', avatar: null, cover: 'https://i.ytimg.com/vi/9AUMle8eARQ/hqdefault.jpg', duration: null });
+  assert.equal(youtubeOEmbedData({ type: 'video' }), null);
+  const page = { title: null, description: 'Swings x10', author: null, handle: null, avatar: 'https://yt3.ggpht.com/a=s320', cover: null, duration: 16 };
+  assert.deepEqual(moreYouTube(page, embed), { ...embed, description: 'Swings x10', avatar: 'https://yt3.ggpht.com/a=s320', duration: 16 });
+  assert.equal(moreYouTube(null, embed), embed);
+});
+
+test('YouTube’s mobile site, which escapes its page data in a string, reads the same', () => {
+  const initial = { overlay: { reelPlayerHeaderRenderer: { channelThumbnail: { thumbnails: [{ url: 'https://yt3.ggpht.com/m=s48-c', width: 48 }] } } } };
+  const escaped = JSON.stringify(initial).replace(/[{}"\/:=]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+  const player = { videoDetails: { title: 'Leg day "finisher"', shortDescription: 'Line one\nLine two', author: 'Coach Sam', lengthSeconds: '31' } };
+  const html = `<script>var ytInitialPlayerResponse = ${JSON.stringify(player)};</script><script>var ytInitialData = '${escaped}';</script>`;
+  const page = youtubePageData(html);
+  assert.equal(page.title, 'Leg day "finisher"');
+  assert.equal(page.description, 'Line one\nLine two');
+  assert.equal(page.avatar, 'https://yt3.ggpht.com/m=s320-c');
+  assert.equal(page.duration, 31);
+});
+
+test('another channel’s picture beside a related video is never taken for the coach’s', () => {
+  const initial = { related: [{ lockupViewModel: { avatar: { avatarViewModel: { image: { sources: [{ url: 'https://yt3.ggpht.com/other=s68', width: 68 }] } } } } }], c: [{ compactVideoRenderer: { channelThumbnail: { thumbnails: [{ url: 'https://yt3.ggpht.com/other2=s68', width: 68 }] } } }] };
+  const html = `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { title: 'Push day', author: 'Coach Sam' } })};</script><script>var ytInitialData = ${JSON.stringify(initial)};</script>`;
+  assert.equal(youtubePageData(html).avatar, null);
 });

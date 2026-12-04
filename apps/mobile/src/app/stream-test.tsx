@@ -23,8 +23,8 @@ import { uid } from '@/lib/id';
 import { beginStreamImport } from '@/lib/import-runner';
 import { readItemVideos } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
-import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar } from '@/lib/post-data';
-import { describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, type TikTokRead } from '@/lib/post-info';
+import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar, type YouTubePage } from '@/lib/post-data';
+import { describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readYouTube, type TikTokRead } from '@/lib/post-info';
 import {
   firstLink,
   instagramCaption,
@@ -45,6 +45,8 @@ import {
   tiktokInfoPages,
   tiktokPlayerUrl,
   tiktokPost,
+  youtubeId,
+  youtubePostUrl,
   type InstagramPage,
   type TikTokInfo,
   type TikTokMode,
@@ -147,6 +149,8 @@ type Facts = {
   /** What the post's page and its embed page said about it (a carousel, the coach). */
   post: string;
   embed: string;
+  /** YouTube's embed info and the video's page, read on the phone. */
+  yt: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -164,6 +168,7 @@ const NO_FACTS: Facts = {
   ttPage: 'not read',
   post: 'nothing yet',
   embed: 'not read',
+  yt: 'not read',
 };
 
 /**
@@ -213,6 +218,8 @@ export default function StreamTestScreen() {
   const [ttPage, setTtPage] = useState<TikTokRead | null>(null);
   /** TikTok's page being read in the background, when the phone's own request got nothing from it. */
   const [readUrl, setReadUrl] = useState<string | null>(null);
+  /** What YouTube says about the video: title, description, channel and its picture. */
+  const [yt, setYt] = useState<YouTubePage | null>(null);
   const account = useAccount((s) => s.account);
 
   const loadId = useRef(0);
@@ -241,16 +248,22 @@ export default function StreamTestScreen() {
   const onOwn = view === 'own';
   const clock: Clock = onOwn ? ownClock : status;
   const tiktok = source?.platform === 'tiktok';
+  const youtube = source?.platform === 'youtube';
   /** What the post is, from its page's data or else its embed page's: a carousel's pictures beat a bare mention. */
   const post = pagePost?.items ? pagePost : embedPost?.items ? embedPost : (pagePost ?? embedPost);
   /** A post of pictures (a photo post or, until each video can play on its own, a carousel): imported from its caption and photos. */
   const photoPost = tiktok ? source?.driver === 'photos' || !!ttPage?.photos?.length : !!post?.items?.length;
   const pictures = (tiktok ? (ttPage?.photos ?? []) : (post?.items ?? []).map((i) => i.image)).filter((u): u is string => !!u);
   const items: SourceItem[] | null = !photoPost ? null : tiktok ? pictures.map(() => ({ kind: 'photo' })) : (post?.items ?? []).map((i) => ({ kind: i.kind, d: i.d ?? null }));
-  const coachHandle = tiktok ? (tiktokHandle(postUrl) ?? ttPage?.handle ?? ttInfo?.author ?? null) : (instagramHandle(pageMeta.description) ?? post?.owner?.handle ?? null);
+  const coachHandle = tiktok
+    ? (tiktokHandle(postUrl) ?? ttPage?.handle ?? ttInfo?.author ?? null)
+    : youtube
+      ? (yt?.handle ?? null)
+      : (instagramHandle(pageMeta.description) ?? post?.owner?.handle ?? null);
   /** The coach's picture and where it was found: kept on the phone with the workout. */
   const coach: { url: string; from: string } | null = (() => {
     if (tiktok) return ttPage?.avatar ? { url: ttPage.avatar, from: 'TikTok’s page' } : null;
+    if (youtube) return yt?.avatar ? { url: yt.avatar, from: 'YouTube’s page' } : null;
     if (pagePost?.owner?.avatar) return { url: pagePost.owner.avatar, from: 'the post’s page data' };
     const shown = pickAvatar(shownAvatars, coachHandle);
     if (shown) return { url: shown, from: 'the post’s page' };
@@ -305,6 +318,7 @@ export default function StreamTestScreen() {
     setShownAvatars([]);
     setTtPage(null);
     setReadUrl(null);
+    setYt(null);
     played.current = false;
     found.current = false;
     readyKey.current = '';
@@ -364,7 +378,9 @@ export default function StreamTestScreen() {
             : link && tiktokPost(link)
               ? (link.split(/[?#]/)[0] ?? link)
               : `https://www.tiktok.com/@/video/${next.id}`
-          : link;
+          : next.platform === 'youtube'
+            ? youtubePostUrl(next.id, link)
+            : link;
     setPostUrl(own);
     loadAt.current = Date.now();
     setSource(next);
@@ -388,7 +404,18 @@ export default function StreamTestScreen() {
       void checkTikTokInfo(id, next.id, [videoPage, link]);
       if (own) void checkTikTokPage(id, own);
     }
+    if (next.platform === 'youtube') void checkYouTube(id, next.id, link);
     if (code) embedRead.current = checkEmbed(id, code.code);
+  };
+
+  /** YouTube's embed info and the video's page, read by the phone: title, description, the channel and its picture. */
+  const checkYouTube = async (id: number, video: string, link: string | null) => {
+    const began = Date.now();
+    const { page: read, line } = await readYouTube(video, link);
+    if (id !== loadId.current) return;
+    note({ yt: `${line}, ${Date.now() - began} ms` });
+    add(`YouTube, read by the phone: ${line}`);
+    if (read) setYt(read);
   };
 
   /** TikTok's page, read by the phone the way a link preview reads it: caption, coach's picture, a photo post's pictures. */
@@ -738,7 +765,8 @@ export default function StreamTestScreen() {
 
   /**
    * Makes a workout of the post the way an import does, without keeping its video: the server gets the
-   * caption and stills from our own player (TikTok: its caption only; a post of pictures: its photos), and
+   * caption and stills from our own player (TikTok: its caption only; YouTube: its title and description;
+   * a post of pictures: its photos), and
    * the workout streams the post. The cover and the coach's picture are kept on the phone. Then the usual
    * import progress and review screen take over.
    */
@@ -756,6 +784,8 @@ export default function StreamTestScreen() {
       let handle = coachHandle;
       let duration: number | null = null;
       let tt = ttPage;
+      let yv = yt;
+      const ytId = youtube ? youtubeId(postUrl) : null;
       if (tiktok) {
         setSaving('Reading the caption…');
         if (!ttInfo?.caption && !tt?.caption && !tt?.photos) {
@@ -769,6 +799,21 @@ export default function StreamTestScreen() {
         }
         caption = ttInfo?.caption ?? tt?.caption ?? tt?.preview ?? pageMeta.description;
         handle = tiktokHandle(postUrl) ?? tt?.handle ?? ttInfo?.author ?? null;
+      } else if (youtube) {
+        setSaving('Reading the description…');
+        if (!yv?.title && !yv?.description && ytId) {
+          // Nothing from YouTube yet: once more, as a link preview reads it.
+          const { page: read, line } = await readYouTube(ytId, postUrl);
+          add(`YouTube for the import: ${line}`);
+          if (read) {
+            yv = read;
+            setYt(read);
+          }
+        }
+        caption = [yv?.title, yv?.description].filter(Boolean).join('\n\n') || null;
+        title = yv?.title ?? null;
+        handle = yv?.handle ?? null;
+        if (!caption) throw new Error('YouTube gave no title or description to make the workout from');
       } else {
         caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
         title = pageMeta.title;
@@ -815,6 +860,17 @@ export default function StreamTestScreen() {
         } catch (e) {
           add(`The cover didn’t save: ${(e as Error).message}`);
         }
+      } else if (youtube) {
+        duration = status.d || yv?.duration || null;
+        // A Short's cover comes wide, with black bars either side: only the middle is kept.
+        const image = yv?.cover ?? (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null);
+        if (image) {
+          try {
+            cover = await keepPicture(image, 'covers', 720, /\/shorts\//.test(postUrl));
+          } catch (e) {
+            add(`YouTube’s cover didn’t save: ${(e as Error).message}`);
+          }
+        }
       } else if (tiktok) {
         duration = status.d || tt?.duration || null;
         const image = ttInfo?.cover ?? tt?.cover ?? tt?.previewImage ?? null;
@@ -850,10 +906,10 @@ export default function StreamTestScreen() {
       }
       // The coach's picture, kept on the phone with the workout: their initials show without it.
       setSaving('Getting the coach’s picture…');
-      let picture = tiktok ? (tt?.avatar ?? null) : (coach?.url ?? null);
-      let from = tiktok ? 'TikTok’s page' : (coach?.from ?? '');
+      let picture = tiktok ? (tt?.avatar ?? null) : youtube ? (yv?.avatar ?? null) : (coach?.url ?? null);
+      let from = tiktok ? 'TikTok’s page' : youtube ? 'YouTube’s page' : (coach?.from ?? '');
       if (!picture && handle) {
-        const profile = await profilePicture(tiktok ? 'tiktok' : 'instagram', handle.replace(/^@/, ''));
+        const profile = await profilePicture(tiktok ? 'tiktok' : youtube ? 'youtube' : 'instagram', handle.replace(/^@/, ''));
         add(`The coach’s profile page, read by the phone: ${profile.line}`);
         picture = profile.url;
         from = 'their profile page';
@@ -919,7 +975,9 @@ export default function StreamTestScreen() {
       `Coach picture: ${coach ? `found on ${coach.from}` : 'not found yet'}${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}`,
       ...(tiktok
         ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`]
-        : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
+        : youtube
+          ? [`YouTube info: ${facts.yt}`]
+          : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
       `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
@@ -945,7 +1003,11 @@ export default function StreamTestScreen() {
     ? source?.driver === 'photos' || ttPage?.photos?.length
       ? `Photo post, ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}`
       : 'Video'
-    : !post
+    : youtube
+      ? postUrl?.includes('/shorts/')
+        ? 'Short'
+        : 'Video'
+      : !post
       ? 'Reading it…'
       : !post.items
         ? 'One video'
@@ -1059,7 +1121,7 @@ export default function StreamTestScreen() {
           </View>
         ) : null}
 
-        {source && (source.platform === 'tiktok' || source.driver === 'generic') ? (
+        {source && (source.platform === 'tiktok' || source.platform === 'youtube' || source.driver === 'generic') ? (
           <Section title="Save as workout">
             <AppText variant="caption">
               {photoPost && post?.items?.some((i) => i.kind === 'video')
@@ -1068,15 +1130,17 @@ export default function StreamTestScreen() {
                 ? `Makes a workout from the caption and the post’s ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}, like a normal import. The photos stay on ${tiktok ? 'TikTok' : 'Instagram'}: this phone keeps only the first, as the workout’s cover.`
                 : tiktok
                   ? 'Makes a workout from TikTok’s caption, like a normal import. TikTok gives no stills, so you pick each move’s clip in the trimmer. The video stays on TikTok.'
+                  : youtube
+                  ? 'Makes a workout from the video’s title and description on YouTube, like a normal import. YouTube gives no stills, so you pick each move’s clip in the trimmer, which plays YouTube’s own player. The video stays on YouTube.'
                   : 'Makes a workout from the caption and stills of our own player, like a normal import. Nothing of the video is kept: the workout streams the post.'}
             </AppText>
-            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (!tiktok && !ownReady && !photoPost)}>
+            <Button onPress={() => void saveAsWorkout()} isDisabled={!!saving || !postUrl || (!tiktok && !youtube && !ownReady && !photoPost)}>
               <Button.Label>{saving ?? 'Save as workout'}</Button.Label>
             </Button>
           </Section>
         ) : null}
 
-        {source && source.platform !== 'youtube' ? (
+        {source ? (
           <Section title="The post" right={<AppText variant="label">{postLabel}</AppText>}>
             <View className="flex-row items-center gap-3">
               <CreatorAvatar creator={{ name: coachHandle?.replace(/^@/, '') ?? '?', handle: coachHandle, avatarUrl: coach?.url ?? null }} size={56} className="border-0" />
@@ -1099,7 +1163,7 @@ export default function StreamTestScreen() {
               </ScrollView>
             ) : null}
             <AppText variant="caption" selectable>
-              {tiktok ? `TikTok’s page: ${facts.ttPage}` : `From its page: ${facts.post}. Its embed page: ${facts.embed}.`}
+              {tiktok ? `TikTok’s page: ${facts.ttPage}` : youtube ? `YouTube: ${facts.yt}` : `From its page: ${facts.post}. Its embed page: ${facts.embed}.`}
             </AppText>
           </Section>
         ) : null}
@@ -1183,6 +1247,19 @@ export default function StreamTestScreen() {
             <Button size="sm" variant="secondary" onPress={() => void makeStrip(clip)}>
               <Button.Label>{clip ? 'Make it for the clip' : 'Make it again'}</Button.Label>
             </Button>
+          </Section>
+        ) : null}
+
+        {youtube ? (
+          <Section title="YouTube title and description" right={<AppText variant="label">{yt ? (yt.description ? 'Found' : 'Title only') : facts.yt === NO_FACTS.yt ? 'Asking YouTube…' : 'Nothing found'}</AppText>}>
+            {yt?.cover ? <Image source={{ uri: yt.cover }} style={{ width: 240, height: 136, borderRadius: 16 }} contentFit="cover" /> : null}
+            <AppText variant="caption" selectable>
+              {yt
+                ? `${yt.title ?? 'No title'}${yt.description ? `\n\n${yt.description.length > 600 ? `${yt.description.slice(0, 600)}…` : yt.description}` : ''}`
+                : facts.yt === NO_FACTS.yt
+                  ? 'Asking YouTube…'
+                  : `Nothing yet: ${facts.yt}.`}
+            </AppText>
           </Section>
         ) : null}
 

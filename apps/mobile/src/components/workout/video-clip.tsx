@@ -8,7 +8,7 @@ import { Play } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
-import { tiktokIdOf, type StreamMessage, type StreamSource } from '@/lib/stream';
+import { officialOf, officialSource, type OfficialVideo, type StreamMessage } from '@/lib/stream';
 import { useTikTokSlot } from '@/lib/stream-video';
 
 type Clip = { start: number; end: number };
@@ -18,8 +18,8 @@ type Clip = { start: number; end: number };
  * Lets people glance at the form while they move.
  */
 export function VideoClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
-  const tiktok = tiktokIdOf(uri);
-  if (tiktok) return <TikTokSlotClip id={tiktok} clip={clip} paused={paused} height={height} width={width} className={className} />;
+  const official = officialOf(uri);
+  if (official) return <OfficialSlotClip video={official} clip={clip} paused={paused} height={height} width={width} className={className} />;
   return <NativeClip uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} />;
 }
 
@@ -68,10 +68,11 @@ function NativeClip({ uri, clip, paused, height, width, className }: { uri: stri
 }
 
 /**
- * A streamed TikTok's clip, sharing the one TikTok player (see useTikTokSlot): it takes the player when
- * it's asked to play and nobody else is playing; otherwise it shows a play button that takes it.
+ * A streamed TikTok's or YouTube video's clip, sharing the one official player (see useTikTokSlot): it
+ * takes the player when it's asked to play and nobody else is playing; otherwise it shows a play button
+ * that takes it.
  */
-function TikTokSlotClip(props: { id: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
   const key = useId();
   const holder = useTikTokSlot((s) => s.holder);
   const idle = useTikTokSlot((s) => s.idle);
@@ -84,7 +85,7 @@ function TikTokSlotClip(props: { id: string; clip: Clip | null | undefined; paus
   }, [key, mine, holder, idle, props.paused]);
   useEffect(() => () => useTikTokSlot.getState().free(key), [key]);
 
-  if (mine) return <TikTokClip {...props} />;
+  if (mine) return <OfficialClip {...props} />;
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
       <Tappable onPress={() => useTikTokSlot.getState().take(key)} accessibilityLabel="Play the clip" className="flex-1">
@@ -99,14 +100,15 @@ function TikTokSlotClip(props: { id: string; clip: Clip | null | undefined; paus
 }
 
 /**
- * A streamed TikTok's clip: TikTok only lets its own player play its videos, so this is that player,
- * muted and looping the clip through its official commands. Taps go to the card around it, as with
- * our own player.
+ * A streamed TikTok's or YouTube video's clip: only their own players play their videos, so this is that
+ * player, muted and looping the clip through its official commands. Taps go to the card around it, as
+ * with our own player.
  */
-function TikTokClip({ id, clip, paused, height, width, className }: { id: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
+function OfficialClip({ video, clip, paused, height, width, className }: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
   const player = useRef<StreamPlayerHandle>(null);
   const ready = useRef(false);
-  const source = useMemo<StreamSource>(() => ({ platform: 'tiktok', driver: 'tiktok', id, bare: true }), [id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => officialSource(video), [video.platform, video.id]);
   const latest = useRef({ clip, paused });
   latest.current = { clip, paused };
 

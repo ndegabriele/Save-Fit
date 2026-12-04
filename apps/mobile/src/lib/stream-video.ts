@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { kv } from './kv';
 import { debouncedJSONStorage } from './persist';
-import { hasItemVideos, postToFind, streamExpiry, tiktokId, withStreamVideo } from './stream';
+import { hasItemVideos, postToFind, streamExpiry, tiktokId, withStreamVideo, youtubeId } from './stream';
 import type { Workout } from './types';
 
 /**
@@ -240,7 +240,7 @@ export function useResolvedWorkout<W extends Workout | undefined>(workout: W): W
     }
   }, [wanted]);
   return useMemo(() => {
-    if (!workout || (!wanted.length && !hasTikTok(workout))) return workout;
+    if (!workout || (!wanted.length && !hasOfficial(workout))) return workout;
     const addressOf = (post: string) => posts[post]?.address;
     const itemsOf = (post: string) => posts[post]?.items;
     return {
@@ -251,7 +251,8 @@ export function useResolvedWorkout<W extends Workout | undefined>(workout: W): W
   }, [workout, posts, wanted]);
 }
 
-const hasTikTok = (w: Workout) => [w.source, ...w.blocks.map((b) => b.source)].some((s) => s?.streamed && s.url && tiktokId(s.url));
+/** Whether a workout streams a TikTok or YouTube video: their official players play it, with nothing to find. */
+const hasOfficial = (w: Workout) => [w.source, ...w.blocks.map((b) => b.source)].some((s) => s?.streamed && s.url && (tiktokId(s.url) || youtubeId(s.url)));
 
 /** How finding a workout's streamed video is going, for a line on its page. Null when nothing streams or all is found. */
 export function useStreamFinding(workout: Workout | undefined): { post: string; finding: Finding } | null {

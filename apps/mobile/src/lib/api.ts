@@ -230,7 +230,8 @@ export async function ping(base: string): Promise<boolean> {
 
 /** Media paths from the server are relative; make them absolute. A TikTok stand-in ("tiktok:…") is no address at all. */
 export function mediaUrl(path: string | null | undefined): string | null {
-  if (!path || path.startsWith('tiktok:')) return null;
+  // TikTok's and YouTube's stand-ins: only their official players play those.
+  if (!path || /^(tiktok|youtube):/.test(path)) return null;
   // A streamed post's cover still, kept on this phone.
   if (path.startsWith(LOCAL)) return localFileUri(path);
   if (/^(https?|data|file):/.test(path)) return path;
