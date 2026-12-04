@@ -71,7 +71,7 @@ export type StreamMessage =
   /** Profile pictures the page shows, with what each says it is ("maya.moves's profile picture"). */
   | { type: 'avatars'; list: { url: string; alt: string }[] }
   /**
-   * An address TikTok's player inside our page plays its video from (see FRAME_VIDEO_READER), to try in our
+   * An address TikTok's player inside our page plays its video from (see tiktokFrameScript), to try in our
    * own player as for a reel. `how` says where it was found; an empty `url` means none turned up.
    */
   | { type: 'frame-video'; url: string; how: string }
@@ -777,29 +777,79 @@ export const CAPTURE_HOOK = `(function () {
 true;`;
 
 /**
- * Runs inside TikTok's official player when it sits in our page (iOS adds it to every frame of the page;
- * Android can't, so there it does nothing). It only reads: the address the player's <video> plays from, or
- * the video files the player fetched, sent to the app to try in our own player, as Instagram's address is.
- * TikTok's player inside another site's page gets no TikTok cookies on iOS, so if it plays from a plain
- * address, our own player may stream the same address. In our page itself, and in any other site's frame,
- * it stops at once. Plain ES5 on purpose.
+ * Our helper inside TikTok's official player when it sits in our page (iOS adds it to every frame of the
+ * page; Android can't, so there TikTok's player stays as it is). TikTok's player has no speed of its own,
+ * so when our page asks, the helper plays its video faster, for stills; and it tells our page the video's
+ * time and speed straight from the video, more often than TikTok's player does. The video still plays only
+ * inside TikTok's player. With `read`, it also sends the app the address the video plays from (the
+ * Streaming test tries it in our own player; TikTok refuses that without its own session cookie). In our
+ * page itself, and in any other site's frame, it stops at once. Plain ES5 on purpose.
  */
-export const FRAME_VIDEO_READER = `(function () {
+export function tiktokFrameScript(read = false): string {
+  return `(function () {
   try {
     if (window === window.top || window.__sfFrame) { return; }
     var host = location.hostname;
     if (host !== 'tiktok.com' && host.slice(-11) !== '.tiktok.com') { return; }
   } catch (e) { return; }
   window.__sfFrame = true;
+  var read = ${read ? 'true' : 'false'};
+  // To our page, which holds this player.
+  var up = function (m) { m['x-savefit'] = true; try { window.parent.postMessage(m, '*'); } catch (e) {} };
+  // Straight to the app (only the Streaming test asks for it).
   var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ReactNativeWebView;
-  if (!handler) { return; }
-  var post = function (m) { try { handler.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var toApp = function (m) { try { if (handler) { handler.postMessage(JSON.stringify(m)); } } catch (e) {} };
+  // The speed our page asked for (0: TikTok's own), and how often TikTok's player has set it back.
+  var wanted = 0, fights = 0, lastSent = 0;
+  var pick = function () {
+    var list = document.getElementsByTagName('video');
+    for (var i = 0; i < list.length; i++) { if (list[i].currentSrc) { return list[i]; } }
+    return list[0] || null;
+  };
+  var report = function (v) {
+    lastSent = Date.now();
+    up({ type: 'time', t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : 0, paused: !!v.paused, r: v.playbackRate || 1 });
+  };
+  var setSpeed = function (v) {
+    if (!wanted || Math.abs(v.playbackRate - wanted) < 0.01 || fights >= 30) { return; }
+    fights++;
+    try { v.defaultPlaybackRate = wanted; v.playbackRate = wanted; } catch (e) {}
+  };
+  var hook = function (v) {
+    if (v.__sf) { return; }
+    v.__sf = true;
+    v.addEventListener('ratechange', function () { setSpeed(v); report(v); });
+    v.addEventListener('play', function () { setSpeed(v); });
+    v.addEventListener('seeked', function () { report(v); });
+    v.addEventListener('ended', function () { report(v); });
+  };
+  window.addEventListener('message', function (e) {
+    var m = e.data;
+    if (!m || m['x-savefit'] !== true || e.source !== window.parent) { return; }
+    if (m.type === 'rate' && m.r > 0) {
+      wanted = Math.abs(m.r - 1) < 0.01 ? 0 : m.r;
+      fights = 0;
+      var v = pick();
+      if (!v) { return; }
+      hook(v);
+      if (wanted) { setSpeed(v); } else { try { v.defaultPlaybackRate = 1; v.playbackRate = 1; } catch (x) {} }
+      report(v);
+    }
+  });
+  setInterval(function () {
+    var v = pick();
+    if (!v) { return; }
+    hook(v);
+    setSpeed(v);
+    if (!v.paused || Date.now() - lastSent > 1000) { report(v); }
+  }, 100);
+  if (!read) { return; }
   var seen = {}, count = 0, tries = 0;
-  var report = function (url, how) {
+  var found = function (url, how) {
     if (!url || seen[url] || count >= 6) { return; }
     seen[url] = true;
     count++;
-    post({ type: 'frame-video', url: String(url), how: how });
+    toApp({ type: 'frame-video', url: String(url), how: how });
   };
   var isVideo = function (u) {
     return u.indexOf('.mp4') > 0 || u.indexOf('mime_type=video') > 0 || u.indexOf('/video/tos/') > 0 || u.indexOf('video_mp4') > 0 || u.indexOf('/aweme/v1/play') > 0;
@@ -810,21 +860,22 @@ export const FRAME_VIDEO_READER = `(function () {
       var videos = document.getElementsByTagName('video');
       for (var i = 0; i < videos.length; i++) {
         var v = videos[i], src = v.currentSrc || v.src || '';
-        if (src) { report(src, src.indexOf('blob:') === 0 ? 'its video plays in pieces' : 'its video element'); }
+        if (src) { found(src, src.indexOf('blob:') === 0 ? 'its video plays in pieces' : 'its video element'); }
         var list = v.getElementsByTagName('source');
-        for (var k = 0; k < list.length; k++) { if (list[k].src) { report(list[k].src, 'a source of its video'); } }
+        for (var k = 0; k < list.length; k++) { if (list[k].src) { found(list[k].src, 'a source of its video'); } }
       }
       var entries = window.performance && performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
       for (var j = 0; j < entries.length; j++) {
-        if (isVideo(entries[j].name)) { report(entries[j].name, 'a file the player fetched (' + entries[j].initiatorType + ')'); }
+        if (isVideo(entries[j].name)) { found(entries[j].name, 'a file the player fetched (' + entries[j].initiatorType + ')'); }
       }
     } catch (e) {}
     if (tries < 40) { setTimeout(look, 500); }
-    else if (!count) { post({ type: 'frame-video', url: '', how: 'none in 20 s' }); }
+    else if (!count) { toApp({ type: 'frame-video', url: '', how: 'none in 20 s' }); }
   };
   look();
 })();
 true;`;
+}
 
 const PAGE_HEAD = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:100%;height:100%;border:0}</style></head><body>`;
@@ -880,12 +931,26 @@ var frame = document.getElementById('p'), clip = null, loop = false, t = 0, d = 
 // controls showing, a pause may be the person's, so only its end starts it again.
 var muted = true, wanted = false, bare = ${bare ? 'true' : 'false'};
 var began = Date.now(), ready = false, timed = false, other = 0;
+// Our helper inside TikTok's player (iOS, see tiktokFrameScript): the video's own time and speed, more
+// often than TikTok's player reports them. While it reports, its clock is the one sent to the app.
+var rate = 1, asked = 1, helped = 0, helperAt = 0;
 var post = function (type, value) { frame.contentWindow.postMessage({ type: type, value: value, 'x-tiktok-player': true }, '*'); };
 var secs = function () { return ((Date.now() - began) / 1000).toFixed(1) + ' s'; };
 frame.addEventListener('load', function () { send({ type: 'log', message: "TikTok's player page loaded after " + secs() }); });
 setTimeout(function () { if (!ready) { send({ type: 'error', message: "TikTok's player hasn't said it's ready after 10 s" + (other ? '' : ', and sent no messages at all') }); } }, 10000);
 window.addEventListener('message', function (e) {
   var m = e.data;
+  if (m && m['x-savefit'] === true && e.source === frame.contentWindow) {
+    if (m.type !== 'time') { return; }
+    var n0 = Date.now();
+    if (!helped++) { send({ type: 'log', message: 'Our helper inside TikTok’s player reports its video (' + secs() + ')' }); }
+    if (Math.abs((m.r || 1) - rate) > 0.01) { rate = m.r || 1; send({ type: 'log', message: 'TikTok’s video plays at ' + rate + '×' }); }
+    t = m.t;
+    d = m.d || d;
+    paused = !!m.paused;
+    if (n0 - helperAt >= 100) { helperAt = n0; send({ type: 'time', t: t, d: d, paused: paused, r: rate }); }
+    return;
+  }
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch (x) { m = null; } }
   if (!m || !m['x-tiktok-player']) {
     // Not in the documented shape: log the first few, so a change on TikTok's side shows up.
@@ -911,7 +976,8 @@ window.addEventListener('message', function (e) {
       }
     }
     var n = Date.now();
-    if (n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused }); }
+    // Our helper's clock, when it has one, is the closer of the two.
+    if (n - helperAt > 600 && n - last > 200) { last = n; send({ type: 'time', t: t, d: d, paused: paused, r: rate }); }
     return;
   }
   if (m.type === 'onPlayerReady') { ready = true; send({ type: 'log', message: "TikTok's player is ready after " + secs() }); send({ type: 'ready', d: d, src: 'official' }); }
@@ -934,7 +1000,12 @@ window.__sf = { cmd: function (c) {
   else if (c.type === 'clip') { clip = c.clip; loop = !!c.loop; if (clip) { post('seekTo', clip.start); } }
   else if (c.type === 'mute') { muted = !!c.on; post(c.on ? 'mute' : 'unMute'); }
   else if (c.type === 'still') { send({ type: 'error', message: 'No stills from the official TikTok player' }); }
-  else if (c.type === 'rate') { send({ type: 'error', message: 'The TikTok player has no speed control' }); }
+  else if (c.type === 'rate') {
+    // TikTok's player has no speed of its own: our helper inside it sets its video's, where there is one.
+    asked = c.r;
+    try { frame.contentWindow.postMessage({ 'x-savefit': true, type: 'rate', r: c.r }, '*'); } catch (x) {}
+    setTimeout(function () { if (Math.abs(rate - asked) > 0.01) { send({ type: 'log', message: 'TikTok’s player didn’t change speed: it plays at ' + rate + '×' }); } }, 2000);
+  }
 } };
 </script></body></html>`;
 }

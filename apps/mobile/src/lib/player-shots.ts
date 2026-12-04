@@ -19,9 +19,12 @@ export const MAX_FRAMES = 40;
 export const MAX_MARKS = 240;
 /**
  * How fast each player plays the video for its stills. YouTube's documented player goes up to twice
- * normal speed (its API rounds anything faster down to that); TikTok's has no speed control at all.
+ * normal speed (its API rounds anything faster down to that). TikTok's player has no speed of its own: our
+ * helper inside it plays its video faster (iOS; elsewhere it stays at normal speed, and says so).
  */
-export const SHOTS_RATE: Record<'tiktok' | 'youtube', number> = { tiktok: 1, youtube: 2 };
+export const SHOTS_RATE: Record<'tiktok' | 'youtube', number> = { tiktok: 4, youtube: 2 };
+/** The speeds the Streaming test offers for TikTok's stills, to compare. */
+export const TIKTOK_RATES = [1, 2, 4, 8] as const;
 /** Never snapshot more often than this, whatever the speed: each one holds up the phone's screen a moment. */
 export const MIN_SNAP_MS = 100;
 
@@ -38,9 +41,15 @@ export function thinned<T>(items: T[], max: number): T[] {
   return Array.from({ length: max }, (_, i) => items[Math.round((i * (items.length - 1)) / (max - 1))]!);
 }
 
+/**
+ * The most the clock moves on past the player's last report, in seconds of video: a video that stalls
+ * while loading (it says it plays, but doesn't move) never runs far ahead of what it shows.
+ */
+export const MAX_AHEAD_S = 1;
+
 /** Where the player is now: its last report, moved on by the time since while it plays, at its speed. */
 export function playerTime(c: { t: number; at: number; playing: boolean; r?: number }, now: number): number {
-  return c.playing ? c.t + ((c.r ?? 1) * Math.max(0, now - c.at)) / 1000 : c.t;
+  return c.playing ? c.t + Math.min(MAX_AHEAD_S, ((c.r ?? 1) * Math.max(0, now - c.at)) / 1000) : c.t;
 }
 
 /** How long to wait, in real time, for the next mark: marks are spaced in video time, so a faster video waits less. */
@@ -72,12 +81,15 @@ const clock = (t: number) => {
 };
 
 /**
- * "29 stills and 118 marks over 0:29 of 0:31 at 2×, to the end; a snapshot took 35 ms; marks 1.9 to 3.4 KB
- * (the empty box 0.8 KB)". How long a snapshot takes on the phone is what limits the speed.
+ * "29 stills and 118 marks over 0:29 of 0:31 at 2×, to the end, in 15.1 s (1.9× in fact); a snapshot took
+ * 35 ms; marks 1.9 to 3.4 KB (the empty box 0.8 KB)". How long a snapshot takes on the phone is what limits
+ * the speed, and how fast the video really went (its time over the time the snapshots took) shows whether
+ * the player kept to the speed it said.
  */
-export function shotsLine(p: { frames: number; marks: number; reached: number; duration: number; rate: number; why: string; snapMs: number; markBytes: number[]; emptyBytes: number }): string {
+export function shotsLine(p: { frames: number; marks: number; reached: number; duration: number; rate: number; why: string; snapMs: number; markBytes: number[]; emptyBytes: number; loopMs?: number; startT?: number }): string {
   const sorted = [...p.markBytes].sort((a, b) => a - b);
   const sizes = sorted.length ? `marks ${kb(sorted[0]!)} to ${kb(sorted[sorted.length - 1]!)}, middle ${kb(sorted[Math.floor(sorted.length / 2)]!)}` : 'no marks';
   const speed = Math.abs(p.rate - 1) < 0.01 ? '' : ` at ${Math.round(p.rate * 100) / 100}×`;
-  return `${p.frames} stills and ${p.marks} marks over ${clock(p.reached)} of ${p.duration ? clock(p.duration) : 'unknown'}${speed}, ${p.why}; a snapshot took ${Math.round(p.snapMs)} ms; ${sizes} (the empty box ${kb(p.emptyBytes)})`;
+  const took = p.loopMs && p.loopMs > 0 ? `, in ${(p.loopMs / 1000).toFixed(1)} s (${((p.reached - (p.startT ?? 0)) / (p.loopMs / 1000)).toFixed(1)}× in fact)` : '';
+  return `${p.frames} stills and ${p.marks} marks over ${clock(p.reached)} of ${p.duration ? clock(p.duration) : 'unknown'}${speed}, ${p.why}${took}; a snapshot took ${Math.round(p.snapMs)} ms; ${sizes} (the empty box ${kb(p.emptyBytes)})`;
 }

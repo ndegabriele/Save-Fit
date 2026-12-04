@@ -68,7 +68,8 @@ const clockText = (t: number) => {
 
 /**
  * Stills from TikTok's or YouTube's own player, which never hands the app its video: `take` shows the
- * player full screen, plays the video once from the start, muted, and snapshots what it shows (see
+ * player full screen, plays the video once from the start, muted and as fast as asked (YouTube's player up
+ * to 2×; TikTok's through our helper inside it, iOS only), and snapshots what it shows (see
  * lib/player-shots). Render `element` on the screen that takes them.
  */
 export function usePlayerStills() {
@@ -194,6 +195,7 @@ function Snapshots({ job }: { job: Job }) {
       let second = -1;
       let why = 'to the end';
       const from = Date.now();
+      const startT = playerTime(c, from);
       for (;;) {
         const tickAt = Date.now();
         const now = playerTime(c, tickAt);
@@ -240,7 +242,7 @@ function Snapshots({ job }: { job: Job }) {
         duration: c.d || reached,
         reached,
         blank,
-        line: shotsLine({ frames: keptFrames.length, marks: keptMarks.length, reached, duration: c.d, rate: c.r, why, snapMs: timing.count ? timing.total / timing.count : 0, markBytes, emptyBytes }),
+        line: shotsLine({ frames: keptFrames.length, marks: keptMarks.length, reached, duration: c.d, rate: c.r, why, snapMs: timing.count ? timing.total / timing.count : 0, markBytes, emptyBytes, loopMs: Date.now() - from, startT }),
       };
     };
 
@@ -268,12 +270,13 @@ function Snapshots({ job }: { job: Job }) {
             Taking stills from {name}’s player
           </AppText>
           <AppText variant="caption" className="text-center text-white/60">
-            It plays the video once, muted, and keeps a still about every second.
+            {job.rate > 1 ? 'It plays the video once, muted and sped up, and keeps a still about every second of it.' : 'It plays the video once, muted, and keeps a still about every second.'}
           </AppText>
         </View>
         {/* What's snapshot: only the player, nothing of ours over it. */}
         <View ref={box} collapsable={false} pointerEvents="none" style={{ width: boxW, height: boxH, backgroundColor: '#000' }}>
-          {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} /> : null}
+          {/* TikTok's player gets our helper inside it, which plays its video faster than TikTok's own controls allow. */}
+          {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame /> : null}
         </View>
         <AppText variant="label" className="text-white/80" style={{ fontVariant: ['tabular-nums'] }}>
           {shown.d

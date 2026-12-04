@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type ComponentType, type Ref } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
-import { CAPTURE_HOOK, commandScript, FRAME_VIDEO_READER, GENERIC_DRIVER, POST_READER, tiktokPage, WRAPPER_ORIGIN, youtubePage, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
+import { CAPTURE_HOOK, commandScript, GENERIC_DRIVER, POST_READER, tiktokFrameScript, tiktokPage, WRAPPER_ORIGIN, youtubePage, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
 
 export type StreamPlayerHandle = { send: (c: StreamCommand) => void };
 
@@ -14,7 +14,9 @@ const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref
  * answers our commands (play, pause, seek, loop a clip, mute, still) and reports its time, whichever
  * site it comes from (see lib/stream). Links inside the page never take the player away from the post.
  * `read`: also send what the page knows about the post (a carousel's pictures, the coach's picture).
- * `frameVideo`: TikTok's player in our page also sends the address it plays its video from (iOS only).
+ * `tiktokFrame`: TikTok's player gets our helper inside it (iOS only), so it can play faster than its own
+ * controls allow (for stills) and report its time straight from its video; with `read`, the helper also
+ * sends the address the video plays from.
  */
 export function StreamPlayer({
   ref,
@@ -22,18 +24,19 @@ export function StreamPlayer({
   onMessage,
   style,
   read = false,
-  frameVideo = false,
+  tiktokFrame = false,
 }: {
   ref?: Ref<StreamPlayerHandle>;
   source: StreamSource;
   onMessage: (m: StreamMessage) => void;
   style?: StyleProp<ViewStyle>;
   read?: boolean;
-  frameVideo?: boolean;
+  tiktokFrame?: boolean;
 }) {
   const web = useRef<WebViewRef>(null);
   // Our script then runs in TikTok's frame too, and only there does it do anything.
-  const inFrames = frameVideo && source.driver === 'tiktok';
+  const inFrames = tiktokFrame && source.driver === 'tiktok';
+  const frameScript = useMemo(() => (inFrames ? tiktokFrameScript(read) : undefined), [inFrames, read]);
   const loaded = useRef(false);
 
   useImperativeHandle(ref, () => ({ send: (c) => web.current?.injectJavaScript(commandScript(c)) }), []);
@@ -64,7 +67,7 @@ export function StreamPlayer({
       setSupportMultipleWindows={false}
       // Only posts (/p/…) can be carousels: a reel's page, which plays as proven, is left exactly as it was.
       injectedJavaScriptBeforeContentLoaded={read && source.platform === 'instagram' && /instagram\.com\/p\//.test(source.url) ? CAPTURE_HOOK : undefined}
-      injectedJavaScript={source.driver === 'generic' ? (read ? `${GENERIC_DRIVER}\n${POST_READER}` : GENERIC_DRIVER) : inFrames ? FRAME_VIDEO_READER : undefined}
+      injectedJavaScript={source.driver === 'generic' ? (read ? `${GENERIC_DRIVER}\n${POST_READER}` : GENERIC_DRIVER) : frameScript}
       injectedJavaScriptForMainFrameOnly={!inFrames}
       onMessage={(e) => {
         try {

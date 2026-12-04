@@ -17,7 +17,7 @@ import { Section } from '@/components/ui/section';
 import { AppText } from '@/components/ui/text';
 import { PageReader } from '@/components/workout/page-reader';
 import { discardShots, usePlayerStills, type PlayerShots } from '@/components/workout/player-stills';
-import { SHOTS_RATE } from '@/lib/player-shots';
+import { SHOTS_RATE, TIKTOK_RATES } from '@/lib/player-shots';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
@@ -207,7 +207,10 @@ export default function StreamTestScreen() {
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(true);
   const [fill, setFill] = useState(false);
-  const [fast, setFast] = useState(false);
+  /** How fast the video plays: our own player, or TikTok's through our helper inside it. */
+  const [speed, setSpeed] = useState(1);
+  /** How fast TikTok's player plays for its stills, to compare speeds. */
+  const [stillsRate, setStillsRate] = useState<number>(SHOTS_RATE.tiktok);
   const [pageStill, setPageStill] = useState<string | null>(null);
   const [ownStill, setOwnStill] = useState<VideoThumbnail | null>(null);
   const [strip, setStrip] = useState<VideoThumbnail[]>([]);
@@ -308,7 +311,7 @@ export default function StreamTestScreen() {
     add(`Taking stills from ${name}’s player…`);
     const began = Date.now();
     try {
-      const got = await stills.take(video, { upright: video.platform === 'tiktok' || !!postUrl?.includes('/shorts/'), rate: SHOTS_RATE[video.platform] });
+      const got = await stills.take(video, { upright: video.platform === 'tiktok' || !!postUrl?.includes('/shorts/'), rate: video.platform === 'tiktok' ? stillsRate : SHOTS_RATE.youtube });
       const secs = Math.round((Date.now() - began) / 1000);
       note({ shots: `${got.blank ? 'BLANK, ' : ''}${got.line}, in ${secs} s` });
       add(`Stills from ${name}’s player in ${secs} s: ${got.line}`);
@@ -356,7 +359,7 @@ export default function StreamTestScreen() {
     setLoop(false);
     setMuted(true);
     setFill(false);
-    setFast(false);
+    setSpeed(1);
     setPageStill(null);
     setOwnStill(null);
     setStrip([]);
@@ -668,7 +671,7 @@ export default function StreamTestScreen() {
       send({ type: 'pause' });
       own.currentTime = clip && loop ? clip.start : status.t;
       own.muted = muted;
-      own.playbackRate = fast ? 2 : 1;
+      own.playbackRate = speed;
       own.play();
     } else {
       own.pause();
@@ -1106,7 +1109,7 @@ export default function StreamTestScreen() {
         : youtube
           ? [`YouTube info: ${facts.yt}`]
           : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
-      ...(officialVideo ? [`Stills from the player: ${facts.shots}`] : []),
+      ...(officialVideo ? [`Stills from the player: ${facts.shots}${officialVideo.platform === 'tiktok' ? ` (asked for ${stillsRate}×)` : ''}`] : []),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
       `Stills: page ${pageStill ? 'yes' : 'no'}, our own player ${facts.ownStill ? 'yes' : 'no'}`,
       '',
@@ -1212,7 +1215,7 @@ export default function StreamTestScreen() {
           {source?.driver === 'photos' ? (
             <Pictures urls={pictures} empty="Reading the photo post from TikTok’s page…" />
           ) : source ? (
-            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} read frameVideo />
+            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} read tiktokFrame />
           ) : (
             <View className="flex-1 items-center justify-center px-8">
               <AppText variant="body" className="text-center text-white/70">
@@ -1272,6 +1275,16 @@ export default function StreamTestScreen() {
               <Button variant="secondary" onPress={() => void testStills()} isDisabled={!!saving || stills.taking}>
                 <Button.Label>{taken ? 'Take the stills again' : `Test the stills from ${officialName(officialVideo)}’s player`}</Button.Label>
               </Button>
+            ) : null}
+            {officialVideo?.platform === 'tiktok' && !photoPost ? (
+              <View className="flex-row items-center gap-2">
+                <AppText variant="caption">Stills speed</AppText>
+                {TIKTOK_RATES.map((r) => (
+                  <Button key={r} size="sm" variant={stillsRate === r ? 'primary' : 'secondary'} onPress={() => setStillsRate(r)} isDisabled={stills.taking}>
+                    <Button.Label>{`${r}×`}</Button.Label>
+                  </Button>
+                ))}
+              </View>
             ) : null}
             {taken ? (
               <View className="gap-2">
@@ -1343,14 +1356,15 @@ export default function StreamTestScreen() {
             <Button
               size="sm"
               variant="secondary"
-              isDisabled={!source || (!onOwn && source.driver === 'tiktok')}
+              isDisabled={!source}
               onPress={() => {
-                own.playbackRate = fast ? 1 : 2;
-                if (source?.driver !== 'tiktok') send({ type: 'rate', r: fast ? 1 : 2 });
-                setFast(!fast);
+                const next = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+                own.playbackRate = next;
+                send({ type: 'rate', r: next });
+                setSpeed(next);
               }}
             >
-              <Button.Label>{fast ? 'Normal speed' : 'Double speed'}</Button.Label>
+              <Button.Label>{speed === 4 ? 'Normal speed' : speed === 2 ? '4× speed' : 'Double speed'}</Button.Label>
             </Button>
             {generic && !status.ready ? (
               <Button size="sm" variant="secondary" onPress={() => send({ type: 'start' })}>
