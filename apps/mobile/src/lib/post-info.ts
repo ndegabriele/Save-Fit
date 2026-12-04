@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { uid } from './id';
 import { keepFile } from './local-files';
-import { instagramEmbedData, instagramEmbedUrl, moreYouTube, tiktokPageData, youtubeOEmbedData, youtubePageData, type PostData, type TikTokPage, type YouTubePage } from './post-data';
+import { cookieNames, instagramEmbedData, instagramEmbedUrl, moreYouTube, tiktokPageData, tiktokPlayAddresses, tiktokVisitorCookie, youtubeOEmbedData, youtubePageData, type PostData, type TikTokPage, type YouTubePage } from './post-data';
 import { captionFromHtml, imageFromHtml } from './stream';
 
 /**
@@ -12,7 +12,7 @@ import { captionFromHtml, imageFromHtml } from './stream';
  */
 
 /** Pages answer the phone as they would Safari on an iPhone: some send an empty page to anything else. */
-const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+export const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 /** YouTube sends a phone its mobile site, which holds its data in another form: it gets asked as Safari on a Mac. */
 const DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
 const PAGE_HEADERS = { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-GB,en;q=0.9' };
@@ -59,6 +59,47 @@ export async function readTikTokPage(url: string): Promise<{ page: TikTokRead | 
     };
   } catch (e) {
     return { page: null, line: `couldn’t load it: ${(e as Error).message}` };
+  }
+}
+
+/** What TikTok's page gives its own web player: the video's address, and the visitor cookie that goes with it. */
+export type TikTokVideo = { address: string | null; cookie: string | null; addresses: number; line: string };
+
+/**
+ * TikTok's video for our own player, the way TikTok's own web page plays it. Streaming test only: Nick
+ * asked to try it (Dec 4), whatever is decided about its legal and App Store risk. The phone asks for the
+ * video's page as a new visitor (sending no cookies, keeping none) and takes the video's address and the
+ * visitor cookie TikTok's video server wants with it. Nothing is downloaded or stored: our player sends
+ * that cookie only with its requests for this video, while its address works.
+ */
+export async function readTikTokVideo(url: string): Promise<TikTokVideo> {
+  try {
+    const res = await fetch(url, { headers: { ...PAGE_HEADERS, 'User-Agent': SAFARI }, credentials: 'omit' });
+    const html = await res.text();
+    const set = res.headers.get('set-cookie') ?? '';
+    const cookie = tiktokVisitorCookie(set);
+    const addresses = tiktokPlayAddresses(html);
+    const names = cookieNames(set);
+    const cookies = cookie ? 'its visitor cookie' : names.length ? `no visitor cookie among its cookies (${names.join(', ')})` : 'no cookies the app can see';
+    return {
+      address: addresses[0] ?? null,
+      cookie,
+      addresses: addresses.length,
+      line: `${res.status}, ${kb(html)}, ${addresses.length ? `${addresses.length} video ${addresses.length === 1 ? 'address' : 'addresses'}` : 'no video address'}, ${cookies}`,
+    };
+  } catch (e) {
+    return { address: null, cookie: null, addresses: 0, line: `couldn’t load it: ${(e as Error).message}` };
+  }
+}
+
+/** What a video address answers the phone with these headers (two bytes of it, nothing kept): "206, video/mp4". */
+export async function askVideo(address: string, headers: Record<string, string>): Promise<{ ok: boolean; line: string }> {
+  try {
+    const res = await fetch(address, { headers: { ...headers, Range: 'bytes=0-1' }, credentials: 'omit' });
+    const type = res.headers.get('content-type');
+    return { ok: res.status >= 200 && res.status < 300, line: `${res.status}${type ? `, ${type}` : ''}` };
+  } catch (e) {
+    return { ok: false, line: `no answer: ${(e as Error).message}` };
   }
 }
 

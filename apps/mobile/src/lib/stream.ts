@@ -19,9 +19,11 @@ export type InstagramPage = 'post' | 'embed';
 
 /**
  * How a TikTok plays: TikTok's official player inside our page ('player'), that player opened on its own
- * with our script on its video ('direct'), or the video's own TikTok page (the Instagram route, 'page').
+ * with our script on its video ('direct'), the video's own TikTok page (the Instagram route, 'page'), or
+ * TikTok's player while the phone tries the video in our own player with TikTok's visitor cookie
+ * ('cookie': the Streaming test only, to compare).
  */
-export type TikTokMode = 'player' | 'direct' | 'page';
+export type TikTokMode = 'player' | 'direct' | 'page' | 'cookie';
 
 export type StreamSource =
   /** `id` is null for a share link (instagram.com/share/…) we couldn't read: its page redirects to the post. */

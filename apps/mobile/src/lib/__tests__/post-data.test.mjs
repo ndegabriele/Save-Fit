@@ -231,3 +231,40 @@ test('another channel’s picture beside a related video is never taken for the 
   const html = `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { title: 'Push day', author: 'Coach Sam' } })};</script><script>var ytInitialData = ${JSON.stringify(initial)};</script>`;
   assert.equal(youtubePageData(html).avatar, null);
 });
+
+test('TikTok page: the addresses its web player plays, the post’s own video first', async () => {
+  const { tiktokPlayAddresses } = await import('../post-data.ts');
+  const html = tiktokScript({
+    __DEFAULT_SCOPE__: {
+      // Another video earlier in the data than the post's own.
+      'webapp.app-context': { preview: { video: { playAddr: 'https://v16/other.mp4' } } },
+      'webapp.video-detail': {
+        itemInfo: {
+          itemStruct: {
+            video: {
+              playAddr: 'https://v16-webapp-prime.tiktok.com/video/main/?tk=tt_chain_token',
+              bitrateInfo: [{ PlayAddr: { UrlList: ['https://v16-webapp-prime.tiktok.com/video/main/?tk=tt_chain_token', 'https://v19/hd.mp4'] } }, { PlayAddr: { UrlList: ['blob:x'] } }],
+              downloadAddr: 'https://v16/download.mp4',
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(tiktokPlayAddresses(html), ['https://v16-webapp-prime.tiktok.com/video/main/?tk=tt_chain_token', 'https://v19/hd.mp4', 'https://v16/download.mp4']);
+  // The older form: a list of addresses.
+  assert.deepEqual(tiktokPlayAddresses(tiktokScript({ ItemModule: { 1: { video: { playAddr: { urlList: ['https://v16/old.mp4'] } } } } })), ['https://v16/old.mp4']);
+  assert.deepEqual(tiktokPlayAddresses('<html>nothing</html>'), []);
+  assert.deepEqual(tiktokPlayAddresses(tiktokScript({ __DEFAULT_SCOPE__: { 'webapp.video-detail': { statusCode: 10204 } } })), []);
+});
+
+test('Set-Cookie as the phone sees it: cookie names, and TikTok’s visitor cookie', async () => {
+  const { cookieNames, tiktokVisitorCookie } = await import('../post-data.ts');
+  const folded = 'ttwid=1%7Cabc; Path=/; Domain=tiktok.com; Expires=Fri, 03 Dec 2027 10:00:00 GMT; HttpOnly, tt_chain_token=AbC-12_x/Y==; Path=/; Domain=.tiktok.com; Max-Age=15552000; Secure; HttpOnly, tt_csrf_token=q1; SameSite=Lax';
+  assert.deepEqual(cookieNames(folded), ['ttwid', 'tt_chain_token', 'tt_csrf_token']);
+  assert.equal(tiktokVisitorCookie(folded), 'tt_chain_token=AbC-12_x/Y==');
+  assert.equal(tiktokVisitorCookie('tt_chain_token=first; Path=/'), 'tt_chain_token=first');
+  assert.equal(tiktokVisitorCookie('ttwid=1; Path=/'), null);
+  assert.equal(tiktokVisitorCookie('my_tt_chain_token=no; Path=/'), null);
+  assert.deepEqual(cookieNames(''), []);
+});

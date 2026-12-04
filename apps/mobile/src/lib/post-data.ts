@@ -326,11 +326,68 @@ export function tiktokFromJson(roots: unknown[]): TikTokPage | null {
 /** The same from texts a TikTok page holds (see POST_READER in lib/stream). */
 export const tiktokFromTexts = (texts: string[]): TikTokPage | null => tiktokFromJson(texts.flatMap(parseJsonText));
 
+/** The data a TikTok page writes for its own scripts, in either of the two forms TikTok has used. */
+function tiktokRoots(html: string): unknown[] {
+  const tag = (id: string) => new RegExp(`<script\\b[^>]*id=["']${id}["'][^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
+  return ['__UNIVERSAL_DATA_FOR_REHYDRATION__', 'SIGI_STATE'].map(tag).flatMap((t) => (t ? parseJsonText(t) : []));
+}
+
+/**
+ * The addresses TikTok's page gives its own web player for the post's video, made for the visitor the
+ * page was made for: the main one first, then each quality's, then the download one. TikTok's video
+ * server only answers them with that visitor's cookie (tt_chain_token): the Streaming test tries them in
+ * our own player with it (see readTikTokVideo in lib/post-info).
+ */
+export function tiktokPlayAddresses(html: string): string[] {
+  const roots = tiktokRoots(html);
+  const out: string[] = [];
+  const add = (v: unknown) => {
+    // The address itself, or a list of them (the older form).
+    const o = obj(v);
+    const urls = o ? list(o.UrlList ?? o.urlList ?? o.url_list) : [v];
+    for (const u of urls) {
+      const s = str(u);
+      if (s && /^https?:\/\//i.test(s) && !out.includes(s)) out.push(s);
+    }
+  };
+  for (const o of tiktokVideos(roots)) {
+    if (!('playAddr' in o)) continue;
+    add(o.playAddr);
+    for (const b of list(o.bitrateInfo)) add(obj(b)?.PlayAddr);
+    add(o.downloadAddr);
+    if (out.length) return out;
+  }
+  return out;
+}
+
+/** The post's own video where TikTok's page keeps it, then every object in the data (the first video found is the post's). */
+function* tiktokVideos(roots: unknown[]): Generator<Obj> {
+  for (const root of roots) {
+    const detail = obj(obj(obj(root)?.__DEFAULT_SCOPE__)?.['webapp.video-detail']);
+    const video = obj(obj(obj(detail?.itemInfo)?.itemStruct)?.video);
+    if (video) yield video;
+  }
+  for (const root of roots) yield* objects(root);
+}
+
+/** The names of the cookies a page set ("ttwid, tt_chain_token"), from its folded Set-Cookie header. */
+export function cookieNames(setCookie: string): string[] {
+  const attributes = new Set(['path', 'domain', 'expires', 'max-age', 'samesite', 'secure', 'httponly', 'partitioned', 'priority']);
+  return setCookie
+    .split(/,(?=\s*[\w.-]+=)/)
+    .map((c) => c.split(';')[0]?.split('=')[0]?.trim() ?? '')
+    .filter((n) => n && !attributes.has(n.toLowerCase()));
+}
+
+/** The visitor cookie TikTok's video server asks for (tt_chain_token), as a Cookie header's value, or null. */
+export function tiktokVisitorCookie(setCookie: string): string | null {
+  const value = /(?:^|[\s,;])tt_chain_token=([^;,\s]+)/.exec(setCookie)?.[1];
+  return value ? `tt_chain_token=${value}` : null;
+}
+
 /** TikTok's data from its page's HTML (the post's own page, or a profile's), as the phone fetched it. */
 export function tiktokPageData(html: string): TikTokPage | null {
-  const tag = (id: string) => new RegExp(`<script\\b[^>]*id=["']${id}["'][^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
-  const roots = ['__UNIVERSAL_DATA_FOR_REHYDRATION__', 'SIGI_STATE'].map(tag).flatMap((t) => (t ? parseJsonText(t) : []));
-  const data = tiktokFromJson(roots);
+  const data = tiktokFromJson(tiktokRoots(html));
   if (data) return data;
   // No data written for scripts: at least a profile picture named anywhere in the page.
   const loose = /"avatarLarger"\s*:\s*"([^"]+)"/.exec(html)?.[1];

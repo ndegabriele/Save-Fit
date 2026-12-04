@@ -26,7 +26,7 @@ import { beginStreamImport } from '@/lib/import-runner';
 import { readItemVideos } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
 import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar, type YouTubePage } from '@/lib/post-data';
-import { describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readYouTube, type TikTokRead } from '@/lib/post-info';
+import { askVideo, describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, SAFARI, type TikTokRead } from '@/lib/post-info';
 import {
   firstLink,
   instagramCaption,
@@ -159,6 +159,8 @@ type Facts = {
   shots: string;
   /** The address TikTok's player in our page plays from, and what it answers a plain request (no TikTok cookies). */
   ttFrame: string;
+  /** TikTok's video in our own player with TikTok's visitor cookie (the cookie mode). */
+  ttCookie: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -179,6 +181,7 @@ const NO_FACTS: Facts = {
   yt: 'not read',
   shots: 'not taken',
   ttFrame: 'not looked for',
+  ttCookie: 'not tried',
 };
 
 /**
@@ -198,6 +201,8 @@ export default function StreamTestScreen() {
   const [loadKey, setLoadKey] = useState(0);
   const [status, setStatus] = useState<PageStatus>(PAGE_EMPTY);
   const [ownUrl, setOwnUrl] = useState<string | null>(null);
+  /** What our own player sends with its requests for the video (TikTok's visitor cookie, in the cookie mode). */
+  const [ownHeaders, setOwnHeaders] = useState<Record<string, string> | null>(null);
   const [ownReady, setOwnReady] = useState(false);
   const [ownClock, setOwnClock] = useState<Clock>(CLOCK_EMPTY);
   const [view, setView] = useState<'page' | 'own'>('page');
@@ -247,12 +252,14 @@ export default function StreamTestScreen() {
   const found = useRef(false);
   const readyKey = useRef('');
   const ownUrlRef = useRef<string | null>(null);
+  /** The TikTok mode of the post loading now. */
+  const modeRef = useRef<TikTokMode>('player');
   const tookOver = useRef<string | null>(null);
   const ownLast = useRef(0);
   const held = useRef(false);
   const postLine = useRef('');
 
-  const own = useVideoPlayer(ownUrl ? { uri: ownUrl } : null, (p) => {
+  const own = useVideoPlayer(ownUrl ? { uri: ownUrl, ...(ownHeaders ? { headers: ownHeaders } : {}) } : null, (p) => {
     p.muted = true;
     p.loop = true;
     p.timeUpdateEventInterval = 0.05;
@@ -349,7 +356,9 @@ export default function StreamTestScreen() {
     setStatus(PAGE_EMPTY);
     ownUrlRef.current = null;
     tookOver.current = null;
+    modeRef.current = tt;
     setOwnUrl(null);
+    setOwnHeaders(null);
     setOwnReady(false);
     setOwnClock(CLOCK_EMPTY);
     setView('page');
@@ -443,7 +452,9 @@ export default function StreamTestScreen() {
     setLoadKey((k) => k + 1);
     const where =
       next.driver === 'tiktok'
-        ? "TikTok's official player, in our page"
+        ? tt === 'cookie'
+          ? "TikTok's official player in our page, while our own player tries TikTok's visitor cookie"
+          : "TikTok's official player, in our page"
         : next.driver === 'youtube'
           ? "YouTube's official player"
           : next.platform === 'instagram'
@@ -459,6 +470,7 @@ export default function StreamTestScreen() {
     if (next.platform === 'tiktok') {
       void checkTikTokInfo(id, next.id, [videoPage, link]);
       if (own) void checkTikTokPage(id, own);
+      if (own && tt === 'cookie' && next.driver !== 'photos') void tryCookie(id, own);
     }
     if (next.platform === 'youtube') void checkYouTube(id, next.id, link);
     if (code) embedRead.current = checkEmbed(id, code.code);
@@ -585,9 +597,10 @@ export default function StreamTestScreen() {
     if (info.caption) add(`Embed caption: ${info.caption.slice(0, 90)}${info.caption.length > 90 ? '…' : ''}`);
   };
 
-  /** The page plays a plain address: open the same address in our own player. */
-  const openOwn = (url: string) => {
+  /** The page plays a plain address: open the same address in our own player (with these headers, if any). */
+  const openOwn = (url: string, headers?: Record<string, string>) => {
     ownUrlRef.current = url;
+    setOwnHeaders(headers ?? null);
     setOwnUrl(url);
     const expires = expiresAt(streamExpiry(url));
     note({ own: 'loading', expires });
@@ -619,8 +632,53 @@ export default function StreamTestScreen() {
     }
   };
 
+  /**
+   * TikTok's video in our own player with TikTok's visitor cookie, to compare with TikTok's player (the
+   * cookie mode, Streaming test only). The phone reads the video's page as a new visitor, asks TikTok's
+   * video server for two bytes of the video without the cookie, then with it, and then with TikTok as the
+   * referring page too, and opens it in our own player with the first that worked. Nothing is kept.
+   */
+  const tryCookie = async (id: number, url: string) => {
+    add('Reading TikTok’s page for its video address and visitor cookie…');
+    const video = await readTikTokVideo(url);
+    if (id !== loadId.current) return;
+    add(`TikTok’s page for our own player: ${video.line}`);
+    if (!video.address || !video.cookie) {
+      note({ ttCookie: `nothing to try: ${video.line}` });
+      return add(video.address ? 'Without TikTok’s visitor cookie there’s nothing to try' : 'TikTok’s page named no video address');
+    }
+    let host = '';
+    try {
+      host = new URL(video.address).hostname;
+    } catch {
+      // Logged without it.
+    }
+    const tries: { name: string; headers: Record<string, string> }[] = [
+      { name: 'no cookie', headers: { 'User-Agent': SAFARI } },
+      { name: 'its cookie', headers: { 'User-Agent': SAFARI, Cookie: video.cookie } },
+      { name: 'its cookie and TikTok as the referring page', headers: { 'User-Agent': SAFARI, Cookie: video.cookie, Referer: 'https://www.tiktok.com/' } },
+    ];
+    const answers: string[] = [];
+    let chosen = tries[tries.length - 1]!;
+    for (const t of tries) {
+      const a = await askVideo(video.address, t.headers);
+      if (id !== loadId.current) return;
+      answers.push(`${t.name} ${a.line}`);
+      add(`TikTok’s video server (${host}), asked with ${t.name}: ${a.line}`);
+      if (a.ok) {
+        chosen = t;
+        break;
+      }
+    }
+    note({ ttCookie: `${host}: ${answers.join('; ')}; our player asked with ${chosen.name}` });
+    add(`Opening TikTok’s video in our own player with ${chosen.name}`);
+    openOwn(video.address, chosen.headers);
+  };
+
   /** An address TikTok's player in our page plays from: tried in our own player, as Instagram's is. */
   const onFrameVideo = (url: string, how: string) => {
+    // The cookie mode opens the page's own address instead, with its cookie.
+    if (modeRef.current === 'cookie') return add(`TikTok’s player in our page plays from ${url ? url.slice(0, 48) : 'no address'} (${how})`);
     if (!url) {
       if (!ownUrlRef.current) note({ ttFrame: 'no address found in 20 s' });
       return add('TikTok’s player in our page showed no video address in 20 s');
@@ -688,7 +746,8 @@ export default function StreamTestScreen() {
     if (state === 'error') {
       note({ own: `failed: ${error?.message ?? 'no reason given'}` });
       add(`Our own player couldn't play it: ${error?.message ?? 'no reason given'}`);
-      if (source?.driver === 'tiktok') add('So TikTok’s video plays only in TikTok’s player: Save as workout takes stills from that player');
+      if (source?.driver === 'tiktok')
+        add(modeRef.current === 'cookie' ? 'TikTok refused our own player even with its visitor cookie' : 'So TikTok’s video plays only in TikTok’s player: Save as workout takes stills from that player');
       if (onOwn) {
         setView('page');
         send({ type: 'play' });
@@ -1083,7 +1142,9 @@ export default function StreamTestScreen() {
         ? `Instagram ${igPage} page`
         : source.platform === 'tiktok'
           ? source.driver === 'tiktok'
-            ? "TikTok's official player, in our page"
+            ? ttMode === 'cookie'
+              ? "TikTok's official player in our page, and our own player with TikTok's cookie (test)"
+              : "TikTok's official player, in our page"
             : source.url.includes('/player/v1/')
               ? "TikTok's player, opened directly"
               : 'TikTok page'
@@ -1105,7 +1166,7 @@ export default function StreamTestScreen() {
       `Post: ${postLabel}`,
       `Coach picture: ${coach ? `found on ${coach.from}` : 'not found yet'}${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}`,
       ...(tiktok
-        ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`, `TikTok player’s video address: ${facts.ttFrame}`]
+        ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`, `TikTok player’s video address: ${facts.ttFrame}`, `TikTok with its cookie: ${facts.ttCookie}`]
         : youtube
           ? [`YouTube info: ${facts.yt}`]
           : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
@@ -1186,7 +1247,7 @@ export default function StreamTestScreen() {
                 <Button.Label>{choice === 'post' ? 'Instagram post page' : 'Instagram embed page'}</Button.Label>
               </Button>
             ))}
-            {(['player', 'direct', 'page'] as const).map((mode) => (
+            {(['player', 'direct', 'page', 'cookie'] as const).map((mode) => (
               <Button
                 key={mode}
                 size="sm"
@@ -1196,7 +1257,7 @@ export default function StreamTestScreen() {
                   if (source && text.trim()) void load(text, igPage, mode);
                 }}
               >
-                <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : 'TikTok page'}</Button.Label>
+                <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : mode === 'page' ? 'TikTok page' : 'TikTok with its cookie (test)'}</Button.Label>
               </Button>
             ))}
             <Button size="sm" variant="secondary" onPress={() => setPageShown(!pageShown)}>
