@@ -2,8 +2,8 @@ import { Image } from 'expo-image';
 import type { VideoThumbnail } from 'expo-video';
 import { cn } from 'heroui-native';
 import { useMemo } from 'react';
-import { ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import Animated, { FadeIn, ReduceMotion, type AnimatedRef } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { Pause, Play, Plus, Scissors } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
@@ -42,6 +42,9 @@ export function ExerciseCarousel({
   onPlaying,
   onInfo,
   onTrim,
+  viewportWidth,
+  scrollRef,
+  stills,
 }: {
   workout: Workout;
   block: Block;
@@ -49,8 +52,15 @@ export function ExerciseCarousel({
   onPlaying: (key: string | null) => void;
   onInfo: (key: string) => void;
   onTrim: (key: string) => void;
+  /** The screen's width when it isn't the window's (the intro shows the page inside a phone). */
+  viewportWidth?: number;
+  /** Lets the intro swipe the row itself. */
+  scrollRef?: AnimatedRef<Animated.ScrollView>;
+  /** Ready-made stills, one per move, used before generated ones (the intro's bundled clips). */
+  stills?: (string | null)[];
 }) {
-  const { width } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const width = viewportWidth ?? window.width;
   const cardW = grid(Math.min(width * 0.52, 260));
   const cardH = grid((cardW * 4) / 3);
   const source = block.source ?? workout.source;
@@ -72,7 +82,8 @@ export function ExerciseCarousel({
   };
 
   return (
-    <ScrollView
+    <Animated.ScrollView
+      ref={scrollRef}
       horizontal
       className="-mx-5"
       showsHorizontalScrollIndicator={false}
@@ -91,7 +102,7 @@ export function ExerciseCarousel({
             ex={ex}
             category={workout.category}
             video={clipVideo(ex, source)}
-            poster={(carousel ? itemPosters[i] : posters[i]) ?? null}
+            poster={stills?.[i] ?? (carousel ? itemPosters[i] : posters[i]) ?? null}
             playing={playing === key}
             onToggle={() => onPlaying(playing === key ? null : key)}
             onInfo={() => onInfo(key)}
@@ -101,7 +112,7 @@ export function ExerciseCarousel({
           />
         );
       })}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -123,7 +134,7 @@ function MoveCard({
   category: Category;
   /** The block's coach video; the card only plays when the move also has a clip. */
   video: string | null;
-  poster: VideoThumbnail | null;
+  poster: VideoThumbnail | string | null;
   playing: boolean;
   onToggle: () => void;
   onInfo: () => void;

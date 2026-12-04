@@ -118,6 +118,7 @@ export default function RootLayout() {
             <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="credits" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="stream-test" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="intro" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
             <Stack.Screen name="history" />
             <Stack.Screen name="workout/[id]/index" />
             <Stack.Screen name="workout/[id]/edit" />

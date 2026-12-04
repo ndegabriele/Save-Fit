@@ -305,6 +305,54 @@ export const keepAlive = {
   },
 };
 
+/**
+ * The intro slides' sounds: a soft tap, the hearts' pop (scripts/build-intro-sounds.py), the app's
+ * own done chime and go beep, and Samantha's count with its ticks and her "go".
+ * Bleeps follow the sound-effects switch and volume; the count follows the coach-voice switch.
+ */
+const INTRO_SOUNDS = {
+  tick: require('../../assets/sounds/tick.wav'),
+  go: require('../../assets/sounds/go.wav'),
+  done: require('../../assets/sounds/done.wav'),
+  tap: require('../../assets/sounds/intro-tap.wav'),
+  pop: require('../../assets/sounds/intro-pop.wav'),
+  countTicks: require('../../assets/sounds/countdown-tick.wav'),
+} as const;
+const INTRO_VOICES = {
+  count: require('../../assets/sounds/coach-samantha-count.wav'),
+  sayGo: require('../../assets/sounds/coach-samantha-go.wav'),
+} as const;
+export type IntroSound = keyof typeof INTRO_SOUNDS | keyof typeof INTRO_VOICES;
+
+export const introSound = {
+  /** Load every intro sound before the first slide starts, so the first beat isn't late. */
+  preload() {
+    void ensureAudio();
+    try {
+      [...Object.values(INTRO_SOUNDS), ...Object.values(INTRO_VOICES)].forEach(trackPlayer);
+    } catch {}
+  },
+  /** `at`: seconds into the sound (the count from "three" starts 2 s in). */
+  play(k: IntroSound, gain = 1, at = 0) {
+    const s = settings();
+    const voice = k in INTRO_VOICES;
+    if (voice ? !s.voice || s.voiceVolume <= 0 : !s.sfx || s.sfxVolume <= 0) return;
+    const p = trackPlayer(voice ? INTRO_VOICES[k as keyof typeof INTRO_VOICES] : INTRO_SOUNDS[k as keyof typeof INTRO_SOUNDS]);
+    // A sound that isn't ready yet is skipped rather than played late, out of step with its motion.
+    if (!p.isLoaded) return;
+    try {
+      startAt(p, (voice ? s.voiceVolume : s.sfxVolume) * gain, at);
+    } catch {}
+  },
+  /** Stop everything (the intro closing mid-slide). */
+  stop() {
+    [...Object.values(INTRO_SOUNDS), ...Object.values(INTRO_VOICES)].forEach((src) => {
+      const p = trackPlayers.get(src);
+      if (p) halt(p);
+    });
+  },
+};
+
 /** Settings previews. */
 export const preview = {
   sfx() {

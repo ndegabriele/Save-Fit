@@ -46,6 +46,9 @@ interface State {
   workouts: Workout[];
   settings: Settings;
   seeded: boolean;
+  /** The intro slides were shown (first launch); Settings → Play intro shows them again. */
+  introSeen: boolean;
+  setIntroSeen: () => void;
   hydrated: boolean;
   /** Links waiting to be imported (shown on the library). */
   inbox: string[];
@@ -106,6 +109,8 @@ export const useStore = create<State>()(
       workouts: [],
       settings: DEFAULT_SETTINGS,
       seeded: false,
+      introSeen: false,
+      setIntroSeen: () => set({ introSeen: true }),
       hydrated: false,
       inbox: STARTER_LINKS,
       dismissLink: (url) => set({ inbox: get().inbox.filter((u) => u !== url) }),
@@ -288,7 +293,7 @@ export const useStore = create<State>()(
         const p = (persisted ?? {}) as Partial<State>;
         return { ...current, ...p, sessions: p.sessions ?? [], settings: { ...DEFAULT_SETTINGS, ...p.settings } };
       },
-      partialize: ({ workouts, settings, seeded, inbox, plans, sessions }) => ({ workouts, settings, seeded, inbox, plans, sessions }),
+      partialize: ({ workouts, settings, seeded, introSeen, inbox, plans, sessions }) => ({ workouts, settings, seeded, introSeen, inbox, plans, sessions }),
       onRehydrateStorage: () => () => {
         useStore.setState({ hydrated: true });
       },

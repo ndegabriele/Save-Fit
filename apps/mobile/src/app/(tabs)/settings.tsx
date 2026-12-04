@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { Button, cn, Input, ListGroup, Slider, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
-import { Check, Heart, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
+import { Check, Heart, KeyRound, Play, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
@@ -9,6 +9,7 @@ import type { AppIcon } from '@/components/ui/icons';
 import { Section } from '@/components/ui/section';
 import { AccountRow } from '@/components/account/account-row';
 import { SwitchRow } from '@/components/ui/switch-row';
+import { NavRow } from '@/components/ui/nav-row';
 import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
@@ -138,6 +139,12 @@ export default function SettingsScreen() {
             <Icon icon={Server} size={20} />
             <Button.Label>{testing ? 'Testing…' : 'Test & save'}</Button.Label>
           </Button>
+        </Section>
+
+        <Section title="Help">
+          <ListGroup>
+            <NavRow icon={Play} title="Play intro" description="How saving a workout works, in six slides" onPress={() => router.push('/intro')} />
+          </ListGroup>
         </Section>
 
         <Section title="Library">

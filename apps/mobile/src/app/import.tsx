@@ -1,42 +1,26 @@
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { cn, Input, TextArea, TextField } from 'heroui-native';
-import { Check, ClipboardPaste, Images, Info, Lightbulb, Link2, Sparkles, Video, X } from '@/components/ui/icons';
+import { Check, Link2, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
-import Animated, {
-  FadeInDown,
-  ReduceMotion,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withSequence,
-  withSpring,
-  withTiming,
-  ZoomIn,
-} from 'react-native-reanimated';
+import { ScrollView, View } from 'react-native';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
-import { Icon } from '@/components/ui/icon';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
 import { Section } from '@/components/ui/section';
-import { BulletList, InfoButton } from '@/components/ui/info-button';
+import { BulletList } from '@/components/ui/info-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
+import { SaveWorkoutForm, STAGES, StepTile, WorkingNote } from '@/components/import/save-form';
 import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
-import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, STREAM_STAGE_COPY, type ImportStage, type LocalVideo } from '@/lib/api';
+import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, STREAM_STAGE_COPY, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
-import { DURATION, EASE_OUT } from '@/lib/motion';
 import { usePickedVideo } from '@/lib/picked-video';
 import { useWorkout } from '@/lib/store';
-import { useColor } from '@/lib/theme';
 
 /** The tips tray, one group per way in; nothing said twice. */
 const TIPS: { title: string; items: string[] }[] = [
@@ -54,8 +38,6 @@ const TIPS: { title: string; items: string[] }[] = [
   },
 ];
 
-// The title already says when it's ready, so 'done' isn't a row of its own.
-const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring'];
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -169,59 +151,19 @@ export default function ImportScreen() {
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
         >
-          {/* The link lives inside the coloured tile: the main way in. */}
-          <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
-            <View className="size-11 items-center justify-center rounded-full bg-foreground">
-              <Icon icon={Sparkles} size={20} color="background" />
-            </View>
-            <View className="gap-2">
-              <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
-              <AppText variant="body" className="text-foreground/80">
-                Instagram, Facebook, TikTok, YouTube and most video links work.
-              </AppText>
-            </View>
-            <TextField isInvalid={linkError}>
-              <View className="flex-row items-center gap-2">
-                <View className="flex-1">
-                  <Input
-                    value={url}
-                    onChangeText={setUrl}
-                    placeholder="Paste link here"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    accessibilityLabel="Link"
-                  />
-                </View>
-                <RoundButton icon={ClipboardPaste} label="Paste from clipboard" tone="accent" size={48} feedback="none" onPress={paste} />
-              </View>
-            </TextField>
-          </View>
-
-          <Section title="Your own video" heading="title">
-            {video ? (
-              <PickedVideo video={video} onRemove={() => setVideo(null)} />
-            ) : (
-              <View className="flex-row gap-3">
-                <SourceTile icon={Video} label="Record" onPress={() => router.push('/record')} />
-                <SourceTile icon={Images} label="Upload" onPress={pickVideo} />
-              </View>
-            )}
-          </Section>
-
-          <Section title="Notes" heading="title">
-            <TextField>
-              <TextArea
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Equipment, exercises, reps, sets, timings, rest… The more you add, the better."
-                numberOfLines={4}
-                accessibilityLabel="Notes"
-              />
-            </TextField>
-          </Section>
-
-          <InfoButton icon={Lightbulb} tone="violet" label="Tips for a better workout" onPress={() => setTipsOpen(true)} />
+          <SaveWorkoutForm
+            url={url}
+            onUrl={setUrl}
+            onPaste={paste}
+            linkError={linkError}
+            notes={notes}
+            onNotes={setNotes}
+            video={video}
+            onRecord={() => router.push('/record')}
+            onUpload={pickVideo}
+            onRemoveVideo={() => setVideo(null)}
+            onTips={() => setTipsOpen(true)}
+          />
 
           <View className="gap-3">
             {error ? (
@@ -277,55 +219,6 @@ function AllowanceNote({ account, onMore }: { account: Account; onMore: () => vo
   );
 }
 
-/** Record or Upload: one half of the row. */
-function SourceTile({ icon, label, onPress }: { icon: typeof Video; label: string; onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} accessibilityLabel={label} className="flex-1">
-      <View className="h-24 items-center justify-center gap-2 rounded-[22px] bg-surface shadow-surface">
-        <View className="size-10 items-center justify-center rounded-full bg-default">
-          <Icon icon={icon} size={20} color="foreground" />
-        </View>
-        <AppText variant="headline">{label}</AppText>
-      </View>
-    </Tappable>
-  );
-}
-
-/** The recorded or picked video, playing silently, with a way to take it off. */
-function PickedVideo({ video, onRemove }: { video: LocalVideo; onRemove: () => void }) {
-  const player = useVideoPlayer({ uri: video.uri }, (p) => {
-    p.muted = true;
-    p.loop = true;
-    p.play();
-  });
-  const [length, setLength] = useState(video.duration ?? null);
-  useEffect(() => {
-    const sub = player.addListener('statusChange', ({ status }) => {
-      if (status === 'readyToPlay' && player.duration) setLength(player.duration);
-    });
-    return () => sub.remove();
-  }, [player]);
-  return (
-    <View className="flex-row items-center gap-4 rounded-[22px] bg-surface p-3 shadow-surface">
-      <View className="h-24 w-16 overflow-hidden rounded-2xl bg-default">
-        <VideoView player={player} style={{ width: 64, height: 96 }} contentFit="cover" nativeControls={false} />
-      </View>
-      <View className="min-w-0 flex-1 gap-1">
-        <AppText variant="headline">Your video</AppText>
-        <AppText variant="label" className="text-muted">
-          {length ? `${clock(length)} · ` : ''}What you say is turned into text too.
-        </AppText>
-      </View>
-      <RoundButton icon={X} label="Remove video" tone="ghost" size={40} onPress={onRemove} />
-    </View>
-  );
-}
-
-function clock(sec: number): string {
-  const s = Math.round(sec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone: () => void; onLibrary: () => void }) {
   const workout = useWorkout(workoutId);
   const stage: ImportStage = workout?.status === 'ready' ? 'done' : workout?.status === 'failed' ? 'failed' : ((workout?.jobStage as ImportStage) ?? 'queued');
@@ -356,12 +249,7 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
         </View>
       ) : (
         // While it works: no heading, just a short note that it's safe to leave.
-        <View className="flex-row items-center gap-3 rounded-[22px] bg-surface px-4 py-4 shadow-surface">
-          <Icon icon={Info} size={20} color="muted" />
-          <AppText variant="body" className="min-w-0 flex-1 text-muted">
-            You can close this. It’ll be in your library in about a minute.
-          </AppText>
-        </View>
+        <WorkingNote />
       )}
       <View className="gap-2">
         {/* A step's tile rises in when that step starts, and pops once it's done. */}
@@ -374,71 +262,6 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
         <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
       </View>
     </ScrollView>
-  );
-}
-
-const TILE_RISE = 16;
-
-/** One import step: rises in softly when it starts, pops slightly when it's done. */
-function StepTile({ index, label, state }: { index: number; label: string; state: 'active' | 'done' | 'stopped' }) {
-  const foreground = useColor('foreground');
-  const reduceMotion = useReducedMotion();
-  const done = state === 'done';
-  const scale = useSharedValue(1);
-  // Tiles that arrive already done (a step finished between polls) pop after they've risen in.
-  const arrivedDone = useRef(done);
-  const wasDone = useRef(false);
-
-  useEffect(() => {
-    if (!done || wasDone.current) return;
-    wasDone.current = true;
-    haptic.tap();
-    if (reduceMotion) return;
-    const delay = arrivedDone.current ? DURATION.slow - 80 + index * 60 : 0;
-    scale.value = withDelay(
-      delay,
-      withSequence(withTiming(1.03, { duration: DURATION.press, easing: EASE_OUT }), withSpring(1, { duration: 380, dampingRatio: 0.6 })),
-    );
-  }, [done, index, reduceMotion, scale]);
-
-  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
-  return (
-    // Reanimated's web entering animation lifts the tile out of the layout, so the web preview skips it.
-    <Animated.View
-      entering={
-        Platform.OS === 'web'
-          ? undefined
-          : FadeInDown.duration(DURATION.slow)
-              .easing(EASE_OUT)
-              .withInitialValues({ transform: [{ translateY: TILE_RISE }] })
-              .reduceMotion(ReduceMotion.System)
-      }
-    >
-      <Animated.View style={pop} className="h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface">
-        <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
-          {done ? (
-            <Animated.View
-              entering={ZoomIn.duration(DURATION.fast)
-                .easing(EASE_OUT)
-                .withInitialValues({ transform: [{ scale: 0.6 }] })
-                .reduceMotion(ReduceMotion.System)}
-            >
-              <Icon icon={Check} size={16} color="accent-foreground" />
-            </Animated.View>
-          ) : state === 'active' ? (
-            <ActivityIndicator size="small" color={foreground} accessibilityLabel="Working on it" />
-          ) : (
-            <AppText variant="label" className="text-muted">
-              {index + 1}
-            </AppText>
-          )}
-        </View>
-        <AppText variant="headline" className={state === 'stopped' ? 'text-muted' : undefined}>
-          {label}
-        </AppText>
-      </Animated.View>
-    </Animated.View>
   );
 }
 
