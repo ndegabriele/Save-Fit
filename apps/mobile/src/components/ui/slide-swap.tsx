@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { DURATION, EASE_DRAWER } from '@/lib/motion';
+import { DURATION, EASE_OUT } from '@/lib/motion';
 
 /** Space between the outgoing and incoming slide, like the gap between cards in a carousel. */
 const GAP = 20;
+/** A card-sized move: longer than a button's, so the strong ease-out has room to settle softly. */
+const SLIDE_MS = 420;
 
 /**
  * A carousel step between two versions of the same thing: when `index` changes, the old one slides
@@ -30,26 +32,39 @@ export function SlideSwap({
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const [out, setOut] = useState<ReactNode>(null);
-  const last = useRef({ index, ghost: ghost ?? children });
+  // What the previous step looked like, refreshed after every commit.
+  const lastGhost = useRef<ReactNode>(ghost ?? children);
+  // The step on screen. A new index is caught during render (React re-renders before painting),
+  // so the outgoing copy appears in the very same frame the new step does: no blank first frame.
+  const [shownIndex, setShownIndex] = useState(index);
+  const [slideDir, setSlideDir] = useState(1);
+  if (index !== shownIndex) {
+    setShownIndex(index);
+    setSlideDir(index > shownIndex ? 1 : -1);
+    if (width > 0) setOut(lastGhost.current);
+  }
   // 0 = settled; 1 = new slide fully off to the side it comes from.
   const p = useSharedValue(0);
   const dir = useSharedValue(1);
 
+  const mounted = useRef(false);
   useLayoutEffect(() => {
-    const prev = last.current;
-    if (prev.index === index || width === 0) return;
-    setOut(prev.ghost);
-    dir.value = index > prev.index ? 1 : -1;
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (width === 0) return;
+    dir.value = slideDir;
     p.value = 1;
-    p.value = withTiming(0, { duration: reduced ? DURATION.fast : DURATION.slow, easing: EASE_DRAWER }, (done) => {
+    // Strong ease-out: moves straight away (no slow start) and spends its last part gliding in.
+    p.value = withTiming(0, { duration: reduced ? DURATION.fast : SLIDE_MS, easing: EASE_OUT }, (done) => {
       if (done) scheduleOnRN(setOut, null);
     });
     // Only a new step starts a slide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index]);
-  // After the effect above has read the previous step, remember this one (runs after it, every commit).
+  }, [shownIndex]);
   useLayoutEffect(() => {
-    last.current = { index, ghost: ghost ?? children };
+    lastGhost.current = ghost ?? children;
   });
 
   const span = width + GAP;

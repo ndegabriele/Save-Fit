@@ -417,10 +417,11 @@ function SidePill({ side, compact, on = true, className, style }: { side: string
 
 /** Left / Right, the same size as the action pills; the side you're on is lime. */
 function SideTag({ label, on, compact }: { label: string; on: boolean; compact?: boolean }) {
-  // compact: narrower, so Left, the rep clock and Right fit on one row.
+  // compact: narrower and the same fixed width for both, so Left, the rep clock and Right fit on one row
+  // and the clock stays dead centre (LEFT is shorter than RIGHT, which used to push it off).
   return (
     <View
-      className={cn('h-14 items-center justify-center rounded-full px-6', compact ? 'min-w-24' : 'min-w-32', on ? 'bg-accent' : 'bg-default')}
+      className={cn('h-14 items-center justify-center rounded-full px-6', compact ? 'w-28' : 'min-w-32', on ? 'bg-accent' : 'bg-default')}
       accessibilityLabel={on ? `${label} side now` : `${label} side`}
     >
       <AppText variant="headline" className={cn('uppercase', on ? 'text-accent-foreground' : 'text-muted')}>
