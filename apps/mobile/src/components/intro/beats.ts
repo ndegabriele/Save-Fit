@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { cancelAnimation, Easing, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
-import { haptic, introSound, type IntroSound } from '@/lib/feedback';
+import { introSound, type IntroSound } from '@/lib/feedback';
 import { EASE_IN_OUT, EASE_OUT } from '@/lib/motion';
 
 /**
@@ -8,7 +8,8 @@ import { EASE_IN_OUT, EASE_OUT } from '@/lib/motion';
  * same instant (the same JS tick starts the animation and the player), so what you hear lands with
  * what you see. Every moving part is a 0→1 progress value: a slide resets to 0 when it leaves and
  * replays from the top when it comes back; with Reduce Motion everything is set to 1 and the stage
- * fades in, with no sounds.
+ * fades in, with no sounds. No haptics: nothing here is the person's own action
+ * (only the buttons they press tap back).
  */
 export type Beat = [at: number, run: () => void];
 
@@ -23,13 +24,6 @@ export function sound(k: IntroSound, gain = 1) {
   if (!muted) introSound.play(k, gain);
 }
 
-/** Taps you feel on the moments that matter (a press, pieces locking, a finished result). */
-export const feel = {
-  tap: () => haptic.tap(),
-  firm: () => haptic.firm(),
-  success: () => haptic.success(),
-};
-
 // Durations (ms). Routine entrances stay under 300; the slide's one authored move takes longer.
 export const MS = { pop: 420, enter: 460, move: 560, focal: 680, exit: 300 } as const;
 
@@ -41,9 +35,9 @@ export const arrive = (v: SharedValue<number>, ms: number = MS.enter, to = 1) =>
 export const travel = (v: SharedValue<number>, ms: number = MS.move, to = 1) => {
   v.value = withTiming(to, { duration: ms, easing: EASE_IN_OUT });
 };
-/** A small overshoot for things landing (from a visible start scale, never from 0). */
+/** Settles without overshoot: nothing here was flung, so nothing bounces. */
 export const land = (v: SharedValue<number>, to = 1) => {
-  v.value = withSpring(to, { duration: MS.pop, dampingRatio: 0.55 });
+  v.value = withSpring(to, { duration: MS.pop, dampingRatio: 1 });
 };
 /** Constant speed (a timer ring), looping. */
 export const loopLinear = (v: SharedValue<number>, ms: number) => {

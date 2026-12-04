@@ -306,22 +306,21 @@ export const keepAlive = {
 };
 
 /**
- * The intro slides' UI sounds (scripts/build-intro-sounds.py): soft, short, tuned to one scale.
- * They follow the sound-effects switch and volume, so someone who turned bleeps off hears nothing.
+ * The intro slides' sounds: the app's own bleeps (tick, go, done), Samantha's 5-to-1 count with its
+ * ticks, and three soft extras in the same family (scripts/build-intro-sounds.py).
+ * Bleeps follow the sound-effects switch and volume; the count follows the coach-voice switch.
  */
 const INTRO_SOUNDS = {
-  whoosh: require('../../assets/sounds/intro-whoosh.wav'),
-  pop1: require('../../assets/sounds/intro-pop-1.wav'),
-  pop2: require('../../assets/sounds/intro-pop-2.wav'),
-  pop3: require('../../assets/sounds/intro-pop-3.wav'),
-  pop4: require('../../assets/sounds/intro-pop-4.wav'),
-  tap: require('../../assets/sounds/intro-tap.wav'),
-  scan: require('../../assets/sounds/intro-scan.wav'),
-  snap: require('../../assets/sounds/intro-snap.wav'),
-  chime: require('../../assets/sounds/intro-chime.wav'),
-  heart: require('../../assets/sounds/intro-heart.wav'),
+  tick: require('../../assets/sounds/tick.wav'),
+  go: require('../../assets/sounds/go.wav'),
+  done: require('../../assets/sounds/done.wav'),
+  boop: require('../../assets/sounds/intro-boop.wav'),
+  beep: require('../../assets/sounds/intro-beep.wav'),
+  ready: require('../../assets/sounds/intro-ready.wav'),
+  countTicks: require('../../assets/sounds/countdown-tick.wav'),
 } as const;
-export type IntroSound = keyof typeof INTRO_SOUNDS;
+const INTRO_VOICE = require('../../assets/sounds/coach-samantha-count.wav');
+export type IntroSound = keyof typeof INTRO_SOUNDS | 'count';
 
 export const introSound = {
   /** Load every intro sound before the first slide starts, so the first beat isn't late. */
@@ -329,21 +328,23 @@ export const introSound = {
     void ensureAudio();
     try {
       Object.values(INTRO_SOUNDS).forEach(trackPlayer);
+      trackPlayer(INTRO_VOICE);
     } catch {}
   },
   play(k: IntroSound, gain = 1) {
     const s = settings();
-    if (!s.sfx || s.sfxVolume <= 0) return;
-    const p = trackPlayer(INTRO_SOUNDS[k]);
+    const voice = k === 'count';
+    if (voice ? !s.voice || s.voiceVolume <= 0 : !s.sfx || s.sfxVolume <= 0) return;
+    const p = trackPlayer(voice ? INTRO_VOICE : INTRO_SOUNDS[k]);
     // A sound that isn't ready yet is skipped rather than played late, out of step with its motion.
     if (!p.isLoaded) return;
     try {
-      startAt(p, s.sfxVolume * gain);
+      startAt(p, (voice ? s.voiceVolume : s.sfxVolume) * gain);
     } catch {}
   },
   /** Stop everything (the intro closing mid-slide). */
   stop() {
-    Object.values(INTRO_SOUNDS).forEach((src) => {
+    [...Object.values(INTRO_SOUNDS), INTRO_VOICE].forEach((src) => {
       const p = trackPlayers.get(src);
       if (p) halt(p);
     });

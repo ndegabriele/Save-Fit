@@ -143,7 +143,7 @@ export default function SettingsScreen() {
 
         <Section title="Help">
           <ListGroup>
-            <NavRow icon={Play} title="Play intro" description="How saving a workout works, in five slides" onPress={() => router.push('/intro')} />
+            <NavRow icon={Play} title="Play intro" description="How saving a workout works, in six slides" onPress={() => router.push('/intro')} />
           </ListGroup>
         </Section>
 

@@ -39,6 +39,7 @@ import { keepAlive } from '@/lib/feedback';
 import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-activity';
 import type { Exercise, Workout } from '@/lib/types';
 import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercise-tile';
+import { DiscLabel } from '@/components/workout/disc-label';
 
 /** A paused workout keeps running in the background this long before iOS may freeze it. */
 const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
@@ -632,24 +633,6 @@ function StartCountdown({ workout, p, onExit }: { workout: Workout; p: ReturnTyp
           </View>
         </Tappable>
       </View>
-    </View>
-  );
-}
-
-/**
- * The word under the big number ("reps", "Rest"), sized with the disc and tucked up close to it.
- */
-function DiscLabel({ size, text, tight = true }: { size: number; text: string; tight?: boolean }) {
-  const compact = size < 160;
-  const fontSize = compact ? 12 : grid(size * 0.086);
-  return (
-    <View
-      // Pull the label up into the number's line box (its bottom is empty space under the digits).
-      style={{ marginTop: tight ? -grid(size * (compact ? 0.08 : 0.06)) : -grid(size * 0.02) }}
-    >
-      <AppText variant="headline" className="text-white" style={{ fontSize, lineHeight: grid(fontSize * 1.2) }}>
-        {text}
-      </AppText>
     </View>
   );
 }
