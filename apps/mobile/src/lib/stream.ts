@@ -70,6 +70,11 @@ export type StreamMessage =
   | { type: 'data'; from: string; texts: string[] }
   /** Profile pictures the page shows, with what each says it is ("maya.moves's profile picture"). */
   | { type: 'avatars'; list: { url: string; alt: string }[] }
+  /**
+   * An address TikTok's player inside our page plays its video from (see FRAME_VIDEO_READER), to try in our
+   * own player as for a reel. `how` says where it was found; an empty `url` means none turned up.
+   */
+  | { type: 'frame-video'; url: string; how: string }
   | { type: 'error'; message: string }
   | { type: 'log'; message: string };
 
@@ -768,6 +773,56 @@ export const CAPTURE_HOOK = `(function () {
       };
     }
   } catch (e) {}
+})();
+true;`;
+
+/**
+ * Runs inside TikTok's official player when it sits in our page (iOS adds it to every frame of the page;
+ * Android can't, so there it does nothing). It only reads: the address the player's <video> plays from, or
+ * the video files the player fetched, sent to the app to try in our own player, as Instagram's address is.
+ * TikTok's player inside another site's page gets no TikTok cookies on iOS, so if it plays from a plain
+ * address, our own player may stream the same address. In our page itself, and in any other site's frame,
+ * it stops at once. Plain ES5 on purpose.
+ */
+export const FRAME_VIDEO_READER = `(function () {
+  try {
+    if (window === window.top || window.__sfFrame) { return; }
+    var host = location.hostname;
+    if (host !== 'tiktok.com' && host.slice(-11) !== '.tiktok.com') { return; }
+  } catch (e) { return; }
+  window.__sfFrame = true;
+  var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ReactNativeWebView;
+  if (!handler) { return; }
+  var post = function (m) { try { handler.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var seen = {}, count = 0, tries = 0;
+  var report = function (url, how) {
+    if (!url || seen[url] || count >= 6) { return; }
+    seen[url] = true;
+    count++;
+    post({ type: 'frame-video', url: String(url), how: how });
+  };
+  var isVideo = function (u) {
+    return u.indexOf('.mp4') > 0 || u.indexOf('mime_type=video') > 0 || u.indexOf('/video/tos/') > 0 || u.indexOf('video_mp4') > 0 || u.indexOf('/aweme/v1/play') > 0;
+  };
+  var look = function () {
+    tries++;
+    try {
+      var videos = document.getElementsByTagName('video');
+      for (var i = 0; i < videos.length; i++) {
+        var v = videos[i], src = v.currentSrc || v.src || '';
+        if (src) { report(src, src.indexOf('blob:') === 0 ? 'its video plays in pieces' : 'its video element'); }
+        var list = v.getElementsByTagName('source');
+        for (var k = 0; k < list.length; k++) { if (list[k].src) { report(list[k].src, 'a source of its video'); } }
+      }
+      var entries = window.performance && performance.getEntriesByType ? performance.getEntriesByType('resource') : [];
+      for (var j = 0; j < entries.length; j++) {
+        if (isVideo(entries[j].name)) { report(entries[j].name, 'a file the player fetched (' + entries[j].initiatorType + ')'); }
+      }
+    } catch (e) {}
+    if (tries < 40) { setTimeout(look, 500); }
+    else if (!count) { post({ type: 'frame-video', url: '', how: 'none in 20 s' }); }
+  };
+  look();
 })();
 true;`;
 

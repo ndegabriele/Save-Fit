@@ -157,6 +157,8 @@ type Facts = {
   yt: string;
   /** Stills from snapshots of TikTok's or YouTube's own player. */
   shots: string;
+  /** The address TikTok's player in our page plays from, and what it answers a plain request (no TikTok cookies). */
+  ttFrame: string;
 };
 const NO_FACTS: Facts = {
   share: 'not a share link',
@@ -176,6 +178,7 @@ const NO_FACTS: Facts = {
   embed: 'not read',
   yt: 'not read',
   shots: 'not taken',
+  ttFrame: 'not looked for',
 };
 
 /**
@@ -594,6 +597,49 @@ export default function StreamTestScreen() {
     add(`Opening the same address in our own player${host ? ` (${host})` : ''}. It works until ${expires}`);
   };
 
+  /**
+   * What TikTok's video address answers a plain request from the phone, with no TikTok cookies at all: whether
+   * the address alone is enough, or TikTok wants its own session too (then our own player can't stream it).
+   */
+  const checkAddress = async (id: number, url: string) => {
+    try {
+      const r = await fetch(url, { headers: { Range: 'bytes=0-1' }, credentials: 'omit' });
+      if (id !== loadId.current) return;
+      const type = r.headers.get('content-type');
+      const line = `${r.status}${type ? `, ${type}` : ''}`;
+      setFacts((f) => ({ ...f, ttFrame: `${f.ttFrame}; a plain request got ${line}` }));
+      add(`TikTok’s video address answered a plain request from the phone (no TikTok cookies): ${line}`);
+    } catch (e) {
+      if (id !== loadId.current) return;
+      setFacts((f) => ({ ...f, ttFrame: `${f.ttFrame}; a plain request failed` }));
+      add(`TikTok’s video address didn’t answer a plain request from the phone: ${(e as Error).message}`);
+    }
+  };
+
+  /** An address TikTok's player in our page plays from: tried in our own player, as Instagram's is. */
+  const onFrameVideo = (url: string, how: string) => {
+    if (!url) {
+      if (!ownUrlRef.current) note({ ttFrame: 'no address found in 20 s' });
+      return add('TikTok’s player in our page showed no video address in 20 s');
+    }
+    let host = url.slice(0, 40);
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      // Logged as it is.
+    }
+    const session = url.includes('tt_chain_token') ? ', and the address asks for TikTok’s session cookie' : '';
+    if (!/^https?:/i.test(url)) {
+      if (!ownUrlRef.current) note({ ttFrame: `${how} (${url.slice(0, 5)}), no plain address` });
+      return add(`TikTok’s player in our page plays its video from a ${url.slice(0, url.indexOf(':'))} address (${how}): no other player can open that`);
+    }
+    if (ownUrlRef.current) return add(`TikTok’s player in our page also has ${host} (${how})${session}`);
+    note({ ttFrame: `${host}, ${how}${session}` });
+    add(`TikTok’s player in our page plays from ${host} (${how})${session}. Trying the same address in our own player, as for a reel`);
+    openOwn(url);
+    void checkAddress(loadId.current, url);
+  };
+
   const makeStrip = async (range: StreamClip | null) => {
     const id = loadId.current;
     const d = own.duration || status.d;
@@ -639,6 +685,7 @@ export default function StreamTestScreen() {
     if (state === 'error') {
       note({ own: `failed: ${error?.message ?? 'no reason given'}` });
       add(`Our own player couldn't play it: ${error?.message ?? 'no reason given'}`);
+      if (source?.driver === 'tiktok') add('So TikTok’s video plays only in TikTok’s player: Save as workout takes stills from that player');
       if (onOwn) {
         setView('page');
         send({ type: 'play' });
@@ -657,8 +704,9 @@ export default function StreamTestScreen() {
     tookOver.current = url;
     setOwnReady(true);
     add(`Our own player opened it${own.duration ? `, ${fmt(own.duration)} long` : ''}`);
+    if (source?.driver === 'tiktok') add('TikTok’s video plays in our own player, as a reel does: its stills come from our own player at once');
     // Whatever the page needed from the person (cookies, a tap) is done once the video plays here.
-    if (!pageShown && generic) {
+    if (!pageShown && (generic || source?.driver === 'tiktok')) {
       setAsk(null);
       switchTo('own');
     }
@@ -761,6 +809,8 @@ export default function StreamTestScreen() {
         setPageMeta({ title: m.title, description: m.description });
         note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
         return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      case 'frame-video':
+        return onFrameVideo(m.url, m.how);
       case 'error':
         return add(`Problem: ${m.message}`);
       case 'log':
@@ -941,7 +991,7 @@ export default function StreamTestScreen() {
         }
         await playerStills();
         if (!caption && !frames.length) throw new Error('YouTube gave no title or description, and its player no stills');
-      } else if (tiktok) {
+      } else if (tiktok && !ownReady) {
         duration = status.d || tt?.duration || null;
         const image = ttInfo?.cover ?? tt?.cover ?? tt?.previewImage ?? null;
         if (image) {
@@ -954,7 +1004,13 @@ export default function StreamTestScreen() {
         await playerStills();
         if (!caption && !frames.length) throw new Error('TikTok gave no caption, and its player no stills');
       } else {
+        // A reel, or a TikTok our own player plays: its stills come from our own player at once.
         if (!ownReady) throw new Error('Wait until our own player has the video');
+        if (tiktok) {
+          discardShots(takenRef.current);
+          takenRef.current = null;
+          setTaken(null);
+        }
         duration = own.duration || status.d || null;
         if (!duration) throw new Error('The video has no length yet');
         setSaving('Taking stills…');
@@ -1046,7 +1102,7 @@ export default function StreamTestScreen() {
       `Post: ${postLabel}`,
       `Coach picture: ${coach ? `found on ${coach.from}` : 'not found yet'}${coachHandle ? ` (@${coachHandle.replace(/^@/, '')})` : ''}`,
       ...(tiktok
-        ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`]
+        ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`, `TikTok player’s video address: ${facts.ttFrame}`]
         : youtube
           ? [`YouTube info: ${facts.yt}`]
           : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
@@ -1156,7 +1212,7 @@ export default function StreamTestScreen() {
           {source?.driver === 'photos' ? (
             <Pictures urls={pictures} empty="Reading the photo post from TikTok’s page…" />
           ) : source ? (
-            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} read />
+            <StreamPlayer key={loadKey} ref={page} source={source} onMessage={onMessage} read frameVideo />
           ) : (
             <View className="flex-1 items-center justify-center px-8">
               <AppText variant="body" className="text-center text-white/70">
@@ -1201,7 +1257,9 @@ export default function StreamTestScreen() {
                 ? `Makes a workout from the caption and the carousel’s ${post.items.length} items, like a normal import: stills from its videos, read one after another, and its photos. Each move’s clip then plays from its own video. Nothing is kept but the first picture, as the workout’s cover.`
                 : photoPost
                 ? `Makes a workout from the caption and the post’s ${pictures.length} ${pictures.length === 1 ? 'photo' : 'photos'}, like a normal import. The photos stay on ${tiktok ? 'TikTok' : 'Instagram'}: this phone keeps only the first, as the workout’s cover.`
-                : tiktok
+                : tiktok && ownReady
+                  ? 'Makes a workout from TikTok’s caption and stills from our own player, taken at once, as for a reel. Nothing of the video is kept: the workout streams it from TikTok.'
+                  : tiktok
                   ? 'Makes a workout from TikTok’s caption and stills, like a normal import. TikTok never hands the app its video, so its own player plays it once, muted, while the app snapshots what it shows. The video stays on TikTok.'
                   : youtube
                   ? 'Makes a workout from the video’s title, description and stills, like a normal import. YouTube’s own player plays it once, muted, while the app snapshots what it shows. The video stays on YouTube.'
