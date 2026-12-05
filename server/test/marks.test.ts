@@ -42,12 +42,14 @@ test('one shot, or too few marks, has no cuts', { skip: !hasFfmpeg && 'needs ffm
 const stills = (times: number[]) => times.map((t, i) => ({ file: `frame_${i}.jpg`, t }));
 const secondly = (n: number) => stills(Array.from({ length: n }, (_, i) => i + 0.5));
 
-test('Claude sees a streamed post’s stills picked like a downloaded video’s frames: one per shot, one every 2 s', () => {
+test('Claude sees a streamed post’s stills picked like a downloaded video’s frames: one per shot, then evenly inside longer shots', () => {
   // Six 5-second shots: two stills each, the ones nearest the middle of each half.
-  const picked = pickStills(secondly(30), [5, 10, 15, 20, 25], 30);
+  const picked = pickStills(secondly(30), [5, 10, 15, 20, 25], 30, 24, 2);
   assert.deepEqual(picked.map((f) => f.t), [1.5, 3.5, 6.5, 8.5, 11.5, 13.5, 16.5, 18.5, 21.5, 23.5, 26.5, 28.5]);
-  // One take with no cuts: a still every 2 s.
-  assert.equal(pickStills(secondly(30), [], 30).length, 15);
+  // One take with no cuts, a still every 2 s asked for.
+  assert.equal(pickStills(secondly(30), [], 30, 24, 2).length, 15);
+  // By default a short reel cut every 3 s shows Claude every still the phone sent, so no move falls between them.
+  assert.equal(pickStills(secondly(14), [3, 6, 9, 12], 14).length, 14);
   // Long videos stay within the cap.
   assert.ok(pickStills(secondly(40), [], 120).length <= 24);
   // Fewer stills than wanted: all of them, in order.

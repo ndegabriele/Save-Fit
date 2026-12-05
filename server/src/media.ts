@@ -90,14 +90,19 @@ export function joinCuts(found: number[], joins: number[]): number[] {
   return [...new Set(all)].sort((a, b) => a - b);
 }
 
-/** Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least). */
-const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 2);
+/**
+ * Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least).
+ * One a second, like the phone sends them: at 2 s, a 14 s reel cut every 3 s showed Claude only 5 of its
+ * 14 stills, and a whole move went missing (Nick's test, Dec 5). Costs about a cent more for reels under
+ * ~40 s; longer ones hit MAX_FRAMES either way.
+ */
+const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 1);
 
 /**
  * Which of a streamed post's stills Claude sees. The phone sends one a second; these are picked the way
  * frames are for a downloaded video (frameTimes): at least one per shot, one every STREAM_STILL_EVERY
- * seconds inside longer shots, at most MAX_FRAMES, so an import costs about the same. Each time wanted
- * gets the nearest still in its own shot (else the nearest at all).
+ * seconds inside longer shots, at most MAX_FRAMES. Each time wanted gets the nearest still in its own
+ * shot (else the nearest at all).
  */
 export function pickStills<F extends { t: number }>(frames: F[], cuts: number[], duration: number | null, max = MAX_FRAMES, every = STREAM_STILL_EVERY): F[] {
   const sorted = [...frames].sort((a, b) => a.t - b.t);
