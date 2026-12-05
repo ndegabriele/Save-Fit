@@ -1352,7 +1352,8 @@ export default function StreamTestScreen() {
               onFirstFrameRender={() => {
                 if (firstFrame) return;
                 setFirstFrame(true);
-                if (modeRef.current !== 'cookie') return;
+                // Timed for a TikTok in our player only (the default mode applies to TikTok links alone).
+                if (modeRef.current !== 'cookie' || source?.driver !== 'tiktok') return;
                 const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
                 setFacts((f) => ({ ...f, ttCookie: `${f.ttCookie}, first frame ${secs} s after loading` }));
                 add(`Our own player showed TikTok’s video ${secs} s after loading`);
