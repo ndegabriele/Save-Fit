@@ -18,10 +18,10 @@ export type StreamClip = { start: number; end: number };
 export type InstagramPage = 'post' | 'embed';
 
 /**
- * How a TikTok plays: TikTok's official player inside our page ('player'), that player opened on its own
- * with our script on its video ('direct'), the video's own TikTok page (the Instagram route, 'page'), or
- * TikTok's player while the phone tries the video in our own player with TikTok's visitor cookie
- * ('cookie': the Streaming test only, to compare).
+ * How a TikTok plays in the Streaming test: our own player with TikTok's visitor cookie, as workouts play
+ * it ('cookie', the default: TikTok's player only if TikTok refuses), TikTok's official player inside our
+ * page ('player'), that player opened on its own with our script on its video ('direct'), or the video's
+ * own TikTok page (the Instagram route, 'page').
  */
 export type TikTokMode = 'player' | 'direct' | 'page' | 'cookie';
 
@@ -1028,7 +1028,10 @@ export function commandScript(c: StreamCommand): string {
 // Streamed workouts: a saved workout keeps the post's address and each move's clip times, never a video
 // address. The screens fill in the video the phone found for the post when they show it (lib/stream-video).
 
-/** Stand-in for a TikTok video where a video address would go: TikTok's player plays it, never ours. */
+/**
+ * Stand-in for a TikTok video where a video address would go: TikTok's own player plays it. Only while
+ * this phone hasn't found the video for our own player yet, or if TikTok refused ours (lib/stream-video).
+ */
 export const TIKTOK_URI = 'tiktok:';
 export const tiktokUri = (id: string) => `${TIKTOK_URI}${id}`;
 export const tiktokIdOf = (uri: string | null | undefined): string | null => (uri?.startsWith(TIKTOK_URI) ? uri.slice(TIKTOK_URI.length) || null : null);
@@ -1085,8 +1088,9 @@ export function clipVideo(ex: Pick<Exercise, 'clip'> | null | undefined, source:
 }
 
 /**
- * A streamed source with the video it plays from right now: the address found, or TikTok's stand-in. A
- * carousel's videos each get theirs (`itemVideos`), and its first video stands for the post.
+ * A streamed source with the video it plays from right now: the address found on this phone (a TikTok's
+ * too, which our player opens with TikTok's visitor cookie), else TikTok's or YouTube's stand-in for their
+ * own players. A carousel's videos each get theirs (`itemVideos`), and its first video stands for the post.
  */
 export function withStreamVideo(
   source: Source | null | undefined,
@@ -1095,7 +1099,7 @@ export function withStreamVideo(
 ): Source | null | undefined {
   if (!source?.streamed || !source.url || (source.items?.length && !hasItemVideos(source))) return source;
   const id = tiktokId(source.url);
-  if (id) return { ...source, videoUrl: tiktokUri(id) };
+  if (id) return { ...source, videoUrl: addressOf(source.url) ?? tiktokUri(id) };
   const youtube = youtubeId(source.url);
   if (youtube) return { ...source, videoUrl: youtubeUri(youtube) };
   const address = addressOf(source.url);
@@ -1106,6 +1110,26 @@ export function withStreamVideo(
 
 /** Whether a workout plays from the original post instead of a copy of ours. */
 export const isStreamed = (w: Pick<Workout, 'source' | 'blocks'>): boolean => Boolean(w.source?.streamed || w.blocks.some((b) => b.source?.streamed));
+
+/** A streamed TikTok video (not a photo post): the phone finds it for our own player with TikTok's visitor cookie. */
+export const tiktokVideoPost = (source: Source | null | undefined): string | null =>
+  source?.streamed && source.url && tiktokId(source.url) && !source.items?.length ? source.url : null;
+
+/** The site a post's address is on, for its link and its little logo beside the coach; null for anything else. */
+export type PostPlatform = 'instagram' | 'tiktok' | 'youtube' | 'facebook';
+export function postPlatform(address: string | null | undefined): PostPlatform | null {
+  let host = '';
+  try {
+    host = new URL(address ?? '').hostname.toLowerCase().replace(/^(www|m|mobile|vm|vt)\./, '');
+  } catch {
+    return null;
+  }
+  if (host === 'instagram.com' || host === 'instagr.am') return 'instagram';
+  if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return 'tiktok';
+  if (host === 'youtube.com' || host === 'youtu.be' || host.endsWith('.youtube.com')) return 'youtube';
+  if (host === 'facebook.com' || host === 'fb.watch' || host.endsWith('.facebook.com')) return 'facebook';
+  return null;
+}
 
 /** A workout without the addresses found on this phone: what gets saved. Videos of ours are kept. */
 export function dropStreamAddresses(w: Workout): Workout {

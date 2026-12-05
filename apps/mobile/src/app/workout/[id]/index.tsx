@@ -55,6 +55,7 @@ export default function WorkoutDetail() {
           onTrim={setTrimKey}
           onBack={() => router.back()}
           onMore={() => setActionsOpen(true)}
+          onOpenPost={(url) => void Linking.openURL(url)}
           onTray={setTray}
         />
       </ScrollView>

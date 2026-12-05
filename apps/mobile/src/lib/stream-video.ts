@@ -1,16 +1,19 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { mediaUrl } from './api';
 import { kv } from './kv';
 import { debouncedJSONStorage } from './persist';
-import { hasItemVideos, postToFind, streamExpiry, tiktokId, withStreamVideo, youtubeId } from './stream';
+import { readTikTokVideo, tiktokVideoHeaders } from './post-info';
+import { hasItemVideos, postToFind, streamExpiry, tiktokId, tiktokVideoPost, withStreamVideo, youtubeId } from './stream';
 import type { Workout } from './types';
 
 /**
  * Streamed posts: the phone finds the original video each time a workout opens, instead of keeping
  * a copy. Instagram (and most sites) hand over a plain address that our own player streams, so the
- * clips, stills and trimmer work as before. TikTok only plays in TikTok's own player, so its videos
- * get a "tiktok:<id>" stand-in (lib/stream) that the clip players turn into that player.
+ * clips, stills and trimmer work as before. TikTok's video plays in our own player too, with the
+ * visitor cookie TikTok's page gives (useTikTokVideos); until that's found, or if TikTok refuses it,
+ * a "tiktok:<id>" stand-in (lib/stream) plays in TikTok's own player instead. YouTube's always does.
  *
  * Each address found is remembered on this phone until it runs out (a day or more), so a workout
  * or tile plays straight away; the post's page is only loaded again after that. The workout itself
@@ -106,6 +109,109 @@ const DEFAULT_LIFE_MS = 6 * 3_600_000;
 const TRIES = 2;
 
 const fresh = (f: Finding | undefined): f is Finding & { address: string } => Boolean(f?.address && (f.until ?? 0) - MARGIN_MS > Date.now());
+
+/**
+ * TikTok's videos for our own player (Nick chose this over TikTok's own player on Dec 5): the phone reads
+ * the video's TikTok page once, as a new visitor, for the video's address
+ * and the visitor cookie TikTok's video server wants with it, and our player sends that cookie with its
+ * requests for the video, as TikTok's own web player does. By TikTok id. Kept in memory only, never
+ * saved: after a new launch the page is read again. While it's read, a clip shows its still; if TikTok
+ * refuses, the clip plays in TikTok's own player instead (the "tiktok:<id>" stand-in).
+ */
+export type TikTokFinding = {
+  state: 'finding' | 'ready' | 'failed';
+  post: string;
+  address?: string;
+  headers?: Record<string, string>;
+  until?: number;
+  error?: string;
+  at: number;
+};
+
+/** A TikTok that couldn't be read, or that refused our player, isn't asked again for this long: TikTok's player plays it meanwhile. */
+const TIKTOK_RETRY_MS = 10 * 60_000;
+/** TikTok's page gets this long to answer before TikTok's player plays the video instead (a clip shows its still until then). */
+const TIKTOK_READ_MS = 12_000;
+
+const tiktokFresh = (f: TikTokFinding | undefined): boolean => Boolean(f?.state === 'ready' && f.address && (f.until ?? 0) - MARGIN_MS > Date.now());
+
+export const useTikTokVideos = create<{
+  videos: Record<string, TikTokFinding>;
+  /** Read this TikTok's page for our player, unless its video is known and still works, or it failed a moment ago. */
+  want: (post: string) => void;
+  /** Its address and what to send with it, found by this phone (the Streaming test hands over what it found). */
+  found: (post: string, address: string, headers: Record<string, string>) => void;
+  /** Our player couldn't play this address: TikTok's own player plays it instead, for a while. */
+  refused: (address: string, why: string) => void;
+}>()((set, get) => {
+  const put = (id: string, f: TikTokFinding) => set({ videos: { ...get().videos, [id]: f } });
+  return {
+    videos: {},
+    want: (post) => {
+      const id = tiktokId(post);
+      if (!id) return;
+      const f = get().videos[id];
+      if (f?.state === 'finding' || tiktokFresh(f) || (f?.state === 'failed' && Date.now() - f.at < TIKTOK_RETRY_MS)) return;
+      put(id, { state: 'finding', post, at: Date.now() });
+      const began = Date.now();
+      streamLog(`Reading TikTok’s page for ${shortPost(post)}`);
+      const late = setTimeout(() => {
+        if (get().videos[id]?.state !== 'finding') return;
+        streamLog(`${shortPost(post)}: TikTok’s page didn’t answer in ${TIKTOK_READ_MS / 1000} s. TikTok’s player plays it instead`);
+        put(id, { state: 'failed', post, error: 'TikTok’s page didn’t answer', at: Date.now() });
+      }, TIKTOK_READ_MS);
+      void readTikTokVideo(post).then((v) => {
+        clearTimeout(late);
+        if (get().videos[id]?.state !== 'finding') return;
+        if (v.address && v.cookie) return get().found(post, v.address, tiktokVideoHeaders(v.cookie));
+        const error = v.address ? 'TikTok’s page set no visitor cookie' : 'TikTok’s page named no video address';
+        streamLog(`${shortPost(post)}: ${error} (${v.line}, ${Date.now() - began} ms). TikTok’s player plays it instead`);
+        put(id, { state: 'failed', post, error, at: Date.now() });
+      });
+    },
+    found: (post, address, headers) => {
+      const id = tiktokId(post);
+      if (!id) return;
+      const until = streamExpiry(address)?.getTime() ?? Date.now() + DEFAULT_LIFE_MS;
+      streamLog(`Found the TikTok video of ${shortPost(post)} for our own player; it works for ${Math.round((until - Date.now()) / 3_600_000)} h`);
+      put(id, { state: 'ready', post, address, headers, until, at: Date.now() });
+    },
+    refused: (address, why) => {
+      const hit = Object.entries(get().videos).find(([, f]) => f.address === address && f.state === 'ready');
+      if (!hit) return;
+      const [id, f] = hit;
+      streamLog(`${shortPost(f.post)}: our own player couldn’t play TikTok’s video (${why}). TikTok’s player plays it instead`);
+      put(id, { state: 'failed', post: f.post, error: why, at: Date.now() });
+    },
+  };
+});
+
+/** The address found for a TikTok post that still works, or undefined. */
+function tiktokAddress(videos: Record<string, TikTokFinding>, post: string): string | undefined {
+  const id = tiktokId(post);
+  const f = id ? videos[id] : undefined;
+  return f?.state === 'ready' && (f.until ?? 0) > Date.now() ? f.address : undefined;
+}
+
+/** What our own player sends with its requests for this address: TikTok's visitor cookie, for a TikTok video this phone found. */
+export function headersFor(address: string): Record<string, string> | undefined {
+  for (const f of Object.values(useTikTokVideos.getState().videos)) if (f.state === 'ready' && f.address === address) return f.headers;
+  return undefined;
+}
+
+/** What our own player opens for a video: its address (see mediaUrl), with the headers its server wants. Null when there's nothing to open. */
+export function playerSource(uri: string | null | undefined): { uri: string; headers?: Record<string, string> } | null {
+  const src = mediaUrl(uri);
+  if (!src) return null;
+  const headers = headersFor(src);
+  return headers ? { uri: src, headers } : { uri: src };
+}
+
+/** Our own player couldn't play this address: a TikTok one goes back to TikTok's player for a while (anything else is left as it is). */
+export function playerRefused(uri: string | null | undefined, why: string | undefined): void {
+  const src = mediaUrl(uri);
+  if (src && headersFor(src)) useTikTokVideos.getState().refused(src, why ?? 'no reason given');
+}
 
 /** The addresses worth keeping: found and still working for a while. */
 export function keepable(posts: Record<string, Finding>): Record<string, Finding> {
@@ -237,10 +343,12 @@ function carouselsOf(workout: Workout | undefined): Set<string> {
  */
 export function useResolvedWorkout<W extends Workout | undefined>(workout: W): W {
   const posts = useStreamAddresses((s) => s.posts);
+  const tiktok = useTikTokVideos((s) => s.videos);
   const carousels = carouselsOf(workout);
   const wanted = postsOf(workout)
     .map((p) => (carousels.has(p) ? `${p}\tcarousel` : p))
     .join('\n');
+  const tiktokWanted = tiktokPostsOf(workout).join('\n');
   useEffect(() => {
     if (!wanted) return;
     const { want } = useStreamAddresses.getState();
@@ -249,19 +357,30 @@ export function useResolvedWorkout<W extends Workout | undefined>(workout: W): W
       if (post) want(post, false, Boolean(carousel));
     }
   }, [wanted]);
+  // TikTok's page is read straight away, by the phone itself: no page has to load for it.
+  useEffect(() => {
+    if (!tiktokWanted) return;
+    for (const post of tiktokWanted.split('\n')) useTikTokVideos.getState().want(post);
+  }, [tiktokWanted]);
   return useMemo(() => {
     if (!workout || (!wanted.length && !hasOfficial(workout))) return workout;
-    const addressOf = (post: string) => posts[post]?.address;
+    const addressOf = (post: string) => posts[post]?.address ?? tiktokAddress(tiktok, post);
     const itemsOf = (post: string) => posts[post]?.items;
     return {
       ...workout,
       source: withStreamVideo(workout.source, addressOf, itemsOf),
       blocks: workout.blocks.map((b) => (b.source?.streamed ? { ...b, source: withStreamVideo(b.source, addressOf, itemsOf) } : b)),
     } as W;
-  }, [workout, posts, wanted]);
+  }, [workout, posts, tiktok, wanted]);
 }
 
-/** Whether a workout streams a TikTok or YouTube video: their official players play it, with nothing to find. */
+/** Every TikTok video a workout streams from: the phone reads their pages for our own player. */
+function tiktokPostsOf(workout: Workout | undefined): string[] {
+  if (!workout) return [];
+  return [...new Set([workout.source, ...workout.blocks.map((b) => b.source)].map(tiktokVideoPost).filter((p): p is string => Boolean(p)))];
+}
+
+/** Whether a workout streams a TikTok or YouTube video: a stand-in for their own players, until our player has a TikTok's video. */
 const hasOfficial = (w: Workout) => [w.source, ...w.blocks.map((b) => b.source)].some((s) => s?.streamed && s.url && (tiktokId(s.url) || youtubeId(s.url)));
 
 /** How finding a workout's streamed video is going, for a line on its page. Null when nothing streams or all is found. */
@@ -279,16 +398,23 @@ const TILE_WAIT_MS = 1_200;
 
 /**
  * A library tile's streamed video: the address known for its post, looked for quietly while the tile
- * is on screen. Instagram and the web only: TikTok's player is too heavy for a tile, which keeps its cover.
+ * is on screen. A TikTok's too, read for our own player (TikTok's player is too heavy for a tile, so
+ * until then, or if TikTok refuses, the tile keeps its cover). Not YouTube's: only its own player plays it.
  */
 export function useTileStream(workout: Workout, onScreen: boolean): string | null {
   const post = postsOf(workout)[0] ?? null;
+  const tiktokPost = post ? null : (tiktokPostsOf(workout)[0] ?? null);
   const carousel = post ? carouselsOf(workout).has(post) : false;
   const finding = useStreamAddresses((s) => (post ? s.posts[post] : undefined));
+  const tiktok = useTikTokVideos((s) => (tiktokPost ? tiktokAddress(s.videos, tiktokPost) : undefined));
   useEffect(() => {
-    if (!post || !onScreen) return;
-    const timer = setTimeout(() => useStreamAddresses.getState().want(post, true, carousel), TILE_WAIT_MS);
+    if (!onScreen || (!post && !tiktokPost)) return;
+    const timer = setTimeout(() => {
+      if (post) useStreamAddresses.getState().want(post, true, carousel);
+      else if (tiktokPost) useTikTokVideos.getState().want(tiktokPost);
+    }, TILE_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [post, onScreen, carousel]);
+  }, [post, tiktokPost, onScreen, carousel]);
+  if (tiktokPost) return tiktok ?? null;
   return finding?.address && (finding.until ?? 0) > Date.now() ? finding.address : null;
 }

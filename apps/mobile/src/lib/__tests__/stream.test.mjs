@@ -16,6 +16,7 @@ import {
   isStreamed,
   isTikTokShort,
   metaFromHtml,
+  postPlatform,
   postToFind,
   readInstagramShare,
   resolveInstagramShare,
@@ -35,6 +36,7 @@ import {
   tiktokPlayerUrl,
   tiktokPost,
   tiktokUri,
+  tiktokVideoPost,
   withStreamVideo,
   youtubePage,
 } from '../stream.ts';
@@ -269,7 +271,7 @@ test('a streamed workout keeps the post, never the address found for it', () => 
   const tt = { url: 'https://www.tiktok.com/@/video/7301234567890123456', streamed: true };
   const ours = { url: 'https://www.instagram.com/reel/Old/', videoUrl: '/media/abc/video.mp4' };
   assert.equal(postToFind(ig), ig.url);
-  assert.equal(postToFind(tt), null, 'TikTok plays in its own player: nothing to find');
+  assert.equal(postToFind(tt), null, 'TikTok: the phone reads its page itself, no page loads to find it');
   assert.equal(postToFind(ours), null, 'a video of ours is not streamed');
   assert.equal(postToFind({ ...ig, items: [{ kind: 'photo' }, { kind: 'photo' }] }), null, 'a carousel of pictures has no video to find');
   assert.equal(postToFind({ url: 'https://www.tiktok.com/@coach/photo/7301234567890123999', streamed: true }), null, 'a TikTok photo post has no video');
@@ -278,7 +280,9 @@ test('a streamed workout keeps the post, never the address found for it', () => 
   const shown = withStreamVideo(ig, (post) => (post === ig.url ? found : null));
   assert.equal(shown.videoUrl, found);
   assert.equal(withStreamVideo(ig, () => null), ig, 'not found yet: unchanged');
-  assert.equal(withStreamVideo(tt, () => null).videoUrl, tiktokUri('7301234567890123456'));
+  assert.equal(withStreamVideo(tt, () => null).videoUrl, tiktokUri('7301234567890123456'), 'not read yet (or refused): TikTok’s player');
+  const ttVideo = 'https://v16-webapp-prime.tiktok.com/video/tos/maliva/abc/?mime_type=video_mp4&expire=1765000000&tk=tt_chain_token';
+  assert.equal(withStreamVideo(tt, (post) => (post === tt.url ? ttVideo : null)).videoUrl, ttVideo, 'read for our own player: its address');
   assert.equal(tiktokIdOf(tiktokUri('7301234567890123456')), '7301234567890123456');
   assert.equal(tiktokIdOf(found), null);
   assert.equal(withStreamVideo(ours, () => found), ours, 'our own video is left alone');
@@ -293,6 +297,33 @@ test('a streamed workout keeps the post, never the address found for it', () => 
   const plain = { id: 'p', source: ours, blocks: [{ id: 'b' }] };
   assert.equal(isStreamed(plain), false);
   assert.equal(dropStreamAddresses(plain), plain, 'nothing streamed: the same workout');
+  assert.deepEqual(dropStreamAddresses({ id: 'x', source: { ...tt, videoUrl: ttVideo }, blocks: [] }).source, tt, 'a TikTok address found for our player is never saved');
+});
+
+test('a streamed TikTok video is read for our own player; photo posts and other sites are not', () => {
+  const tt = { url: 'https://www.tiktok.com/@maya.moves/video/7301234567890123456', streamed: true };
+  assert.equal(tiktokVideoPost(tt), tt.url);
+  assert.equal(tiktokVideoPost({ ...tt, streamed: false }), null, 'a video of ours');
+  assert.equal(tiktokVideoPost({ ...tt, items: [{ kind: 'photo' }] }), null, 'a photo post');
+  assert.equal(tiktokVideoPost({ url: 'https://www.tiktok.com/@maya.moves/photo/7301234567890123999', streamed: true }), null);
+  assert.equal(tiktokVideoPost({ url: 'https://www.instagram.com/reel/DAbc123xyz/', streamed: true }), null);
+  assert.equal(tiktokVideoPost(null), null);
+});
+
+test('a post’s site, for its link and the logo beside the coach', () => {
+  assert.equal(postPlatform('https://www.instagram.com/reel/DAbc123xyz/'), 'instagram');
+  assert.equal(postPlatform('https://instagr.am/p/C9_x-Yz/'), 'instagram');
+  assert.equal(postPlatform('https://www.tiktok.com/@maya.moves/video/7301234567890123456'), 'tiktok');
+  assert.equal(postPlatform('https://vm.tiktok.com/ZMabc123/'), 'tiktok');
+  assert.equal(postPlatform('https://m.youtube.com/shorts/abcdefghijk'), 'youtube');
+  assert.equal(postPlatform('https://youtu.be/abcdefghijk'), 'youtube');
+  assert.equal(postPlatform('https://www.facebook.com/reel/123456789'), 'facebook');
+  assert.equal(postPlatform('https://fb.watch/abc123/'), 'facebook');
+  assert.equal(postPlatform('https://notinstagram.com/reel/x'), null, 'a look-alike site');
+  assert.equal(postPlatform('https://example.com/video.mp4'), null);
+  assert.equal(postPlatform('local:videos/a.mp4'), null);
+  assert.equal(postPlatform(''), null);
+  assert.equal(postPlatform(null), null);
 });
 
 

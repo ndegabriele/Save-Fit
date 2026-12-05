@@ -4,11 +4,12 @@ import { View } from 'react-native';
 import type Animated from 'react-native-reanimated';
 import type { AnimatedRef } from 'react-native-reanimated';
 import { ActionButton } from '@/components/ui/action-button';
-import { CreatorAvatar, CreatorRow } from '@/components/ui/avatar';
+import { CreatorAvatar, CreatorRow, SiteMark } from '@/components/ui/avatar';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
 import { AlertTriangle, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
+import { postLink } from '@/components/ui/platform';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stat } from '@/components/ui/stat';
 import { AppText } from '@/components/ui/text';
@@ -38,6 +39,7 @@ export function WorkoutPageContent({
   onTrim,
   onBack,
   onMore,
+  onOpenPost,
   onTray,
   viewportWidth,
   carouselRef,
@@ -52,6 +54,8 @@ export function WorkoutPageContent({
   onTrim: (key: string) => void;
   onBack: () => void;
   onMore: () => void;
+  /** Opens the original post (its app, or the browser). */
+  onOpenPost?: (url: string) => void;
   onTray: (tray: 'tips' | 'check') => void;
   viewportWidth?: number;
   /** The first part's carousel, for the intro to swipe. */
@@ -62,6 +66,8 @@ export function WorkoutPageContent({
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
+  // The post it came from, one tap away: credit to the coach and the app it's on.
+  const post = postLink(workout.source?.url);
   return (
     <>
       {/* Hero */}
@@ -69,6 +75,7 @@ export function WorkoutPageContent({
         <View className="flex-row items-center justify-between">
           <RoundButton icon={ChevronLeft} label="Back" onPress={onBack} />
           <View className="flex-row gap-3">
+            {post ? <RoundButton icon={post.icon} label={post.name ? `Open the post on ${post.name}` : 'Open the original post'} onPress={() => onOpenPost?.(post.url)} /> : null}
             <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} />
             <RoundButton icon={MoreHorizontal} label="More actions" onPress={onMore} />
           </View>
@@ -82,7 +89,7 @@ export function WorkoutPageContent({
               {isStreamed(workout) ? <Pill label="Stream" /> : null}
             </View>
             <AppText variant="hero">{workout.title}</AppText>
-            <CreatorRow creators={workout.creators} size={36} className="mt-1" />
+            <CreatorRow creators={workout.creators} size={36} className="mt-1" site={post} />
           </View>
           {/* Only a real thumbnail earns this spot; the category glyph said nothing the pills don't. */}
           {thumb ? <Thumb uri={thumb} category={workout.category} size={84} /> : null}
@@ -169,10 +176,13 @@ function BlockHeader({ block, showSource }: { block: Block; showSource: boolean 
         {showSource && block.source?.creator ? (
           <View className="mt-1 flex-row items-center gap-2">
             <CreatorAvatar creator={block.source.creator} size={24} className="border-0" />
-            <AppText variant="caption" className="flex-1" numberOfLines={1}>
-              from {block.source.creator.name}
-              {block.source.workoutTitle ? ` · ${block.source.workoutTitle}` : ''}
-            </AppText>
+            <View className="flex-1 flex-row items-center gap-1">
+              <AppText variant="caption" className="shrink" numberOfLines={1}>
+                from {block.source.creator.name}
+                {block.source.workoutTitle ? ` · ${block.source.workoutTitle}` : ''}
+              </AppText>
+              <SiteMark site={postLink(block.source.url)} />
+            </View>
           </View>
         ) : null}
       </View>

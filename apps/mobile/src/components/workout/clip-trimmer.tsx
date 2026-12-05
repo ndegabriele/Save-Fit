@@ -10,9 +10,9 @@ import { ChevronLeft, ChevronRight, RotateCcw, X } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
-import { mediaUrl } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { officialName, officialOf, officialSource, type OfficialVideo, type StreamCommand, type StreamMessage } from '@/lib/stream';
+import { playerRefused, playerSource } from '@/lib/stream-video';
 import { useColor } from '@/lib/theme';
 
 type Clip = { start: number; end: number };
@@ -43,7 +43,8 @@ function fit(r: Clip | null, d: number): Clip {
  * Full-screen trimmer for one exercise's clip, after the iOS Photos trimmer: the clip loops on top,
  * the whole video's filmstrip sits below with a frame around the kept part. Dragging either end of
  * the frame pauses and shows that exact frame above; letting go loops the new clip again.
- * A streamed TikTok or YouTube video previews in its own official player, which gives no filmstrip.
+ * A streamed YouTube video (or a TikTok our player can't have) previews in its own official player,
+ * which gives no filmstrip.
  */
 export function ClipTrimmer({ uri, clip, visible, onClose, onSave }: { uri: string; clip: Clip | null | undefined; visible: boolean; onClose: () => void; onSave: (clip: Clip) => void }) {
   const official = officialOf(uri);
@@ -75,8 +76,8 @@ type Trim = ReturnType<typeof useTrim>;
 /** Our own player: plays the video's address, with a filmstrip from its frames. */
 function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: string }) {
   const trim = useTrim(initial);
-  const src = mediaUrl(uri);
-  const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
+  // A TikTok's address goes with TikTok's visitor cookie (lib/stream-video).
+  const player = useVideoPlayer(playerSource(uri), (p) => {
     p.muted = true;
     p.loop = false;
     p.timeUpdateEventInterval = 0.05;
@@ -85,7 +86,8 @@ function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: 
   const [now, setNow] = useState(initial?.start ?? 0);
   const [thumbs, setThumbs] = useState<VideoThumbnail[]>([]);
 
-  useEventListener(player, 'statusChange', ({ status }) => {
+  useEventListener(player, 'statusChange', ({ status, error }) => {
+    if (status === 'error') playerRefused(uri, error?.message);
     if (status !== 'readyToPlay' || duration) return;
     const d = player.duration;
     if (!d) return;

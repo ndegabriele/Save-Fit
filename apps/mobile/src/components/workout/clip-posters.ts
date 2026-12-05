@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { mediaUrl } from '@/lib/api';
 import { openVideo } from '@/lib/item-videos';
+import { playerSource } from '@/lib/stream-video';
 
 type Clip = { start: number; end: number };
 
@@ -14,9 +15,10 @@ type Clip = { start: number; end: number };
  * where expo-video can't make thumbnails).
  */
 export function useClipPosters(uri: string | null | undefined, clips: (Clip | null | undefined)[]): (VideoThumbnail | null)[] {
-  const src = Platform.OS === 'web' ? null : mediaUrl(uri);
+  // A TikTok's address goes with TikTok's visitor cookie (lib/stream-video).
+  const source = Platform.OS === 'web' ? null : playerSource(uri);
   const [frames, setFrames] = useState<(VideoThumbnail | null)[]>([]);
-  const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
+  const player = useVideoPlayer(source, (p) => {
     p.muted = true;
   });
 

@@ -10,7 +10,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { mediaUrl } from '@/lib/api';
 import { officialOf, officialSource, type OfficialVideo, type StreamMessage } from '@/lib/stream';
-import { mayTakeSlot, useTikTokSlot } from '@/lib/stream-video';
+import { mayTakeSlot, playerRefused, playerSource, useTikTokSlot, useTikTokVideos } from '@/lib/stream-video';
 
 type Clip = { start: number; end: number };
 
@@ -48,7 +48,8 @@ export function VideoClip({
   const official = officialOf(uri);
   if (official && still) return <OfficialPoster poster={poster} height={height} width={width} className={className} />;
   if (official) return <OfficialSlotClip video={official} clip={clip} paused={paused} height={height} width={width} className={className} front={front} poster={poster} />;
-  return <NativeClip uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} />;
+  // A new video starts with its picture again.
+  return <NativeClip key={uri} uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} poster={poster} />;
 }
 
 /** TikTok's or YouTube's video as a picture only: its cover, or black. */
@@ -61,9 +62,30 @@ function OfficialPoster({ poster, height, width, className }: { poster?: string 
   );
 }
 
-function NativeClip({ uri, clip, paused, height, width, className }: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string }) {
-  const src = mediaUrl(uri);
-  const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
+/**
+ * Our own player. The clip's picture (`poster`), when there is one, shows until the first frame does. A
+ * TikTok video our player can't play (TikTok refused its cookie) goes back to TikTok's own player.
+ */
+function NativeClip({
+  uri,
+  clip,
+  paused,
+  height,
+  width,
+  className,
+  poster,
+}: {
+  uri: string;
+  clip: Clip | null | undefined;
+  paused: boolean;
+  height?: number;
+  width?: number;
+  className?: string;
+  poster?: string | null;
+}) {
+  const [shown, setShown] = useState(false);
+  const picture = shown ? null : mediaUrl(poster);
+  const player = useVideoPlayer(playerSource(uri), (p) => {
     p.muted = true;
     p.loop = !clip;
     // Checked often so the loop jumps back before the next move's first frames show.
@@ -82,7 +104,8 @@ function NativeClip({ uri, clip, paused, height, width, className }: { uri: stri
   }, [player, paused]);
 
   // play() before the video has loaded can be lost on iOS: start it once it's ready.
-  useEventListener(player, 'statusChange', ({ status }) => {
+  useEventListener(player, 'statusChange', ({ status, error }) => {
+    if (status === 'error') playerRefused(uri, error?.message);
     if (status === 'readyToPlay' && !paused && !player.playing) {
       if (clip) player.currentTime = clip.start;
       player.play();
@@ -100,7 +123,8 @@ function NativeClip({ uri, clip, paused, height, width, className }: { uri: stri
 
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
-      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} />
+      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} onFirstFrameRender={() => setShown(true)} />
+      {picture ? <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
     </View>
   );
 }
@@ -115,18 +139,28 @@ function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | und
   const holder = useTikTokSlot((s) => s.holder);
   const idle = useTikTokSlot((s) => s.idle);
   const holderFront = useTikTokSlot((s) => s.front);
+  // The phone is reading TikTok's page for our own player: TikTok's player doesn't load meanwhile.
+  const reading = useTikTokVideos((s) => props.video.platform === 'tiktok' && s.videos[props.video.id]?.state === 'finding');
   const mine = holder === key;
   const front = !!props.front;
 
   useEffect(() => {
     const slot = useTikTokSlot.getState();
-    if (mine) slot.rest(key, props.paused);
-    else if (!props.paused && mayTakeSlot(slot, front)) slot.take(key, front);
-  }, [key, mine, holder, idle, holderFront, front, props.paused]);
+    if (mine) slot.rest(key, props.paused || reading);
+    else if (!props.paused && !reading && mayTakeSlot(slot, front)) slot.take(key, front);
+  }, [key, mine, holder, idle, holderFront, front, props.paused, reading]);
   useEffect(() => () => useTikTokSlot.getState().free(key), [key]);
 
-  if (mine) return <OfficialClip {...props} />;
   const poster = mediaUrl(props.poster);
+  if (reading) {
+    return (
+      <View className={cn('items-center justify-center overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
+        {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+        {props.paused ? null : <ActivityIndicator color="#FFFFFF" />}
+      </View>
+    );
+  }
+  if (mine) return <OfficialClip {...props} />;
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
       {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}

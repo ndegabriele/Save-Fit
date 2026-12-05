@@ -3,7 +3,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { mediaUrl } from '@/lib/api';
+import { playerRefused, playerSource } from '@/lib/stream-video';
 
 /**
  * Muted, looping background video for a workout tile. The library mounts it only while the
@@ -11,8 +11,8 @@ import { mediaUrl } from '@/lib/api';
  */
 export function TileVideo({ uri }: { uri: string }) {
   const reduceMotion = useReducedMotion();
-  const src = mediaUrl(uri);
-  const player = useVideoPlayer(src ? { uri: src } : null, (p) => {
+  // A TikTok's address goes with TikTok's visitor cookie (lib/stream-video).
+  const player = useVideoPlayer(playerSource(uri), (p) => {
     p.muted = true;
     p.loop = true;
   });
@@ -24,7 +24,8 @@ export function TileVideo({ uri }: { uri: string }) {
 
   // A freshly made player may not be ready when play() is first called, and iOS can pause it
   // (audio session change, coming back from the background): start it again once it can play.
-  useEventListener(player, 'statusChange', ({ status }) => {
+  useEventListener(player, 'statusChange', ({ status, error }) => {
+    if (status === 'error') playerRefused(uri, error?.message);
     if (status === 'readyToPlay' && !reduceMotion && !player.playing) player.play();
   });
   useEventListener(player, 'playingChange', ({ isPlaying }) => {

@@ -77,11 +77,11 @@ export type TikTokVideo = { address: string | null; cookie: string | null; addre
 export const tiktokVideoHeaders = (cookie: string): Record<string, string> => ({ 'User-Agent': SAFARI, Cookie: cookie, Referer: 'https://www.tiktok.com/' });
 
 /**
- * TikTok's video for our own player, the way TikTok's own web page plays it. Streaming test only: Nick
- * asked to try it (Dec 4), whatever is decided about its legal and App Store risk. The phone asks for the
- * video's page as a new visitor (sending no cookies, keeping none) and takes the video's address and the
- * visitor cookie TikTok's video server wants with it. Nothing is downloaded or stored: our player sends
- * that cookie only with its requests for this video, while its address works.
+ * TikTok's video for our own player, the way TikTok's own web page plays it (workouts and the Streaming
+ * test: Nick chose this route on Dec 5). The phone asks for the video's page as a new visitor (sending no
+ * cookies, keeping none) and takes the video's address and the visitor cookie TikTok's video server wants
+ * with it. Nothing is downloaded or stored: our player sends that cookie only with its requests for this
+ * video, while its address works, and the app forgets both when it closes (lib/stream-video).
  */
 export async function readTikTokVideo(url: string): Promise<TikTokVideo> {
   try {

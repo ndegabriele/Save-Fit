@@ -81,8 +81,9 @@ export function PlayerView({
   const source = step?.block.source ?? workout.source;
   // A carousel's clip plays from the one of its videos it was cut from.
   const video = showVideo && exercise?.clip ? clipVideo(exercise, source) : null;
-  // TikTok and YouTube play in their own player, one for the whole workout: its cover stands in for it while
-  // it's paused, and in the small tile, where a second player would load again on every swipe.
+  // YouTube (and a TikTok our own player doesn't have yet) plays in its own player, one for the whole workout:
+  // the move's still or the cover stands in for it while it's paused, and in the small tile, where a second
+  // player would load again on every swipe.
   const cover = source?.thumbnailUrl ?? workoutThumbnail(workout);
   // Sized so the whole controls view fits on one screen, no scrolling.
   // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.

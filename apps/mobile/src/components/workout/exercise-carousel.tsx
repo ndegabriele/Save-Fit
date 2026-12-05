@@ -15,7 +15,7 @@ import { mediaUrl } from '@/lib/api';
 import { shortDuration, workLabel } from '@/lib/format';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
-import { clipVideo, hasItemVideos, officialOf } from '@/lib/stream';
+import { clipVideo, hasItemVideos, officialOf, tiktokVideoPost } from '@/lib/stream';
 import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
 import type { Block, Category, Exercise, Workout } from '@/lib/types';
 
@@ -72,8 +72,10 @@ export function ExerciseCarousel({
   const posters = useClipPosters(carousel ? null : blockVideo(block, workout), clips);
   const itemPosters = useItemPosters(carousel ? block.exercises.map((e) => clipVideo(e, source)) : [], carousel ? clips : []);
   const offsets = useMemo(() => block.exercises.map((_, i) => i * (cardW + GAP)), [block.exercises, cardW]);
-  // TikTok's and YouTube's players make no stills here: a workout saved before moves kept theirs shows its cover.
+  // TikTok's and YouTube's players make no stills here: a workout saved before moves kept theirs shows its
+  // cover, as a TikTok does until our own player has made its stills.
   const cover = source?.thumbnailUrl ?? null;
+  const tiktok = Boolean(tiktokVideoPost(source));
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!playing) return;
@@ -100,7 +102,7 @@ export function ExerciseCarousel({
       {block.exercises.map((ex, i) => {
         const key = exKey(block, ex);
         const video = clipVideo(ex, source);
-        const kept = ex.still ?? (officialOf(video) ? cover : null);
+        const kept = ex.still ?? (officialOf(video) || tiktok ? cover : null);
         return (
           <MoveCard
             key={key}

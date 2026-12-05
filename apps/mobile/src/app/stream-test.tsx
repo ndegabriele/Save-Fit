@@ -60,7 +60,7 @@ import {
   type StreamMessage,
   type StreamSource,
 } from '@/lib/stream';
-import { shortPost, useStreamAddresses, useStreamLog } from '@/lib/stream-video';
+import { shortPost, useStreamAddresses, useStreamLog, useTikTokVideos } from '@/lib/stream-video';
 import type { SourceItem } from '@/lib/types';
 
 /** A still from our own player as a JPEG file on the phone: what the server reads. */
@@ -196,7 +196,8 @@ export default function StreamTestScreen() {
   const page = useRef<StreamPlayerHandle>(null);
   const [text, setText] = useState('');
   const [igPage, setIgPage] = useState<InstagramPage>('post');
-  const [ttMode, setTtMode] = useState<TikTokMode>('player');
+  // Our own player with TikTok's cookie, as workouts play a TikTok (Nick, Dec 5); the others are there to compare.
+  const [ttMode, setTtMode] = useState<TikTokMode>('cookie');
   const [pageShown, setPageShown] = useState(false);
   const [source, setSource] = useState<StreamSource | null>(null);
   const [loadKey, setLoadKey] = useState(0);
@@ -261,7 +262,7 @@ export default function StreamTestScreen() {
   const readyKey = useRef('');
   const ownUrlRef = useRef<string | null>(null);
   /** The TikTok mode of the post loading now. */
-  const modeRef = useRef<TikTokMode>('player');
+  const modeRef = useRef<TikTokMode>('cookie');
   /** The address and visitor cookie the cookie mode opened, to see what TikTok answers should our player be refused. */
   const cookieTry = useRef<{ address: string; cookie: string } | null>(null);
   const tookOver = useRef<string | null>(null);
@@ -1160,6 +1161,9 @@ export default function StreamTestScreen() {
       add(`Saving as a workout: the server is reading the caption${sent ? ` and ${sent}` : ''}`);
       // The review screen can play straight away with the addresses this screen already found.
       if (!tiktok && !ofPictures && ownUrlRef.current) useStreamAddresses.getState().found(postUrl, ownUrlRef.current);
+      // A TikTok our player played: the same address and cookie, kept in memory only like any TikTok's.
+      const tried = cookieTry.current;
+      if (tiktok && !ofPictures && ownReady && tried && ownUrlRef.current === tried.address) useTikTokVideos.getState().found(postUrl, tried.address, tiktokVideoHeaders(tried.cookie));
       if (videos[0] && post?.items) useStreamAddresses.getState().found(postUrl, videos[0].uri, post.items.map((it) => (it.kind === 'video' ? (it.video ?? null) : null)));
       router.replace({ pathname: '/import', params: { workout: workoutId } });
     } catch (e) {
@@ -1291,7 +1295,7 @@ export default function StreamTestScreen() {
                 <Button.Label>{choice === 'post' ? 'Instagram post page' : 'Instagram embed page'}</Button.Label>
               </Button>
             ))}
-            {(['player', 'direct', 'page', 'cookie'] as const).map((mode) => (
+            {(['cookie', 'player', 'direct', 'page'] as const).map((mode) => (
               <Button
                 key={mode}
                 size="sm"
@@ -1301,7 +1305,7 @@ export default function StreamTestScreen() {
                   if (source && text.trim()) void load(text, igPage, mode);
                 }}
               >
-                <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : mode === 'page' ? 'TikTok page' : 'TikTok with its cookie (test)'}</Button.Label>
+                <Button.Label>{mode === 'player' ? 'TikTok player' : mode === 'direct' ? 'TikTok player, opened directly' : mode === 'page' ? 'TikTok page' : 'TikTok in our player'}</Button.Label>
               </Button>
             ))}
             <Button size="sm" variant="secondary" onPress={() => setPageShown(!pageShown)}>

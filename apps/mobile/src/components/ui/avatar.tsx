@@ -3,6 +3,8 @@ import { Image } from 'expo-image';
 import { cn } from 'heroui-native';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { Icon } from '@/components/ui/icon';
+import type { PostLink } from '@/components/ui/platform';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
 import type { Creator } from '@/lib/types';
@@ -60,6 +62,16 @@ export function handleOf(c: Creator): string | null {
   return h.startsWith('@') ? h : `@${h}`;
 }
 
+/** The small logo of the app a post is on, after a coach's handle (or name): where the video comes from. */
+export function SiteMark({ site }: { site: PostLink | null | undefined }) {
+  if (!site?.name) return null;
+  return (
+    <View className="opacity-80" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon icon={site.icon} size={12} color="foreground" />
+    </View>
+  );
+}
+
 /**
  * Avatar(s) + name(s): who a workout or a part is from, the same everywhere.
  * Merged workouts show up to three overlapping avatars. `inline` puts the handle beside the
@@ -71,6 +83,7 @@ export function CreatorRow({
   className,
   inline,
   large,
+  site,
 }: {
   creators: Creator[];
   size?: number;
@@ -78,11 +91,14 @@ export function CreatorRow({
   inline?: boolean;
   /** Inline only: name and handle in the headline size (the finish screen). */
   large?: boolean;
+  /** The post's site: its small logo follows the handle (one coach, not inline). */
+  site?: PostLink | null;
 }) {
   if (!creators.length) return null;
   const shown = creators.slice(0, 3);
   const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle?.replace(/^@/, '') || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
   const handle = creators.length === 1 ? handleOf(creators[0]!) : null;
+  const mark = creators.length === 1 && site?.name ? site : null;
   if (inline)
     return (
       <View className={cn('flex-row items-center', large ? 'gap-3' : 'gap-2', className)} accessible accessibilityLabel={`From ${name}`}>
@@ -98,20 +114,26 @@ export function CreatorRow({
       </View>
     );
   return (
-    <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={`By ${name}`}>
+    <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={mark ? `By ${name}, on ${mark.name}` : `By ${name}`}>
       <View className="flex-row">
         {shown.map((c, i) => (
           <CreatorAvatar key={(c.handle || c.name) + i} creator={c} size={size} className={i > 0 ? '-ml-3' : undefined} />
         ))}
       </View>
       <View className="flex-1">
-        <AppText variant="label" numberOfLines={1}>
-          {name}
-        </AppText>
-        {handle ? (
-          <AppText variant="caption" numberOfLines={1} className="text-foreground/80">
-            {handle}
+        <View className="flex-row items-center gap-1">
+          <AppText variant="label" numberOfLines={1} className="shrink">
+            {name}
           </AppText>
+          {handle ? null : <SiteMark site={mark} />}
+        </View>
+        {handle ? (
+          <View className="flex-row items-center gap-1">
+            <AppText variant="caption" numberOfLines={1} className="shrink text-foreground/80">
+              {handle}
+            </AppText>
+            <SiteMark site={mark} />
+          </View>
         ) : null}
       </View>
     </View>
