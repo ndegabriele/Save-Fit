@@ -16,6 +16,8 @@ type Clip = { start: number; end: number };
 
 /** Longest a clip's picture stands in for TikTok's or YouTube's player, if it never says it's playing the clip. */
 const LIVE_WAIT_MS = 8000;
+/** Our player's clip shows a spinner over its picture once it has taken this long to show its first frame. */
+const SPINNER_AFTER_MS = 400;
 
 type OfficialOptions = {
   /** On the screen in front of all others (the workout player): it takes TikTok's one player from clips on the screens under it. */
@@ -63,8 +65,9 @@ function OfficialPoster({ poster, height, width, className }: { poster?: string 
 }
 
 /**
- * Our own player. The clip's picture (`poster`), when there is one, shows until the first frame does. A
- * TikTok video our player can't play (TikTok refused its cookie) goes back to TikTok's own player.
+ * Our own player. The clip's picture (`poster`), when there is one, shows until the first frame does, with
+ * a spinner while it loads, so a slow connection never looks like a still that won't play. A TikTok video
+ * our player can't play (TikTok refused its cookie) goes back to TikTok's own player.
  */
 function NativeClip({
   uri,
@@ -84,7 +87,15 @@ function NativeClip({
   poster?: string | null;
 }) {
   const [shown, setShown] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // The spinner only for a load you'd notice: a clip that opens at once never flashes one.
+  const [slow, setSlow] = useState(false);
   const picture = shown ? null : mediaUrl(poster);
+  useEffect(() => {
+    if (shown || paused) return;
+    const timer = setTimeout(() => setSlow(true), SPINNER_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [shown, paused]);
   const player = useVideoPlayer(playerSource(uri), (p) => {
     p.muted = true;
     p.loop = !clip;
@@ -105,7 +116,10 @@ function NativeClip({
 
   // play() before the video has loaded can be lost on iOS: start it once it's ready.
   useEventListener(player, 'statusChange', ({ status, error }) => {
-    if (status === 'error') playerRefused(uri, error?.message);
+    if (status === 'error') {
+      setFailed(true);
+      playerRefused(uri, error?.message);
+    }
     if (status === 'readyToPlay' && !paused && !player.playing) {
       if (clip) player.currentTime = clip.start;
       player.play();
@@ -125,6 +139,13 @@ function NativeClip({
     <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
       <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} onFirstFrameRender={() => setShown(true)} />
       {picture ? <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {slow && !shown && !paused && !failed ? (
+        <View style={StyleSheet.absoluteFill} className="items-center justify-center" pointerEvents="none">
+          <View className="size-10 items-center justify-center rounded-full bg-black/35">
+            <ActivityIndicator color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
