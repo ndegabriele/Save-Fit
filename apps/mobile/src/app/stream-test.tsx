@@ -38,6 +38,7 @@ import {
   officialName,
   isTikTokShort,
   addressLine,
+  decodeEntities,
   readInstagramShare,
   resolveTikTokShort,
   streamExpiry,
@@ -902,11 +903,15 @@ export default function StreamTestScreen() {
         }
         return;
       }
-      case 'meta':
-        if (source?.platform === 'tiktok') setTtPage((p) => fillTikTok(p, { preview: m.description, previewImage: m.image ?? null }));
-        setPageMeta({ title: m.title, description: m.description });
-        note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
-        return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      case 'meta': {
+        // Instagram's page escapes its description twice: the page hands over "&#34;" where a quote mark goes.
+        const description = m.description ? decodeEntities(m.description) : m.description;
+        const title = m.title ? decodeEntities(m.title) : m.title;
+        if (source?.platform === 'tiktok') setTtPage((p) => fillTikTok(p, { preview: description, previewImage: m.image ?? null }));
+        setPageMeta({ title, description });
+        note({ caption: description ? `found, ${description.length} characters` : 'not found' });
+        return add(description ? `Caption: ${description.slice(0, 90)}${description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      }
       case 'frame-video':
         return onFrameVideo(m.url, m.how);
       case 'error':
@@ -1034,8 +1039,11 @@ export default function StreamTestScreen() {
         title = yv?.title ?? null;
         handle = yv?.handle ?? null;
       } else {
-        caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
+        // The post's own caption (from its page's data or its embed page) is whole; the page's preview text
+        // wraps it in counts and the handle, and may cut it short. The preview only when there's nothing else.
+        caption = post?.caption ?? instagramCaption(pageMeta.description) ?? null;
         title = pageMeta.title;
+        add(`Caption for the import: ${caption ? `${caption.length} characters, from ${post?.caption ? 'the post’s data' : 'the page’s preview text'}` : 'none'}`);
       }
       // A post of pictures or a carousel: its photos, read once for the import (the first picture stays, as the
       // cover), and a carousel's videos read one after another, each move's clip later playing from its own.
@@ -1352,7 +1360,8 @@ export default function StreamTestScreen() {
               onFirstFrameRender={() => {
                 if (firstFrame) return;
                 setFirstFrame(true);
-                if (modeRef.current !== 'cookie') return;
+                // Timed for a TikTok in our player only (the default mode applies to TikTok links alone).
+                if (modeRef.current !== 'cookie' || source?.driver !== 'tiktok') return;
                 const secs = ((Date.now() - loadAt.current) / 1000).toFixed(1);
                 setFacts((f) => ({ ...f, ttCookie: `${f.ttCookie}, first frame ${secs} s after loading` }));
                 add(`Our own player showed TikTok’s video ${secs} s after loading`);

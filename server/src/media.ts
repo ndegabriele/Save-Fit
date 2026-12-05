@@ -90,20 +90,27 @@ export function joinCuts(found: number[], joins: number[]): number[] {
   return [...new Set(all)].sort((a, b) => a - b);
 }
 
-/** Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least). */
-const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 2);
+/**
+ * Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least).
+ * One a second, like the phone sends them: at 2 s, a 14 s reel cut every 3 s showed Claude only 5 of its
+ * 14 stills, and a whole move went missing (Nick's test, Dec 5). Costs about a cent more for reels under
+ * ~40 s; longer ones hit MAX_FRAMES either way.
+ */
+const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 1);
 
 /**
  * Which of a streamed post's stills Claude sees. The phone sends one a second; these are picked the way
  * frames are for a downloaded video (frameTimes): at least one per shot, one every STREAM_STILL_EVERY
- * seconds inside longer shots, at most MAX_FRAMES, so an import costs about the same. Each time wanted
- * gets the nearest still in its own shot (else the nearest at all).
+ * seconds inside longer shots, at most MAX_FRAMES, and when that's more than MAX_FRAMES, the whole
+ * budget spread over the shots (budgetTimes). Each time wanted gets the nearest still in its own shot
+ * (else the nearest at all).
  */
 export function pickStills<F extends { t: number }>(frames: F[], cuts: number[], duration: number | null, max = MAX_FRAMES, every = STREAM_STILL_EVERY): F[] {
   const sorted = [...frames].sort((a, b) => a.t - b.t);
   if (!sorted.length) return sorted;
   const total = duration && duration > 0 ? duration : sorted[sorted.length - 1]!.t + 0.5;
-  const wanted = frameTimes(total, cuts, max, every);
+  const all = frameTimes(total, cuts, Number.POSITIVE_INFINITY, every);
+  const wanted = all.length <= max ? all : budgetTimes(total, cuts, max);
   if (sorted.length <= wanted.length) return sorted;
   const shotOf = (t: number) => cuts.filter((c) => c <= t).length;
   const chosen = new Set<F>();
@@ -114,6 +121,21 @@ export function pickStills<F extends { t: number }>(frames: F[], cuts: number[],
     if (best) chosen.add(best);
   }
   return sorted.filter((f) => chosen.has(f));
+}
+
+/**
+ * `max` times for a video whose shots want more stills than that: the middle of every shot first, so each
+ * shot is seen, then the rest spread evenly over the whole video. Shrinking every shot's share instead
+ * (frameTimes) dropped a 40 s reel cut every 3 s to one still per shot, 14 of a budget of 24. More shots
+ * than `max`: an even spread of them.
+ */
+export function budgetTimes(duration: number, cuts: number[], max: number): number[] {
+  const edges = [0, ...cuts.filter((c) => c > 0 && c < duration), duration];
+  const mids = edges.slice(1).map((end, i) => (edges[i]! + end) / 2);
+  if (mids.length >= max) return frameTimes(duration, cuts, max, duration);
+  const spare = max - mids.length;
+  const rest = Array.from({ length: spare }, (_, j) => ((j + 0.5) * duration) / spare);
+  return [...mids, ...rest].map((t) => Math.round(Math.min(duration - 0.1, t) * 10) / 10);
 }
 
 /**
