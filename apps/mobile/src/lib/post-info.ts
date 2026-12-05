@@ -44,26 +44,37 @@ export function describeTikTok(p: TikTokPage | null): string {
   return parts.filter(Boolean).join(', ');
 }
 
+/** What a TikTok page the phone fetched says about its post, as a link preview reads it, with one line on it. */
+function tiktokRead(status: number, html: string): { page: TikTokRead | null; line: string } {
+  const data = tiktokPageData(html);
+  const preview = captionFromHtml(html);
+  const previewImage = imageFromHtml(html);
+  const page = data || preview || previewImage ? { ...(data ?? NO_TIKTOK), preview, previewImage } : null;
+  const code = data?.status != null ? ` (TikTok's answer code ${data.status})` : '';
+  return {
+    page,
+    line: `${status}, ${kb(html)}, ${data ? `page data${code}: ${describeTikTok(data)}` : 'no page data'}${preview ? `, preview caption ${preview.length} characters` : ''}${previewImage ? ', preview picture' : ''}`,
+  };
+}
+
 /** TikTok's page for a post (or a profile), read on the phone, with one line on what it held. */
 export async function readTikTokPage(url: string): Promise<{ page: TikTokRead | null; line: string }> {
   try {
     const { status, html } = await fetchPage(url);
-    const data = tiktokPageData(html);
-    const preview = captionFromHtml(html);
-    const previewImage = imageFromHtml(html);
-    const page = data || preview || previewImage ? { ...(data ?? NO_TIKTOK), preview, previewImage } : null;
-    const code = data?.status != null ? ` (TikTok's answer code ${data.status})` : '';
-    return {
-      page,
-      line: `${status}, ${kb(html)}, ${data ? `page data${code}: ${describeTikTok(data)}` : 'no page data'}${preview ? `, preview caption ${preview.length} characters` : ''}${previewImage ? ', preview picture' : ''}`,
-    };
+    return tiktokRead(status, html);
   } catch (e) {
     return { page: null, line: `couldn’t load it: ${(e as Error).message}` };
   }
 }
 
-/** What TikTok's page gives its own web player: the video's address, and the visitor cookie that goes with it. */
-export type TikTokVideo = { address: string | null; cookie: string | null; addresses: number; line: string };
+/**
+ * What TikTok's page gives its own web player: the video's address, and the visitor cookie that goes with
+ * it. The same page also says what a link preview shows (`page`, and `pageLine` on it), so it's read once.
+ */
+export type TikTokVideo = { address: string | null; cookie: string | null; addresses: number; line: string; page: TikTokRead | null; pageLine: string };
+
+/** What TikTok's own web player sends with its requests for the video, so our player sends it too. */
+export const tiktokVideoHeaders = (cookie: string): Record<string, string> => ({ 'User-Agent': SAFARI, Cookie: cookie, Referer: 'https://www.tiktok.com/' });
 
 /**
  * TikTok's video for our own player, the way TikTok's own web page plays it. Streaming test only: Nick
@@ -81,14 +92,18 @@ export async function readTikTokVideo(url: string): Promise<TikTokVideo> {
     const addresses = tiktokPlayAddresses(html);
     const names = cookieNames(set);
     const cookies = cookie ? 'its visitor cookie' : names.length ? `no visitor cookie among its cookies (${names.join(', ')})` : 'no cookies the app can see';
+    const read = tiktokRead(res.status, html);
     return {
       address: addresses[0] ?? null,
       cookie,
       addresses: addresses.length,
       line: `${res.status}, ${kb(html)}, ${addresses.length ? `${addresses.length} video ${addresses.length === 1 ? 'address' : 'addresses'}` : 'no video address'}, ${cookies}`,
+      page: read.page,
+      pageLine: read.line,
     };
   } catch (e) {
-    return { address: null, cookie: null, addresses: 0, line: `couldn’t load it: ${(e as Error).message}` };
+    const line = `couldn’t load it: ${(e as Error).message}`;
+    return { address: null, cookie: null, addresses: 0, line, page: null, pageLine: line };
   }
 }
 
