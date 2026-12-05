@@ -1039,8 +1039,11 @@ export default function StreamTestScreen() {
         title = yv?.title ?? null;
         handle = yv?.handle ?? null;
       } else {
-        caption = instagramCaption(pageMeta.description) ?? post?.caption ?? null;
+        // The post's own caption (from its page's data or its embed page) is whole; the page's preview text
+        // wraps it in counts and the handle, and may cut it short. The preview only when there's nothing else.
+        caption = post?.caption ?? instagramCaption(pageMeta.description) ?? null;
         title = pageMeta.title;
+        add(`Caption for the import: ${caption ? `${caption.length} characters, from ${post?.caption ? 'the post’s data' : 'the page’s preview text'}` : 'none'}`);
       }
       // A post of pictures or a carousel: its photos, read once for the import (the first picture stays, as the
       // cover), and a carousel's videos read one after another, each move's clip later playing from its own.
