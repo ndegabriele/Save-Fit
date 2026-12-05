@@ -1,7 +1,7 @@
-# Fly.io settings for the Save Fit server. Steps: docs/HOSTING.md.
+# Fly.io settings for the Save Fit server (codename wod). Steps: docs/HOSTING.md.
 # Secrets (ANTHROPIC_API_KEY, REVENUECAT_SECRET_KEY, REVENUECAT_WEBHOOK_AUTH) are NOT here:
 # set them with `fly secrets set`, never in this file or the repo.
-app = "savefit-api"
+app = "wod-api"
 primary_region = "fra"
 
 [build]

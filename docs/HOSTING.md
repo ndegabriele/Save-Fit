@@ -34,11 +34,11 @@ From the repo's `server` folder:
 
 ```sh
 cd server
-fly launch --no-deploy --copy-config --name savefit-api --region fra
+fly launch --no-deploy --copy-config --name wod-api --region fra
 fly volumes create savefit_data --region fra --size 10 --snapshot-retention 14
 ```
 
-If `savefit-api` is taken, pick another name (e.g. `savefit-api-nick`) and change `app = ` in `fly.toml` to match.
+If `wod-api` is taken, pick another name (e.g. `wod-api-nick`) and change `app = ` in `fly.toml` to match.
 If `fly launch` asks to tweak settings or add a database, say **no**: `fly.toml` already has everything.
 
 ## 4. Store the keys as secrets
@@ -63,7 +63,7 @@ To change a key, run `fly secrets set` again (the server restarts with the new o
 ```sh
 fly deploy
 fly status
-curl https://savefit-api.fly.dev/health
+curl https://wod-api.fly.dev/health
 ```
 
 `/health` should answer `{"ok":true,"engine":"claude","userKeys":false}`.
@@ -73,7 +73,7 @@ curl https://savefit-api.fly.dev/health
 In `apps/mobile/.env`:
 
 ```
-EXPO_PUBLIC_API_URL=https://savefit-api.fly.dev
+EXPO_PUBLIC_API_URL=https://wod-api.fly.dev
 ```
 
 Then prebuild and build Release from Xcode as usual (see the testing steps). With an `https` address the build drops
