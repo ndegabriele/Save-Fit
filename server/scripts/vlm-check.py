@@ -20,6 +20,22 @@ p.add_argument("--n", type=int, default=2)
 args = p.parse_args()
 
 model, processor = load(args.model, adapter_path=args.adapter)
+
+if args.adapter:
+    # load_weights(strict=False) skips names that don't match, silently. Count how many did.
+    import os
+
+    import mlx.core as mx
+    from mlx.utils import tree_flatten
+
+    path = args.adapter if args.adapter.endswith(".safetensors") else os.path.join(args.adapter, "adapters.safetensors")
+    saved = mx.load(path)
+    params = dict(tree_flatten(model.parameters()))
+    hits = [k for k in saved if k in params]
+    same = sum(1 for k in hits if mx.array_equal(saved[k], params[k]).item())
+    print(f"adapter: {len(saved)} saved tensors, {len(hits)} match a model layer, {same} loaded")
+    print("  saved e.g.: ", list(saved)[:2])
+    print("  model e.g.: ", [k for k in params if "lora" in k.lower()][:2] or list(params)[:2])
 rows = [json.loads(line) for line in open(args.data) if line.strip()][: args.n]
 for i, row in enumerate(rows, 1):
     images = row["images"]
