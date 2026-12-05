@@ -1,5 +1,4 @@
 import type { Context, Hono } from 'hono';
-import { getConnInfo } from '@hono/node-server/conninfo';
 import { z } from 'zod';
 import {
   accountForToken,
@@ -16,6 +15,7 @@ import {
   type Account,
 } from './accounts.ts';
 import { verifyAppleToken } from './apple.ts';
+import { clientIp, registerLimit } from './guard.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
 import { handleWebhook, revenueCatConfigured, syncAccount, WEBHOOK_AUTH } from './revenuecat.ts';
 
@@ -26,29 +26,9 @@ export async function currentAccount(c: Context): Promise<Account | null> {
   return accountForToken(c.req.header(USER_HEADER));
 }
 
-// New anonymous accounts: at most 20 an hour from one address.
-const registrations = new Map<string, number[]>();
-function allowRegistration(ip: string): boolean {
-  const now = Date.now();
-  const recent = (registrations.get(ip) ?? []).filter((t) => now - t < 3600_000);
-  if (recent.length >= 20) return false;
-  registrations.set(ip, [...recent, now]);
-  return true;
-}
-
-function clientIp(c: Context): string {
-  const fwd = c.req.header('X-Forwarded-For')?.split(',')[0]?.trim();
-  if (fwd) return fwd;
-  try {
-    return getConnInfo(c).remote.address ?? 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
-
 export function mountAccountRoutes(app: Hono) {
   app.post('/v1/account/register', async (c) => {
-    if (!allowRegistration(clientIp(c))) return c.json({ error: 'Too many new accounts from this network. Try again later.' }, 429);
+    if (!registerLimit.take(clientIp(c))) return c.json({ error: 'Too many new accounts from this network. Try again later.' }, 429);
     const { account, token } = await createAccount();
     return c.json({ token, account: publicAccount(account) }, 201);
   });

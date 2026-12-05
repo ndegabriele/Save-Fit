@@ -9,7 +9,8 @@
  * (data/dataset), with its frames and on-screen text, exactly like an import from the app.
  * The workouts are not added to the app's library.
  *
- * Needs ANTHROPIC_API_KEY in server/.env. Ctrl + C stops it; run it again to carry on.
+ * Needs ANTHROPIC_API_KEY in server/.env. Runs 3 at a time (PARALLEL=1..4; CONCURRENCY=3 lets the
+ * server actually run 3). Ctrl + C stops it; run it again to carry on.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -50,23 +51,34 @@ console.log(`${unique.length} different links in ${file}: ${unique.length - todo
 let ok = 0;
 let failed = 0;
 const started = Date.now();
-for (const [i, url] of todo.entries()) {
-  const job = await createJob(url, null, process.env.ANTHROPIC_API_KEY);
-  let current = job;
-  while (current.status === 'pending') {
-    await new Promise((r) => setTimeout(r, 2000));
-    current = (await getJob(job.id)) ?? { ...current, status: 'failed', error: 'Job disappeared.' };
-  }
-  if (current.status === 'done') ok++;
-  else failed++;
-  const what = current.status === 'done' ? `saved: ${(current.workout as { title?: string } | undefined)?.title ?? 'workout'}` : `skipped: ${current.error}`;
-  console.log(`  ${i + 1}/${todo.length} ${what}  ${url}`);
-  if (/API key was rejected|out of credit/.test(current.error ?? '')) {
-    console.error('Stopping: fix the key or credit, then run it again.');
-    break;
+// Several at once: most of an import is waiting on the download and on Claude, not on the Mac.
+// The server's own job queue caps how many really run together (CONCURRENCY, default 2).
+const PARALLEL = Math.max(1, Math.min(4, Number(process.env.PARALLEL || 3)));
+let next = 0;
+let finished = 0;
+let stop = false;
+async function worker() {
+  while (!stop && next < todo.length) {
+    const url = todo[next++]!;
+    const job = await createJob(url, null, process.env.ANTHROPIC_API_KEY);
+    let current = job;
+    while (current.status === 'pending') {
+      await new Promise((r) => setTimeout(r, 2000));
+      current = (await getJob(job.id)) ?? { ...current, status: 'failed', error: 'Job disappeared.' };
+    }
+    if (current.status === 'done') ok++;
+    else failed++;
+    finished++;
+    const what = current.status === 'done' ? `saved: ${(current.workout as { title?: string } | undefined)?.title ?? 'workout'}` : `skipped: ${current.error}`;
+    console.log(`  ${finished}/${todo.length} ${what}  ${url}`);
+    if (/API key was rejected|out of credit/.test(current.error ?? '')) {
+      if (!stop) console.error('Stopping: fix the key or credit, then run it again.');
+      stop = true;
+    }
   }
 }
+await Promise.all(Array.from({ length: PARALLEL }, worker));
 const mins = ((Date.now() - started) / 60000).toFixed(1);
 const total = (await loadExamples(DATA_DIR)).length;
 console.log(`\nDone in ${mins} min: ${ok} saved, ${failed} skipped. The dataset now has ${total} examples.`);
-console.log('Next: npm run export-dataset -- --frames 4');
+console.log('Next: npm run export-dataset, then retrain (docs/LOCAL-MODEL.md).');

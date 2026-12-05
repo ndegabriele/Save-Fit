@@ -20,6 +20,9 @@ const CATEGORIES = ['strength', 'hiit', 'cardio', 'mobility', 'core', 'mixed'] a
 const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
 
 /** Small on purpose: every field costs a tiny model accuracy and time. */
+/** Small models sometimes write 30.0 or 12.5 for a count: round it rather than throw the whole answer away. */
+const wholeNumber = z.number().transform((n) => Math.round(n));
+
 export const MiniPlanSchema = z.object({
   isWorkout: z.boolean(),
   title: z.string(),
@@ -28,17 +31,17 @@ export const MiniPlanSchema = z.object({
   blocks: z.array(
     z.object({
       kind: z.enum(KINDS),
-      rounds: z.number().int(),
-      restBetweenRoundsSec: z.number().int(),
+      rounds: wholeNumber,
+      restBetweenRoundsSec: wholeNumber,
       exercises: z.array(
         z.object({
           name: z.string(),
           mode: z.enum(['time', 'reps', 'distance']),
-          seconds: z.number().int().nullable(),
-          reps: z.number().int().nullable(),
-          metres: z.number().int().nullable(),
-          sets: z.number().int(),
-          restSec: z.number().int(),
+          seconds: wholeNumber.nullable(),
+          reps: wholeNumber.nullable(),
+          metres: wholeNumber.nullable(),
+          sets: wholeNumber,
+          restSec: wholeNumber,
           perSide: z.boolean(),
         }),
       ),

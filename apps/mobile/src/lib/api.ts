@@ -228,6 +228,21 @@ export async function ping(base: string): Promise<boolean> {
   }
 }
 
+/**
+ * True when the server imports with its own Claude key (the hosted server: /health says userKeys false),
+ * so there's nothing for the user to paste. False when it can't be reached or takes the user's key.
+ */
+export async function serverHasOwnKey(base = apiUrl()): Promise<boolean> {
+  if (!base) return false;
+  try {
+    const res = await request(`${base.replace(/\/+$/, '')}/health`, {}, 6_000);
+    if (!res.ok) return false;
+    return ((await res.json()) as { userKeys?: boolean }).userKeys === false;
+  } catch {
+    return false;
+  }
+}
+
 /** Media paths from the server are relative; make them absolute. A TikTok stand-in ("tiktok:…") is no address at all. */
 export function mediaUrl(path: string | null | undefined): string | null {
   // TikTok's and YouTube's stand-ins: only their official players play those.

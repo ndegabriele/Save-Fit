@@ -12,16 +12,18 @@ import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENS
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
+import { clientIp, DOWNLOADS, overDailyCap, requestLimit, REQUIRE_ACCOUNT, takeImport, USER_KEYS } from './guard.ts';
 
 const app = new Hono();
 const TOKEN = process.env.APP_TOKEN;
 
-app.use('*', cors({ origin: '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use('*', cors({ origin: process.env.CORS_ORIGIN || '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
 
-app.get('/health', (c) => c.json({ ok: true, engine: ENGINE }));
+app.get('/health', (c) => c.json({ ok: true, engine: ENGINE, userKeys: USER_KEYS }));
 
 // Optional shared-secret auth for the API (media stays public so the video player can stream it).
 app.use('/v1/*', async (c, next) => {
+  if (!requestLimit.take(clientIp(c))) return c.json({ error: 'Too many requests. Wait a moment and try again.', code: 'rate_limited' }, 429);
   if (TOKEN && c.req.header('Authorization') !== `Bearer ${TOKEN}`) return c.json({ error: 'Unauthorized' }, 401);
   await next();
 });
@@ -29,18 +31,34 @@ app.use('/v1/*', async (c, next) => {
 mountAccountRoutes(app);
 
 /**
- * Takes one conversion from the caller's allowance (or bought credits) before an import starts.
- * Returns a Response when the import can't go ahead. Older builds without an account still work while BILLING is off.
+ * Checks an import may start, then takes one conversion from the caller's allowance (or bought credits).
+ * Returns a Response when it can't go ahead. Older builds without an account still work while BILLING
+ * and REQUIRE_ACCOUNT are off.
  */
 async function chargeImport(c: Context): Promise<Charge | Response | null> {
   const account = await currentAccount(c);
-  if (!account) return BILLING ? c.json({ error: 'Your session ended. Reopen Save Fit and try again.', code: 'signed_out' }, 401) : null;
+  if (!account && (BILLING || REQUIRE_ACCOUNT)) return c.json({ error: 'Your session ended. Reopen Save Fit and try again.', code: 'signed_out' }, 401);
+  const limited = takeImport(account ? `a:${account.id}` : `ip:${clientIp(c)}`);
+  if (limited) return c.json({ error: limited, code: 'rate_limited' }, 429);
+  if (!userKey(c.req.header('X-Anthropic-Key')) && (await overDailyCap()))
+    return c.json({ error: 'Save Fit is very busy right now. Try again in a few hours.', code: 'busy' }, 503);
+  if (!account) return null;
   try {
     return await charge(account);
   } catch (e) {
     if (e instanceof AllowanceError) return c.json({ error: e.message, code: e.code, account: publicAccount(account) }, 402);
     throw e;
   }
+}
+
+/** Without a user's key, the server's own must be set. */
+function noKey(c: Context, apiKey: string | null): Response | null {
+  if (ENGINE !== 'claude' || apiKey || process.env.ANTHROPIC_API_KEY) return null;
+  if (!USER_KEYS) {
+    console.error('[config] ANTHROPIC_API_KEY is not set, so imports can’t run.');
+    return c.json({ error: 'Imports aren’t available right now. Try again later.' }, 503);
+  }
+  return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
 }
 
 const ImportBody = z.object({
@@ -54,8 +72,11 @@ app.post('/v1/imports', async (c) => {
   const { url, text } = parsed.data;
   if (!url && !text?.trim()) return c.json({ error: 'Send a link or some text.' }, 400);
   if (url && !/^https?:/i.test(url)) return c.json({ error: 'Only http(s) links are supported.' }, 400);
+  // The phone streams posts now (/v1/imports/stream); a hosted server never downloads them.
+  if (url && !DOWNLOADS) return c.json({ error: 'Update Save Fit to import this link.', code: 'update_app' }, 410);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
-  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  const missing = noKey(c, apiKey);
+  if (missing) return missing;
   const paid = await chargeImport(c);
   if (paid instanceof Response) return paid;
   const job = await createJob(url ?? null, text?.trim() || null, apiKey, null, paid).catch(async (e) => {
@@ -77,7 +98,8 @@ app.post('/v1/imports/upload', async (c) => {
   if (!body) return c.json({ error: 'Send the video as form data.' }, 400);
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 10_000) || null : null;
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
-  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  const missing = noKey(c, apiKey);
+  if (missing) return missing;
   let upload: Awaited<ReturnType<typeof uploadFromJob>> = null;
   const video = body.video;
   if (video instanceof File) {
@@ -88,7 +110,8 @@ app.post('/v1/imports/upload', async (c) => {
     const bytes = Buffer.from(await video.arrayBuffer());
     upload = { name, write: (dir) => writeFile(path.join(dir, name), bytes) };
   } else if (typeof body.fromJob === 'string') {
-    upload = await uploadFromJob(body.fromJob);
+    const earlier = await getJob(body.fromJob);
+    upload = earlier && (await ownsJob(c, earlier)) ? await uploadFromJob(body.fromJob) : null;
     if (!upload) return c.json({ error: 'That video is no longer on the server. Add it again.' }, 404);
   } else {
     return c.json({ error: 'No video was sent.' }, 400);
@@ -165,7 +188,8 @@ app.post('/v1/imports/stream', async (c) => {
   const text = field('text').slice(0, 10_000) || null;
   if (!caption && !text && !files.length && !photoFiles.length) return c.json({ error: 'Send the caption or some stills.' }, 400);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
-  if (ENGINE === 'claude' && !apiKey && !process.env.ANTHROPIC_API_KEY) return c.json({ error: 'Add your Claude API key in Settings → AI account.' }, 400);
+  const missing = noKey(c, apiKey);
+  if (missing) return missing;
   const duration = Number(field('duration'));
   const handle = field('handle').replace(/^@/, '');
   const frames = times.map((t, i) => ({ file: `frame_${String(i).padStart(3, '0')}.jpg`, t: Math.round(t * 10) / 10 }));
@@ -199,6 +223,7 @@ app.post('/v1/imports/stream', async (c) => {
 
 // Checks a user's key without storing it.
 app.post('/v1/check-key', async (c) => {
+  if (!USER_KEYS) return c.json({ error: 'This server uses its own key.' }, 404);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
   if (!apiKey) return c.json({ error: 'No key sent.' }, 400);
   try {
@@ -210,13 +235,21 @@ app.post('/v1/check-key', async (c) => {
   }
 });
 
+/** On a locked-down server an import is only visible to the account that started it. */
+async function ownsJob(c: Context, job: { charge?: Charge | null }): Promise<boolean> {
+  const owner = job.charge?.accountId;
+  if (!owner || !(BILLING || REQUIRE_ACCOUNT)) return true;
+  return (await currentAccount(c))?.id === owner;
+}
+
 app.get('/v1/imports/:id', async (c) => {
   const job = await getJob(c.req.param('id'));
-  if (!job) return c.json({ error: 'Import not found' }, 404);
+  if (!job || !(await ownsJob(c, job))) return c.json({ error: 'Import not found' }, 404);
   return c.json(publicJob(job));
 });
 
 function userKey(raw: string | undefined): string | null {
+  if (!USER_KEYS) return null;
   const key = raw?.trim();
   return key && /^sk-ant-[\w-]{20,300}$/.test(key) ? key : null;
 }

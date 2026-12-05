@@ -5,6 +5,7 @@ import type { Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
 import { recordExample } from './dataset.ts';
+import { addSpend } from './guard.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
@@ -74,8 +75,8 @@ export interface Call {
 }
 
 /** Adds up what one import used and prints it with its approximate cost. Never logs the key or content. */
-export function logCost(calls: Call[], label: string) {
-  if (!calls.length) return;
+export function logCost(calls: Call[], label: string): number {
+  if (!calls.length) return 0;
   const input = calls.reduce((n, c) => n + c.input + (c.cacheRead ?? 0), 0);
   const output = calls.reduce((n, c) => n + c.output, 0);
   const cached = calls.reduce((n, c) => n + (c.cacheRead ?? 0), 0);
@@ -96,6 +97,7 @@ export function logCost(calls: Call[], label: string) {
   console.log(`[cost] ${label}: ${models}, ${n} call${n > 1 ? 's' : ''}, ${input.toLocaleString('en-US')} in${cache} + ${output.toLocaleString('en-US')} out tokens ${money}`);
   // Each call on its own: model, input / output tokens and what it cost.
   if (n > 1) console.log(`[cost]   per call: ${parts.join(' · ')}`);
+  return cost;
 }
 
 const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
@@ -288,6 +290,8 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
       blocks: plan.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, ...(howTo.get(exerciseKey(e.name)) ?? EMPTY_COACHING) })) })),
     });
   } finally {
-    logCost(calls, `${label} (${media.frames.length} frames)`);
+    const cost = logCost(calls, `${label} (${media.frames.length} frames)`);
+    // Only the server's own key counts toward its daily cap.
+    if (!apiKey) await addSpend(cost).catch((e) => console.warn('[spend] could not save', e));
   }
 }
