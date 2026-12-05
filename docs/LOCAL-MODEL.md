@@ -55,9 +55,19 @@ echo "ANTHROPIC_API_KEY=sk-ant-..." >> .env   # once; .env is never committed
 npm run bulk-import -- links.txt
 ```
 
-It imports them one after another with Claude (about 3 cents each), saves each as an example,
+It imports 3 at a time with Claude (set `CONCURRENCY=3` in `.env` so the server runs 3 too) (about 3 cents each), saves each as an example,
 skips links already in the dataset and stops if the key or credit fails. Run it again with
 the same file after adding links. The workouts don't go into the app's library.
+
+Gathering links fast: open a coach's reels page in Chrome on the Mac (instagram.com/<name>/reels/),
+scroll down to load as many as you want, open the console (Cmd + Option + J) and run:
+
+```js
+copy([...new Set([...document.querySelectorAll('a[href*="/reel/"]')].map((a) => a.href))].join('\n'))
+```
+
+That copies every reel link on the page. Paste them into links.txt. Pick coaches whose reels are
+real workouts, and mix styles (HIIT, strength, EMOM, yoga, on-screen-only reps).
 
 Examples saved before the text reader existed can get it afterwards. This downloads each post
 again (posts that were deleted are skipped):
