@@ -50,6 +50,12 @@ test('Claude sees a streamed post’s stills picked like a downloaded video’s 
   assert.equal(pickStills(secondly(30), [], 30, 24, 2).length, 15);
   // By default a short reel cut every 3 s shows Claude every still the phone sent, so no move falls between them.
   assert.equal(pickStills(secondly(14), [3, 6, 9, 12], 14).length, 14);
+  // A longer one uses the whole budget, not one still per shot, and still sees every shot.
+  const cuts = Array.from({ length: 13 }, (_, i) => (i + 1) * 3);
+  const long = pickStills(secondly(40), cuts, 40);
+  assert.equal(long.length, 24);
+  const shots = new Set(long.map((f) => cuts.filter((c) => c <= f.t).length));
+  assert.equal(shots.size, 14, 'every shot keeps a still');
   // Long videos stay within the cap.
   assert.ok(pickStills(secondly(40), [], 120).length <= 24);
   // Fewer stills than wanted: all of them, in order.
