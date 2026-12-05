@@ -7,6 +7,12 @@ const iosShare = process.env.SAVEFIT_IOS_SHARE === '1';
 // (personal team) account can sign the HealthKit entitlement, so it stays out of the default build.
 // react-native.config.js keeps its native modules unlinked on iOS too when it's off.
 const iosHealth = process.env.SAVEFIT_IOS_HEALTH === '1';
+// Sign in with Apple: the capability needs a paid Apple developer account, so it's off unless SAVEFIT_IOS_SIGNIN=1.
+// Without it the app still works: every install gets an anonymous account, and purchases come back with Restore.
+const appleSignIn = process.env.SAVEFIT_IOS_SIGNIN === '1';
+// A hosted server (https) needs no exception to iOS's HTTPS rule; a Mac on the local network
+// still works through NSAllowsLocalNetworking. Only a plain-http address on the internet needs it.
+const hostedServer = /^https:\/\//i.test(process.env.EXPO_PUBLIC_API_URL ?? '');
 
 const config: ExpoConfig = {
   name: 'Save Fit',
@@ -20,11 +26,15 @@ const config: ExpoConfig = {
   ios: {
     // Free Apple IDs need a bundle id nobody else has registered; override with IOS_BUNDLE_ID if Xcode says it's taken.
     bundleIdentifier: process.env.IOS_BUNDLE_ID || 'app.savefit.mobile',
+    // Optional: your Apple team id (Xcode → Signing & Capabilities). With it, prebuild signs the
+    // Live Activity extension with the same team as the app, so there's nothing to pick in Xcode.
+    ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
     supportsTablet: true,
+    ...(appleSignIn ? { usesAppleSignIn: true } : {}),
     infoPlist: {
-      // The import server runs on your computer over plain HTTP on the local network.
+      // While testing, the import server can run on your computer over plain HTTP on the local network.
       NSLocalNetworkUsageDescription: 'Save Fit connects to your Save Fit server on this network to turn videos into workouts.',
-      NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
+      NSAppTransportSecurity: hostedServer ? { NSAllowsLocalNetworking: true } : { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
       ITSAppUsesNonExemptEncryption: false,
     },
   },
@@ -39,10 +49,36 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    // Workout Live Activity (Lock Screen + Dynamic Island): the widget target in targets/workout-activity
+    // and the app side (Info.plist flag + the button intents).
+    '@bacons/apple-targets',
+    './plugins/with-workout-activity',
+    // Xcode's Run button installs a Release build (opens like a normal app); SAVEFIT_IOS_DEBUG=1 for Metro.
+    './plugins/with-release-scheme',
     'expo-sqlite',
     'expo-video',
     'expo-audio',
     'expo-font',
+    // Filming a workout in the app (Save a workout → Record). What's said is transcribed on our own server.
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Save Fit films your workout so it can turn it into steps, reps and timers.',
+        microphonePermission: 'Save Fit records what you say while you film, so it knows the exercises and equipment.',
+        recordAudioAndroid: true,
+        barcodeScannerEnabled: false,
+      },
+    ],
+    // Upload a workout video from your library.
+    // Same camera/microphone wording as expo-camera (never false here: that would block both on Android).
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Save Fit opens the videos you pick to turn them into workouts.',
+        cameraPermission: 'Save Fit films your workout so it can turn it into steps, reps and timers.',
+        microphonePermission: 'Save Fit records what you say while you film, so it knows the exercises and equipment.',
+      },
+    ],
     [
       'expo-speech-recognition',
       {
@@ -69,6 +105,8 @@ const config: ExpoConfig = {
         disableIOS: !iosShare,
       },
     ],
+    // Sign in with Apple (adds the entitlement when ios.usesAppleSignIn is set above).
+    ...(appleSignIn ? ['expo-apple-authentication'] : ['./plugins/without-apple-sign-in']),
     // Health Connect needs Android 8 (API 26) or later.
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'react-native-health-connect',
@@ -96,6 +134,8 @@ const config: ExpoConfig = {
     iosShare,
     // Lets Settings offer Apple Health only on builds that include it.
     iosHealth,
+    // Lets Account offer Sign in with Apple only on builds that include it.
+    appleSignIn,
   },
 };
 

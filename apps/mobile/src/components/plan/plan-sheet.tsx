@@ -1,17 +1,17 @@
-import { Button, cn } from 'heroui-native';
+import { cn } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Check, Minus, Play, Plus, Trash2 } from '@/components/ui/icons';
+import { ActionButton } from '@/components/ui/action-button';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { CAT_ICON, Thumb } from '@/components/workout/thumb';
+import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
 import { CATEGORY_LABEL } from '@/lib/format';
 import { formatTime, snapTime, TIME_STEP, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
-import { CATEGORY_BG } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
 
 export type PlanDraft = { mode: 'new'; date: string; minutes: number } | { mode: 'edit'; plan: Plan };
@@ -54,13 +54,8 @@ export function PlanSheet({
   const footer = editing ? (
     <View className="gap-3">
       <View className="flex-row gap-3">
-        <Button size="lg" variant="secondary" className="h-14 flex-1 rounded-full" onPress={() => workoutId && onSave({ workoutId, minutes })}>
-          <Button.Label>Save changes</Button.Label>
-        </Button>
-        <Button size="lg" className="h-14 flex-1 rounded-full" onPress={() => workoutId && onStart(workoutId)}>
-          <Icon icon={Play} size={20} color="accent-foreground" />
-          <Button.Label>Start now</Button.Label>
-        </Button>
+        <ActionButton variant="secondary" size="lg" label="Save changes" className="flex-1" onPress={() => workoutId && onSave({ workoutId, minutes })} />
+        <ActionButton size="lg" icon={Play} label="Start now" className="flex-1" onPress={() => workoutId && onStart(workoutId)} />
       </View>
       <Tappable onPress={() => draft?.mode === 'edit' && onRemove(draft.plan.id)} accessibilityLabel="Remove from this day">
         <View className="h-12 flex-row items-center justify-center gap-2">
@@ -72,9 +67,7 @@ export function PlanSheet({
       </Tappable>
     </View>
   ) : (
-    <Button size="lg" className="h-14 rounded-full" isDisabled={!workoutId} onPress={() => workoutId && onSave({ workoutId, minutes })}>
-      <Button.Label>{workoutId ? `Add to ${dayLabel} at ${formatTime(minutes)}` : 'Pick a workout'}</Button.Label>
-    </Button>
+    <ActionButton size="lg" label={workoutId ? `Add to ${dayLabel} at ${formatTime(minutes)}` : 'Pick a workout'} isDisabled={!workoutId} onPress={() => workoutId && onSave({ workoutId, minutes })} />
   );
 
   return (
@@ -101,13 +94,7 @@ export function PlanSheet({
               return (
                 <Tappable key={w.id} onPress={() => setWorkoutId(w.id)} feedback="select" accessibilityLabel={w.title} accessibilityState={{ selected: on }}>
                   <View className={cn('flex-row items-center gap-3 rounded-3xl border-2 p-2 pr-4', on ? 'border-accent bg-accent/10' : 'border-transparent bg-surface-secondary')}>
-                    {w.source?.thumbnailUrl ? (
-                      <Thumb uri={w.source.thumbnailUrl} category={w.category} size={48} className="rounded-2xl" />
-                    ) : (
-                      <View className={cn('size-12 items-center justify-center rounded-2xl', CATEGORY_BG[w.category])}>
-                        <Icon icon={CAT_ICON[w.category]} size={20} color={`cat-${w.category}-ink`} />
-                      </View>
-                    )}
+                    <Thumb uri={workoutThumbnail(w)} category={w.category} size={48} tinted />
                     <View className="flex-1">
                       <AppText variant="headline" numberOfLines={1}>
                         {w.title}

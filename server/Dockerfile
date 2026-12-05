@@ -1,13 +1,17 @@
 FROM node:22-slim
-# ffmpeg extracts frames; yt-dlp downloads the posts.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 ca-certificates curl \
-  && curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp \
-  && chmod +x /usr/local/bin/yt-dlp && rm -rf /var/lib/apt/lists/*
+# ffmpeg finds the camera cuts and reads videos people record or upload themselves;
+# Tesseract reads on-screen text. The phone streams social posts, so no downloader (yt-dlp) is needed.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-eng ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
-ENV PORT=8787 DATA_DIR=/data
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+ENV NODE_ENV=production PORT=8787 DATA_DIR=/data
 VOLUME /data
 EXPOSE 8787
-CMD ["npx", "tsx", "src/index.ts"]
+# Starts as root only to hand the data volume to the unprivileged "node" user, then runs as that user.
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["node", "node_modules/.bin/tsx", "src/index.ts"]

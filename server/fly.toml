@@ -1,0 +1,57 @@
+# Fly.io settings for the Save Fit server (codename wod). Steps: docs/HOSTING.md.
+# Secrets (ANTHROPIC_API_KEY, REVENUECAT_SECRET_KEY, REVENUECAT_WEBHOOK_AUTH) are NOT here:
+# set them with `fly secrets set`, never in this file or the repo.
+app = "wod-api"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+  DATA_DIR = "/data"
+  CLAUDE_MODEL = "claude-sonnet-5-5"
+  CLAUDE_COACH_MODEL = "claude-haiku-5-5"
+  CLAUDE_EFFORT = "medium"
+  IMPORT_ENGINE = "claude"
+  CONCURRENCY = "2"
+  # Locked down for the internet (see src/guard.ts).
+  ALLOW_USER_KEYS = "off"
+  ALLOW_DOWNLOADS = "off"
+  REQUIRE_ACCOUNT = "on"
+  DAILY_SPEND_CAP_USD = "15"
+  IMPORTS_PER_MINUTE = "3"
+  IMPORTS_PER_HOUR = "15"
+  ACCOUNTS_PER_IP_PER_DAY = "20"
+  REQUESTS_PER_IP_PER_MINUTE = "240"
+  # Allowances: off while you test; turn on (with REVENUECAT_* secrets set) before the App Store.
+  BILLING = "off"
+  BILLING_DEV_PURCHASES = "off"
+  # Keeps each import's caption, notes and resulting workout (never a streamed post's stills) as
+  # training data for the small on-device model. Set "off" to stop.
+  DATASET = "on"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # Imports run in the server's memory: never stop the machine to save money.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[mounts]]
+  source = "savefit_data"
+  destination = "/data"
+  initial_size = "10gb"
+  snapshot_retention = 14
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

@@ -8,12 +8,10 @@ export interface IconProps {
   color?: string;
   /** Kept for call sites written for stroke icons; filled icons ignore it. */
   strokeWidth?: number;
-  /** Defaults to "fill" (solid, chunky); line glyphs like X, arrows and + default to "bold". */
-  weight?: 'fill' | 'bold';
 }
 
-/** Filled Phosphor icon colored from the HeroUI token set. */
-export function Icon({ icon: Glyph, size = 24, color = 'foreground', weight }: IconProps) {
+/** Phosphor icon, filled (or bold for the LINE_ICONS glyphs), colored from the HeroUI token set. */
+export function Icon({ icon: Glyph, size = 24, color = 'foreground' }: IconProps) {
   const token = useColor(color.startsWith('#') ? 'foreground' : color);
-  return <Glyph size={size} color={color.startsWith('#') ? color : token} weight={weight ?? (LINE_ICONS.has(Glyph) ? 'bold' : 'fill')} />;
+  return <Glyph size={size} color={color.startsWith('#') ? color : token} weight={LINE_ICONS.has(Glyph) ? 'bold' : 'fill'} />;
 }

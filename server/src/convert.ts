@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Media } from './media.ts';
 import { z } from 'zod';
+import { refineClips } from './clips.ts';
+import { recordExample } from './dataset.ts';
+import { addSpend } from './guard.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
@@ -72,8 +75,8 @@ export interface Call {
 }
 
 /** Adds up what one import used and prints it with its approximate cost. Never logs the key or content. */
-export function logCost(calls: Call[], label: string) {
-  if (!calls.length) return;
+export function logCost(calls: Call[], label: string): number {
+  if (!calls.length) return 0;
   const input = calls.reduce((n, c) => n + c.input + (c.cacheRead ?? 0), 0);
   const output = calls.reduce((n, c) => n + c.output, 0);
   const cached = calls.reduce((n, c) => n + (c.cacheRead ?? 0), 0);
@@ -94,6 +97,7 @@ export function logCost(calls: Call[], label: string) {
   console.log(`[cost] ${label}: ${models}, ${n} call${n > 1 ? 's' : ''}, ${input.toLocaleString('en-US')} in${cache} + ${output.toLocaleString('en-US')} out tokens ${money}`);
   // Each call on its own: model, input / output tokens and what it cost.
   if (n > 1) console.log(`[cost]   per call: ${parts.join(' · ')}`);
+  return cost;
 }
 
 const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
@@ -106,21 +110,28 @@ You receive the post's caption, title and creator, sometimes captions/subtitles 
 How to structure it:
 - Split the routine into blocks in the order performed: warm-up, main/circuit blocks, finisher, cool-down. Only create blocks the post actually contains; a single circuit is fine.
 - A circuit done N times is ONE block with rounds = N, each exercise sets = 1. Straight sets ("3 x 10") use sets on the exercise and rounds = 1.
-- mode "time" for intervals, holds and anything given in seconds; mode "reps" when the target is a rep count. Unilateral moves get perSide = true with reps/time per side.
+- mode "time" for intervals, holds and anything given in seconds; mode "reps" when the target is a rep count; mode "distance" when the target is a distance ("50m ski", "400m run", "1km row", "20m sled push"), with distanceM in metres. A distance is never a rep count.
+- perSide = true only when the move is done on one side for all its reps/time and then repeated on the other side ("10 each leg", "30s per side"), with reps/time per side. Alternating and side-to-side moves (alternating lunges, side-to-side hops, Russian twists, halos going both ways, skaters) are perSide = false, with the total count.
+- Never put a side in an exercise name (no "(Left)", "Right", "- L"): the app shows the side itself. When the video shows the left side and then the right as separate parts, write ONE exercise with perSide = true.
 - Use the creator's numbers exactly when stated. When something is missing, choose sensible coaching defaults (e.g. 40s work / 20s rest for HIIT, 3 x 10-12 with 60s rest for hypertrophy, 30-45s holds for stretches) and add a short line to "assumptions" saying what you guessed, so the user can check it.
 - Name exercises with their standard, specific names including the equipment ("Dumbbell Romanian Deadlift", not "RDL" or "Deadlift"). The name is used to look up how-to steps, so it must say exactly which movement it is.
-- Set clipStartSec/clipEndSec to the part of the video that demonstrates each exercise. Shots usually change with the exercise, so snap both ends to the listed scene cuts when they fit; otherwise use the frame timestamps. Leave them null if no frame shows it.
+- Set clipStartSec/clipEndSec to the part of the video that shows ONLY that exercise. The clip loops on the user's screen while they do the move, so it must never include the end of the previous move, a transition or the start of the next one. Each frame is labelled with the shot it belongs to:
+  - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
+  - When one shot holds several moves (filmed in one take), start at the first frame that clearly shows this move and end at the last frame that clearly shows it. When unsure, keep the tighter range: a slightly shorter clip is fine, a clip with part of another move is not.
+  - Leave both null if no frame shows the move on its own.
+  - Some posts are carousels: pictures labelled "Photo N of the post", and/or several videos played one after another (each video's start is a scene cut). A photo often names one exercise and its numbers, so use it, but clips only ever come from video frames: a move shown only in a photo has null clip times.
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
 - Credit the creator (creatorName, creatorHandle) from the metadata or what the video shows.
 - Every workout has the same shape, so the app can show them all the same way. Always fill every field; never leave one null or empty when it can be reasoned out:
-  - summary: exactly two short sentences. targetMuscles: the 4 main groups. tips: exactly 3.
-  - Each exercise: load (or "Bodyweight"), tempo and equipment as seen in the video. Put anything the creator says about doing that exercise their way in notes.
+  - targetMuscles: the 4 main groups. tips: exactly 3.
+  - Each exercise: its equipment as seen in the video. Don't write a workout description or per-exercise notes; the app doesn't show them.
   - Block titles are the standard names for their kind ("Warm-up", "Main set", "Circuit", "Finisher", "Cool-down"), not the creator's nicknames.
   - Put only real guesses in assumptions (numbers you had to choose). Leave it empty when the post states everything.
+- Some videos are filmed by the user themselves. They often say the exercises, numbers and equipment out loud: trust what they say (and their notes) over what you guess from the frames, and use the times in the transcript to place clips. Leave creatorName and creatorHandle null.
 - If the post isn't a workout at all, set isWorkout = false, explain briefly in notWorkoutReason, and return empty blocks.`;
 
 /** The library call: generic how-to for named exercises. Text only, short answers. */
-export const COACH_PROMPT = `You are an experienced strength & conditioning coach writing the how-to cards of a workout app. For each exercise you are given, write how a beginner does it safely: steps, form cues, common mistakes, muscles, an easier and a harder version, and breathing. Follow the length limits in the schema exactly. Plain English, no emojis. Return one entry per exercise, with the name exactly as given.`;
+export const COACH_PROMPT = `You are an experienced strength & conditioning coach writing the how-to cards of a workout app. For each exercise you are given, write how a beginner does it safely in as few words as possible: 3 short steps, 2 form cues and 1 mistake to avoid. Nothing else. Follow the length limits in the schema exactly; shorter is better. Plain English, no emojis. Return one entry per exercise, with the name exactly as given.`;
 
 type Client = Anthropic;
 
@@ -169,19 +180,20 @@ async function askJson<S extends z.ZodType>(
   throw new Error('The AI returned an unreadable answer. Try again.');
 }
 
-const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [], muscles: [], easier: null, harder: null, breathing: null };
+const EMPTY_COACHING: ExerciseCoaching = { steps: [], cues: [], commonMistakes: [] };
 
 /**
  * How to do each exercise in the plan: from the library when it's there, otherwise written once by
  * the small model (the main model if that fails) and saved for next time. Never fails the import:
  * an exercise without a how-to still plays.
  */
-async function coach(client: Client, plan: WorkoutPlan, dataDir: string, calls: Call[]): Promise<Map<string, ExerciseCoaching>> {
+export async function coach(client: Client | null, plan: WorkoutPlan, dataDir: string, calls: Call[]): Promise<Map<string, ExerciseCoaching>> {
   const exercises = plan.blocks.flatMap((b) => b.exercises);
   const byKey = new Map(exercises.map((e) => [exerciseKey(e.name), e] as const));
   const known: Map<string, ExerciseCoaching> = await lookup(dataDir, [...byKey.values()].map((e) => e.name));
   const missing = [...byKey.entries()].filter(([k]) => !known.has(k)).map(([, e]) => e);
-  if (!missing.length) return known;
+  // No client (local engine): only what the library already has; the rest plays without a how-to.
+  if (!missing.length || !client) return known;
 
   const list = missing.map((e) => `- ${e.name}${e.equipment.length ? ` (equipment: ${e.equipment.join(', ')})` : ''}`).join('\n');
   const content: Anthropic.Beta.BetaContentBlockParam[] = [{ type: 'text', text: `Exercises:\n${list}` }];
@@ -206,28 +218,60 @@ async function coach(client: Client, plan: WorkoutPlan, dataDir: string, calls: 
   return known;
 }
 
-export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
-  const client = claudeClient(apiKey);
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+/**
+ * Everything about the post that is text: link, creator, caption, scene cuts, subtitles and the
+ * text printed on the video.
+ * Claude gets this plus frames; the small local model gets only this, and the dataset stores it
+ * as the input a small model has to learn from.
+ */
+/** Heading of the OCR section, so old examples can be told apart from new ones. */
+export const ON_SCREEN_HEADING = 'On-screen text (read from the video at each time, may have typos):';
 
-  const meta = [
+export function describePost(media: Media, extraText: string | null, sourceUrl: string | null): string {
+  return [
     sourceUrl ? `Link: ${sourceUrl}` : null,
-    `Platform: ${media.platform}`,
+    media.ownVideo ? 'Source: a video the user filmed themselves (not a social post).' : `Platform: ${media.platform}`,
     media.uploader ? `Creator: ${media.uploader}${media.handle ? ` (@${media.handle.replace(/^@/, '')})` : ''}` : null,
     media.title ? `Title: ${media.title}` : null,
     media.duration ? `Video length: ${Math.round(media.duration)}s` : null,
     media.cuts.length ? `Scene cuts at (s): ${media.cuts.join(', ')}` : null,
+    media.photos?.length ? `Photos in the post: ${media.photos.length}${media.frames.length ? ', besides the video' : ', and no video'}` : null,
     media.caption ? `Caption:\n${media.caption}` : null,
     extraText ? `Text the user shared or added:\n${extraText}` : null,
-    media.subtitles ? `Spoken/subtitle text:\n${media.subtitles}` : null,
+    media.subtitles ? `${media.ownVideo ? 'What the user says in the video (transcribed, with times; may have typos)' : 'Spoken/subtitle text'}:\n${media.subtitles}` : null,
+    media.onScreenText ? `${ON_SCREEN_HEADING}\n${media.onScreenText}` : null,
+    media.photoText ? `Text on the post's photos (may have typos):\n${media.photoText}` : null,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** " (shot 3: 8.2s to 14.6s)": which shot a frame is in, so clip edges can follow the cuts. */
+export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration'>): string {
+  if (!media.cuts.length) return '';
+  const edges = [0, ...media.cuts, media.duration ?? Infinity];
+  const i = edges.findIndex((e, k) => k > 0 && t < e) - 1;
+  if (i < 0) return '';
+  const end = edges[i + 1]!;
+  return ` (shot ${i + 1}: ${edges[i]}s to ${Number.isFinite(end) ? `${Math.round(end * 10) / 10}s` : 'end'})`;
+}
+
+export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
+  const client = claudeClient(apiKey);
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+
+  const meta = describePost(media, extraText, sourceUrl);
   content.push({ type: 'text', text: meta || 'No caption available.' });
 
   for (const frame of media.frames) {
     const data = (await readFile(path.join(dir, frame.file))).toString('base64');
-    content.push({ type: 'text', text: `Frame at ${frame.t}s` });
+    content.push({ type: 'text', text: `Frame at ${frame.t}s${shotLabel(frame.t, media)}` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+  }
+  // A carousel's pictures: no time in any video, so never a clip.
+  for (const [i, photo] of (media.photos ?? []).entries()) {
+    const data = (await readFile(path.join(dir, photo.file))).toString('base64');
+    content.push({ type: 'text', text: `Photo ${i + 1} of the post (a picture, not part of a video: no clip comes from it)` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
   }
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
@@ -235,7 +279,10 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   const calls: Call[] = [];
   const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').slice(0, 60) : 'text import';
   try {
-    const plan = await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls);
+    // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
+    const plan = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
+    // A streamed post's stills aren't kept, not even for the dataset.
+    await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl }, media.streamed ? undefined : { dir, frames: media.frames });
     if (!plan.isWorkout) return { ...plan, blocks: [] };
     const howTo = await coach(client, plan, dataDir, calls);
     return WorkoutSchema.parse({
@@ -243,6 +290,8 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
       blocks: plan.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, ...(howTo.get(exerciseKey(e.name)) ?? EMPTY_COACHING) })) })),
     });
   } finally {
-    logCost(calls, `${label} (${media.frames.length} frames)`);
+    const cost = logCost(calls, `${label} (${media.frames.length} frames)`);
+    // Only the server's own key counts toward its daily cap.
+    if (!apiKey) await addSpend(cost).catch((e) => console.warn('[spend] could not save', e));
   }
 }

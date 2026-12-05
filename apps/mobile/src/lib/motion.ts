@@ -1,4 +1,4 @@
-import { cubicBezier, Easing, FadeIn, FadeInDown, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { cubicBezier, Easing, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
 /**
  * Motion rules (after Emil Kowalski's design-engineering skills):
@@ -27,7 +27,6 @@ export const PRESS_SCALE = 0.97;
 
 /** Apple-like spring, bounce ~0.2. Use for playful moments only. */
 export const SPRING_PLAYFUL = { duration: 500, dampingRatio: 0.8 } as const;
-export const SPRING_SNAPPY = { duration: 350, dampingRatio: 1 } as const;
 
 /** List item entrance: 8 px rise + fade, short stagger capped so long lists don't drag. */
 export const enterItem = (index: number) =>
@@ -37,5 +36,3 @@ export const enterItem = (index: number) =>
     .withInitialValues({ transform: [{ translateY: 8 }] })
     .reduceMotion(ReduceMotion.System);
 
-export const fadeIn = FadeIn.duration(DURATION.fast).easing(EASE_OUT);
-export const fadeOut = FadeOut.duration(150).easing(EASE_OUT);

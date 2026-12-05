@@ -16,7 +16,7 @@ HeroUI's semantic tokens are re-skinned rather than replaced:
 
 - **Radius**: `--radius: 0.75rem` (rounder than stock HeroUI). Cards use 28–30 px, buttons and pills are fully round.
 - **Type**: Bricolage Grotesque ExtraBold for headings and big numbers (`hero`, `display`, `title`, `number` variants of `AppText`), Inter for everything people read.
-- Icons: Phosphor, filled weight (chunky and solid), exported under app names from `src/components/ui/icons.ts` and coloured from tokens through `<Icon color="token">`. Line glyphs (X, +, ✓, arrows, carets, dots) use Phosphor's bold weight, because its fill boxes them (see `LINE_ICONS`).
+- Icons: Phosphor, filled weight, exported under app names from `src/components/ui/icons.ts` and coloured from tokens through `<Icon color="token">`. X, +, ✓, − and link use the bold weight (thick stroke, no box), because Phosphor fills them inside a solid square (see `LINE_ICONS`). The "…" is DotsThreeOutline filled. The player's Done tick is `BoldCheck` (drawn as thick as the filled Pause bars), not Phosphor's Check. No other icon library, and no HeroUI built-in icons.
 
 ## 4px grid
 
@@ -44,7 +44,38 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 
 ## Custom components (`src/components/ui`)
 
-`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper`, `Stat`, `ProgressRing`, `Choice`, `EmptyState`, `Confetti`, `Screen`.
+`AppText`, `Icon`, `Tappable` (HeroUI PressableFeedback + haptics), `RoundButton`, `Stepper` (full width, or `compact` for a heading row), `Stat`, `ProgressRing` / `ProgressSquare` (timed moves and rest only; a rep move shows a solid disc with no ring), `ClockPill`, `Choice` / `ChoicePill`, `EmptyState`, `Confetti`, `Screen`, `Sheet`, `ActionRow`.
+
+**One component per job.** When two screens show the same kind of thing, they use the same component, never a copy:
+
+| Job | Component |
+| --- | --- |
+| A screen's main call to action (Start, Save, Merge…) | `ActionButton` (`xl` main, `lg` secondary / in sheets) |
+| Actions pinned to the bottom of a screen, on a fade | `BottomBar` |
+| Header of a sheet-style screen (title + close/done) | `ModalHeader` |
+| "Are you sure?" before anything that can't be undone | `ConfirmDialog` |
+| Ending a workout from the player: bottom `Sheet`, two 104 pt round buttons (red X End, lime play Keep going), clock paused while open | `EndWorkoutSheet` |
+| The screen after a finished workout: animated lime tick, big total time, work/rest split bar, `Figure` stats, what you did per exercise, Done in a `BottomBar` | `FinishSummary` |
+| A full-width row that opens a sheet of tips (Coach tips, Worth a quick check, Save a workout tips), and the dotted list inside it | `InfoButton` + `BulletList` |
+| Small-caps heading over a group | `Section` |
+| A number in a circle (exercise, step, merge pick) | `IndexBadge` |
+| Settings row with a switch | `SwitchRow` |
+| Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
+| A workout in a list (Home list view, Merge): 64 px picture, two-line title, type · min · coach, 44 px control | `WorkoutListTile` (plain surface on Home, category colour in Merge) |
+| A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
+| Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |
+| An exercise's numbers (type, clip + trim, work, sets, rest) | `ExerciseNumbers` |
+| A running clock (player header elapsed time, time on a rep move) | `ClockPill` (`md` header, `lg` inside the rep disc) |
+| Step change in the player (exercise tile slides like a carousel) | `SlideSwap` (`stepIndex` on `ExerciseTile`) |
+| The current move in the player (start countdown, video page, timer page): title, one meta line, tags, fixed height, p-5 all round | `ExerciseTile` |
+| An equipment type's icon (29 standard types + a generic weight for anything added by hand) | `EquipmentIcon` (drawings in `src/lib/equipment-icons.ts`) |
+| Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`): tags on a card, an A–Z tick list in a bottom `Sheet` | `EquipmentPicker` |
+| A row in a multi-select list (icon, label, tick box on the right) | `CheckRow` |
+| A Settings-style row that goes somewhere (screen, store, web page): icon, title, description, chevron or outward arrow | `NavRow` |
+| The person's plan and what's left (Account, Get more workouts): plan name, big remaining number, bar, refill date, extra credits; lime tile when paid | `PlanCard` |
+| One thing to buy, picked like a radio (paywall plans, packs): title, detail, price (+ struck-through regular price), note, lime badge | `PriceOption` |
+| Restore purchases · Terms · Privacy under every buy button | `LegalLinks` |
+| The account at the top of Settings, and the person's lime initials | `AccountRow` + `AccountAvatar` |
 
 ## Motion (`src/lib/motion.ts`)
 

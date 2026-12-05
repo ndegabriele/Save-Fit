@@ -1,15 +1,20 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Input, Label, ListGroup, Switch, Tabs, TextArea, TextField, Description } from 'heroui-native';
-import { ArrowLeftRight, Check, Trash2 } from '@/components/ui/icons';
+import { Input, Label, TextArea, TextField, Description } from 'heroui-native';
+import { Check, Trash2 } from '@/components/ui/icons';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '@/components/ui/icon';
+import { ActionButton } from '@/components/ui/action-button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
-import { Stepper } from '@/components/ui/stepper';
-import { AppText } from '@/components/ui/text';
-import { shortDuration } from '@/lib/format';
+import { SideToggle } from '@/components/workout/side-toggle';
+import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
+import { EquipmentPicker } from '@/components/workout/equipment-picker';
+import { workoutEquipment } from '@/lib/equipment';
 import { useStore, useWorkout } from '@/lib/store';
+import { clipVideo } from '@/lib/stream';
+import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Exercise } from '@/lib/types';
 
 const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -33,18 +38,21 @@ export default function EditExercise() {
   const { id, blockId, exId } = useLocalSearchParams<{ id: string; blockId: string; exId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workout = useWorkout(id);
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
   const update = useStore((s) => s.update);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const block = workout?.blocks.find((b) => b.id === blockId);
   const ex = block?.exercises.find((e) => e.id === exId);
   if (!workout || !block || !ex) return <View className="flex-1 bg-background" />;
+  const video = clipVideo(ex, block.source ?? workout.source);
 
   const patch = (p: Partial<Exercise>) =>
-    update(workout.id, (w) => ({
-      ...w,
-      updatedAt: Date.now(),
-      blocks: w.blocks.map((b) => (b.id !== blockId ? b : { ...b, exercises: b.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) })),
-    }));
+    update(workout.id, (w) => {
+      const blocks = w.blocks.map((b) => (b.id !== blockId ? b : { ...b, exercises: b.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) }));
+      // The workout's Equipment follows its moves.
+      return { ...w, updatedAt: Date.now(), blocks, ...(p.equipment ? { equipment: workoutEquipment(blocks) } : null) };
+    });
 
   const remove = () => {
     router.back();
@@ -56,62 +64,24 @@ export default function EditExercise() {
 
   return (
     <View className="flex-1 bg-background pt-8">
-      <View className="flex-row items-center justify-between px-5 pb-2">
-        <AppText variant="title">Exercise</AppText>
-        <RoundButton icon={Check} label="Done" tone="accent" size={40} onPress={() => router.back()} />
-      </View>
+      <ModalHeader title="Exercise" action={<RoundButton icon={Check} label="Done" tone="accent" size={40} onPress={() => router.back()} />} />
       <ScrollView contentContainerClassName="gap-5 px-5 pt-2" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         <TextField>
           <Label>Name</Label>
-          <Input value={ex.name} onChangeText={(name) => patch({ name })} />
+          <Input value={ex.name} onChangeText={(name) => patch({ name })} onBlur={() => !ex.name.trim() && patch({ name: 'Exercise' })} />
         </TextField>
 
-        <View className="gap-2">
-          <AppText variant="label">Type</AppText>
-          <Tabs value={ex.mode} onValueChange={(v) => patch({ mode: v as Exercise['mode'] })}>
-            <Tabs.List className="w-full">
-              <Tabs.Indicator />
-              <Tabs.Trigger value="time" className="flex-1">
-                <Tabs.Label>Timed</Tabs.Label>
-              </Tabs.Trigger>
-              <Tabs.Trigger value="reps" className="flex-1">
-                <Tabs.Label>Reps</Tabs.Label>
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs>
+        {/* Same numbers block as the review and Edit workout cards. */}
+        <View className="gap-3 rounded-[24px] bg-surface p-4 shadow-surface">
+          <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
+          <ExerciseNumbers ex={ex} video={video} onChange={patch} />
         </View>
 
-        {ex.mode === 'time' ? (
-          <Stepper label="work" value={ex.durationSec} step={5} min={5} max={3600} format={shortDuration} onChange={(durationSec) => patch({ durationSec })} />
-        ) : (
-          <Stepper label="reps" value={ex.reps} min={1} max={200} onChange={(reps) => patch({ reps })} />
-        )}
-        {/* Full-width rows, like the edit screen: "1 min 30s" needs the room. */}
-        <Stepper label="sets" value={ex.sets} min={1} max={20} onChange={(sets) => patch({ sets })} />
-        <Stepper label="rest" value={ex.restSec} step={5} min={0} max={600} format={shortDuration} onChange={(restSec) => patch({ restSec })} />
+        <EquipmentPicker value={ex.equipment} onChange={(equipment) => patch({ equipment })} />
 
-        <ListGroup>
-          <ListGroup.Item onPress={() => patch({ perSide: !ex.perSide })}>
-            <ListGroup.ItemPrefix>
-              <Icon icon={ArrowLeftRight} size={20} />
-            </ListGroup.ItemPrefix>
-            <ListGroup.ItemContent>
-              <ListGroup.ItemTitle>Each side</ListGroup.ItemTitle>
-              <ListGroup.ItemDescription>Do it on the left, then the right</ListGroup.ItemDescription>
-            </ListGroup.ItemContent>
-            <ListGroup.ItemSuffix>
-              <Switch isSelected={ex.perSide} onSelectedChange={(perSide) => patch({ perSide })} />
-            </ListGroup.ItemSuffix>
-          </ListGroup.Item>
-        </ListGroup>
-
-        <TextField>
-          <Label>Weight / load</Label>
-          <Input value={ex.load ?? ''} onChangeText={(load) => patch({ load })} placeholder="e.g. 2 × 8 kg dumbbells" />
-        </TextField>
         <TextField>
           <Label>Steps</Label>
-          <LinesField value={ex.steps} onChange={(steps) => patch({ steps })} rows={6} />
+          <LinesField value={ex.steps} onChange={(steps) => patch({ steps })} rows={4} />
           <Description>One step per line.</Description>
         </TextField>
         <TextField>
@@ -119,16 +89,22 @@ export default function EditExercise() {
           <LinesField value={ex.cues} onChange={(cues) => patch({ cues })} rows={3} />
           <Description>Short reminders shown during the workout. One per line.</Description>
         </TextField>
-        <TextField>
-          <Label>Notes</Label>
-          <TextArea value={ex.notes ?? ''} onChangeText={(notes) => patch({ notes })} numberOfLines={3} />
-        </TextField>
 
-        <Button variant="danger-soft" onPress={remove}>
-          <Icon icon={Trash2} size={20} color="danger" />
-          <Button.Label>Remove exercise</Button.Label>
-        </Button>
+        <ActionButton variant="danger-soft" size="lg" icon={Trash2} label="Remove exercise" onPress={() => setConfirmRemove(true)} />
       </ScrollView>
+
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Remove this exercise?"
+        body={`${ex.name} comes out of this workout.`}
+        confirmLabel="Remove exercise"
+        onConfirm={() => {
+          setConfirmRemove(false);
+          remove();
+        }}
+        onCancel={() => setConfirmRemove(false)}
+      />
     </View>
   );
 }
+

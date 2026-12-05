@@ -22,6 +22,7 @@ export function Sheet({
   children,
   footer,
   heightRatio = 0.75,
+  showClose = true,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -30,6 +31,8 @@ export function Sheet({
   /** Pinned under the scrolling content (e.g. the main action). */
   footer?: ReactNode;
   heightRatio?: number;
+  /** Hide the X (and centre the title) when the sheet's own buttons already say how to leave (e.g. the player's end-workout choice). */
+  showClose?: boolean;
 }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -94,14 +97,19 @@ export function Sheet({
             <View className="items-center pb-2 pt-3">
               <View className="h-1 w-12 rounded-full bg-foreground/20" />
               <View className="w-full flex-row items-center justify-between gap-3 px-5 pt-3">
-                <AppText variant="title" numberOfLines={2} className="flex-1">
+                <AppText variant="title" numberOfLines={2} className={showClose ? 'flex-1' : 'flex-1 py-2 text-center'}>
                   {title}
                 </AppText>
-                <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={onClose} />
+                {showClose ? <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={onClose} /> : null}
               </View>
             </View>
           </GestureDetector>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: footer ? 16 : insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: footer ? 16 : insets.bottom + 24 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
             {children}
           </ScrollView>
           {footer ? (

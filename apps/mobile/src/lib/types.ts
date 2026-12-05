@@ -9,7 +9,8 @@
 export type Category = 'strength' | 'hiit' | 'cardio' | 'mobility' | 'core' | 'mixed';
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type BlockKind = 'warmup' | 'main' | 'circuit' | 'finisher' | 'cooldown';
-export type ExerciseMode = 'time' | 'reps';
+/** time: a timer runs. reps: a count, tap when done. distance: metres ("400 m run", "50 m ski"), tap when done. */
+export type ExerciseMode = 'time' | 'reps' | 'distance';
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
 
 export interface Creator {
@@ -23,13 +24,31 @@ export interface Creator {
 export interface Source {
   /** Original post link (Instagram / TikTok / YouTube ...). */
   url?: string | null;
-  /** Video we can stream for clips (served by the Save Fit server). */
+  /** Video we can stream for clips (served by the Save Fit server). Never stored for a streamed post. */
   videoUrl?: string | null;
+  /**
+   * The post plays from the original, never a copy of ours: the phone finds its video each time
+   * (see lib/stream-video), and clips are times in that original.
+   */
+  streamed?: boolean;
+  /**
+   * A streamed carousel's or photo post's pictures and videos, in order. Their pictures stay on the
+   * platform: an import reads them once, and the workout keeps only its cover.
+   */
+  items?: SourceItem[] | null;
+  /** The addresses found on this phone for a carousel's videos, by item (null for photos). For showing only: never saved. */
+  itemVideos?: (string | null)[] | null;
   thumbnailUrl?: string | null;
   creator?: Creator | null;
   /** Title of the workout the block came from (for merged workouts). */
   workoutTitle?: string | null;
   workoutId?: string | null;
+}
+
+/** One picture or video of a streamed post (a video's length in seconds). */
+export interface SourceItem {
+  kind: 'photo' | 'video';
+  d?: number | null;
 }
 
 export interface Exercise {
@@ -40,28 +59,31 @@ export interface Exercise {
   durationSec: number;
   /** Reps per set when mode === 'reps'. */
   reps: number;
+  /** Metres per set when mode === 'distance'. */
+  distanceM?: number;
   sets: number;
   /** Rest after each set, seconds. */
   restSec: number;
   /** Do the exercise on each side (left then right). */
   perSide: boolean;
-  /** e.g. "2 × 8 kg dumbbells", "bodyweight". */
-  load?: string | null;
-  /** e.g. "3-1-1", "slow on the way down". */
-  tempo?: string | null;
-  /** Numbered how-to steps. */
+  /** Numbered how-to steps (three short ones). */
   steps: string[];
-  /** Short form cues shown during the workout. */
+  /** Short form cues: "Focus on" in the how-to card. */
   cues: string[];
+  /** "Avoid" in the how-to card. */
   commonMistakes: string[];
-  muscles: string[];
   equipment: string[];
-  easier?: string | null;
-  harder?: string | null;
-  breathing?: string | null;
-  /** Segment of the source video that shows this movement. */
-  clip?: { start: number; end: number } | null;
-  notes?: string | null;
+  /**
+   * Segment of the source video that shows this movement. `item`: for a streamed carousel, which of
+   * its items (Source.items) the clip is in, its times in that video.
+   */
+  clip?: { start: number; end: number; item?: number | null } | null;
+  /**
+   * A still of this move from a streamed post's video, kept on this phone (`local:stills/…`) with the
+   * workout, as its cover is. Its card shows it straight away: TikTok's and YouTube's own players play
+   * one clip at a time, and only once they've loaded (see lib/move-stills).
+   */
+  still?: string | null;
 }
 
 export interface Block {
@@ -79,7 +101,6 @@ export type WorkoutStatus = 'processing' | 'ready' | 'failed';
 export interface Workout {
   id: string;
   title: string;
-  summary?: string | null;
   category: Category;
   difficulty: Difficulty;
   creators: Creator[];
@@ -92,6 +113,12 @@ export interface Workout {
   assumptions: string[];
   source?: Source | null;
   status: WorkoutStatus;
+  /** Imported but not looked over yet: opening it shows the review screen first. */
+  needsReview?: boolean;
+  /** Text the user shared with the link, kept so a failed import can be tried again. */
+  sharedText?: string | null;
+  /** The user's own video (recorded or picked): the first import job that holds it, so a retry needn't upload it again. */
+  uploadJobId?: string | null;
   /** Server import job id while processing. */
   jobId?: string | null;
   jobStage?: string | null;
