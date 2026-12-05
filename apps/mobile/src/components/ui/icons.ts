@@ -91,10 +91,11 @@ export {
   SpeakerSlash as VolumeOff,
 } from 'phosphor-react-native';
 
-import { Check, Link, Minus, Plus, X } from 'phosphor-react-native';
+import { Check, InstagramLogo, Link, Minus, Plus, X } from 'phosphor-react-native';
 
 /**
  * Phosphor's "fill" draws these inside a solid box, so they use "bold" (a thick stroke, no box)
- * instead (Nick, 2026-12-01). Every other icon is filled; the "…" uses DotsThreeOutline's fill.
+ * instead (Nick, 2026-12-01). Instagram's mark too: Nick prefers it as an outline (2026-12-05).
+ * Every other icon is filled; the "…" uses DotsThreeOutline's fill.
  */
-export const LINE_ICONS = new Set<PhosphorIcon>([Check, Link, Minus, Plus, X]);
+export const LINE_ICONS = new Set<PhosphorIcon>([Check, InstagramLogo, Link, Minus, Plus, X]);
