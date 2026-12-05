@@ -237,6 +237,17 @@ export async function tiktokInfo(pages: string[], get: typeof fetch = fetch): Pr
   return { info: null, tried };
 }
 
+/** Text with its HTML entities decoded ("&#34;" and "&quot;" → "). */
+export const decodeEntities = (text: string): string =>
+  text
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
 /** The first of these meta tags a page's HTML has (og:description, description…), its entities decoded. */
 export function metaFromHtml(html: string, ...names: string[]): string | null {
   const meta = (name: string) => {
@@ -246,16 +257,7 @@ export function metaFromHtml(html: string, ...names: string[]): string | null {
   let raw: string | null = null;
   for (const name of names) raw ??= meta(name);
   if (!raw) return null;
-  const text = raw
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .trim();
-  return text || null;
+  return decodeEntities(raw).trim() || null;
 }
 
 /** A post's caption from its page's HTML (og:description, else the page description), as a link preview reads it. */

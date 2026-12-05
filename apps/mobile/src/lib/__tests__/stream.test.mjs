@@ -4,6 +4,7 @@ import {
   addressLine,
   captionFromHtml,
   commandScript,
+  decodeEntities,
   dropStreamAddresses,
   firstLink,
   CAPTURE_HOOK,
@@ -224,6 +225,10 @@ test("Instagram's page description gives the caption and the coach's handle", ()
   assert.equal(instagramHandle(d), 'maya.moves');
   assert.equal(instagramCaption('12K likes, 3 comments - a_b.c on January 15, 2026: \u201cHi "there"\u201d.'), 'Hi "there"');
   assert.equal(instagramCaption('Just a caption'), 'Just a caption');
+  // Instagram's page escapes its description twice: decoded, the caption comes out of its counts again.
+  const escaped = '4,222 likes, 34 comments - yacinlakehall on November 24, 2026: &#34;4 Rounds circuit, it&#39;s 12 min&#34;.';
+  assert.equal(instagramCaption(decodeEntities(escaped)), '4 Rounds circuit, it\'s 12 min');
+  assert.equal(decodeEntities('A &amp; B &quot;C&quot; &#x1F525;'), 'A & B "C" 🔥');
   assert.equal(instagramCaption(''), null);
   assert.equal(instagramHandle('Just a caption'), null);
 });

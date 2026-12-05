@@ -38,6 +38,7 @@ import {
   officialName,
   isTikTokShort,
   addressLine,
+  decodeEntities,
   readInstagramShare,
   resolveTikTokShort,
   streamExpiry,
@@ -902,11 +903,15 @@ export default function StreamTestScreen() {
         }
         return;
       }
-      case 'meta':
-        if (source?.platform === 'tiktok') setTtPage((p) => fillTikTok(p, { preview: m.description, previewImage: m.image ?? null }));
-        setPageMeta({ title: m.title, description: m.description });
-        note({ caption: m.description ? `found, ${m.description.length} characters` : 'not found' });
-        return add(m.description ? `Caption: ${m.description.slice(0, 90)}${m.description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      case 'meta': {
+        // Instagram's page escapes its description twice: the page hands over "&#34;" where a quote mark goes.
+        const description = m.description ? decodeEntities(m.description) : m.description;
+        const title = m.title ? decodeEntities(m.title) : m.title;
+        if (source?.platform === 'tiktok') setTtPage((p) => fillTikTok(p, { preview: description, previewImage: m.image ?? null }));
+        setPageMeta({ title, description });
+        note({ caption: description ? `found, ${description.length} characters` : 'not found' });
+        return add(description ? `Caption: ${description.slice(0, 90)}${description.length > 90 ? '…' : ''}` : 'No caption on the page');
+      }
       case 'frame-video':
         return onFrameVideo(m.url, m.how);
       case 'error':
