@@ -14,7 +14,7 @@ import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
 import { maskKey, setAiKey, useAiKey } from '@/lib/ai-key';
-import { apiUrl, checkAiKey, ping } from '@/lib/api';
+import { apiUrl, checkAiKey, ping, serverHasOwnKey } from '@/lib/api';
 import { COACHES, play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
 import { IS_EXPO_GO } from '@/lib/share-intent';
 import { PALETTES, type Palette as PaletteId } from '@/lib/palettes';
@@ -183,6 +183,16 @@ export default function SettingsScreen() {
  */
 function AiAccount() {
   const key = useAiKey();
+  // The hosted server pays for Claude itself: no key to paste.
+  const serverAddress = useStore((s) => s.settings.apiUrl);
+  const [ownKey, setOwnKey] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void serverHasOwnKey().then((v) => live && setOwnKey(v));
+    return () => {
+      live = false;
+    };
+  }, [serverAddress]);
   const { toast } = useToast();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -201,6 +211,8 @@ function AiAccount() {
     setDraft('');
     toast.show({ variant: 'success', label: 'Claude key saved', description: problem ? 'Saved, but not checked yet: ' + problem : 'Imports will use your own Claude account.' });
   };
+
+  if (ownKey) return null;
 
   return (
     <Section title="AI account">

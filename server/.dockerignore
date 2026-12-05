@@ -1,0 +1,10 @@
+# Never send secrets, local data or models to the image builder.
+.env
+.env.*
+!.env.example
+data/
+models/
+node_modules/
+test/
+*.log
+.DS_Store

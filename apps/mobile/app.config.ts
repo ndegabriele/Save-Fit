@@ -10,6 +10,9 @@ const iosHealth = process.env.SAVEFIT_IOS_HEALTH === '1';
 // Sign in with Apple: the capability needs a paid Apple developer account, so it's off unless SAVEFIT_IOS_SIGNIN=1.
 // Without it the app still works: every install gets an anonymous account, and purchases come back with Restore.
 const appleSignIn = process.env.SAVEFIT_IOS_SIGNIN === '1';
+// A hosted server (https) needs no exception to iOS's HTTPS rule; a Mac on the local network
+// still works through NSAllowsLocalNetworking. Only a plain-http address on the internet needs it.
+const hostedServer = /^https:\/\//i.test(process.env.EXPO_PUBLIC_API_URL ?? '');
 
 const config: ExpoConfig = {
   name: 'Save Fit',
@@ -29,9 +32,9 @@ const config: ExpoConfig = {
     supportsTablet: true,
     ...(appleSignIn ? { usesAppleSignIn: true } : {}),
     infoPlist: {
-      // The import server runs on your computer over plain HTTP on the local network.
+      // While testing, the import server can run on your computer over plain HTTP on the local network.
       NSLocalNetworkUsageDescription: 'Save Fit connects to your Save Fit server on this network to turn videos into workouts.',
-      NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
+      NSAppTransportSecurity: hostedServer ? { NSAllowsLocalNetworking: true } : { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
       ITSAppUsesNonExemptEncryption: false,
     },
   },
