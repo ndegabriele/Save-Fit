@@ -8,6 +8,30 @@ import { streamFrameTimes, streamMarkTimes } from './stream';
  * where one video ends is always a cut). Nothing of any video is kept.
  */
 
+/**
+ * Frames from a streamed video, asked for again when iOS can't read the video for a moment: reading a
+ * reel's address over the network now and then fails with "Cannot Open" (the video's server dropped
+ * the request), and a second try a moment later almost always works.
+ */
+export async function thumbnails(
+  player: VideoPlayer,
+  times: number[],
+  options: { maxWidth: number },
+  tries = 3,
+): Promise<VideoThumbnail[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await player.generateThumbnailsAsync(times, options);
+    } catch (e) {
+      if (attempt >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+    }
+  }
+}
+
+/** The message shown when a video's frames couldn't be read even after trying again. */
+export const UNREADABLE_VIDEO = 'The phone couldn’t read the video just now (a network hiccup). Tap Save again.';
+
 /** Opens a video in a player of its own and waits until it can give frames. Release it when done. */
 export async function openVideo(uri: string, timeoutMs = 20_000): Promise<VideoPlayer> {
   const player = createVideoPlayer({ uri });
@@ -92,7 +116,17 @@ export async function readItemVideos(
       for (const o of open) {
         const mine = times.map(place).filter((p) => p.o === o).map((p) => p.local);
         for (let i = 0; i < mine.length && Date.now() < until; i += 40) {
-          const stills = await o.player.generateThumbnailsAsync(mine.slice(i, i + 40), { maxWidth: width });
+          let stills: VideoThumbnail[];
+          try {
+            stills = await thumbnails(o.player, mine.slice(i, i + 40), { maxWidth: width });
+          } catch (e) {
+            // Marks only help find camera cuts: the import goes on without the rest of them.
+            if (until !== Infinity) {
+              log(`Stopped taking marks: ${(e as Error).message}`);
+              return;
+            }
+            throw new Error(UNREADABLE_VIDEO);
+          }
           const files = await Promise.all(stills.map((s) => jpeg(s, compress)));
           stills.forEach((s, k) => into.push({ uri: files[k]!, t: Math.round((o.start + landed(s)) * 10 ** digits) / 10 ** digits }));
         }
