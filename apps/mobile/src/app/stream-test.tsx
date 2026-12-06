@@ -24,7 +24,7 @@ import { ApiError } from '@/lib/api';
 import { uid } from '@/lib/id';
 import { beginStreamImport } from '@/lib/import-runner';
 import { holdStills } from '@/lib/move-stills';
-import { readItemVideos } from '@/lib/item-videos';
+import { readItemVideos, thumbnails, UNREADABLE_VIDEO } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
 import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar, type YouTubePage } from '@/lib/post-data';
 import { askVideo, describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, SAFARI, tiktokVideoHeaders, type TikTokRead } from '@/lib/post-info';
@@ -1123,7 +1123,13 @@ export default function StreamTestScreen() {
         if (!duration) throw new Error('The video has no length yet');
         setSaving('Taking stills…');
         const began = Date.now();
-        const stills = await own.generateThumbnailsAsync(streamFrameTimes(duration), { maxWidth: 512 });
+        let stills: VideoThumbnail[];
+        try {
+          stills = await thumbnails(own, streamFrameTimes(duration), { maxWidth: 512 });
+        } catch (e) {
+          add(`The stills didn’t come, even after trying again: ${(e as Error).message}`);
+          throw new Error(UNREADABLE_VIDEO);
+        }
         for (const still of stills) frames.push({ uri: await jpeg(still, 0.7), t: Math.round(stillTime(still) * 10) / 10 });
         add(`Took ${frames.length} stills for the import in ${Date.now() - began} ms`);
         // Marks: tiny stills four times a second, only for the server to find the camera cuts in, which
@@ -1131,14 +1137,24 @@ export default function StreamTestScreen() {
         setSaving('Finding the camera cuts…');
         const markBegan = Date.now();
         const wanted = streamMarkTimes(duration);
-        for (let i = 0; i < wanted.length && Date.now() - markBegan < MARK_BUDGET_MS; i += 40) {
-          const batch = await own.generateThumbnailsAsync(wanted.slice(i, i + 40), { maxWidth: 64 });
-          const files = await Promise.all(batch.map((m) => jpeg(m, 0.5)));
-          batch.forEach((m, k) => marks.push({ uri: files[k]!, t: Math.round(stillTime(m) * 1000) / 1000 }));
+        try {
+          for (let i = 0; i < wanted.length && Date.now() - markBegan < MARK_BUDGET_MS; i += 40) {
+            const batch = await thumbnails(own, wanted.slice(i, i + 40), { maxWidth: 64 });
+            const files = await Promise.all(batch.map((m) => jpeg(m, 0.5)));
+            batch.forEach((m, k) => marks.push({ uri: files[k]!, t: Math.round(stillTime(m) * 1000) / 1000 }));
+          }
+        } catch (e) {
+          // Marks only help clip edges land on camera cuts: the import goes on with what it has.
+          add(`Stopped taking marks: ${(e as Error).message}`);
         }
         add(`Took ${marks.length} of ${wanted.length} marks for finding the camera cuts in ${Date.now() - markBegan} ms`);
-        const [big] = await own.generateThumbnailsAsync([Math.min(1.5, duration / 2)], { maxWidth: 720 });
-        if (big) cover = await keepFile(await jpeg(big, 0.8), 'covers', `${uid()}.jpg`);
+        try {
+          const [big] = await thumbnails(own, [Math.min(1.5, duration / 2)], { maxWidth: 720 });
+          if (big) cover = await keepFile(await jpeg(big, 0.8), 'covers', `${uid()}.jpg`);
+        } catch (e) {
+          add(`The cover didn’t come from our own player, using the first still: ${(e as Error).message}`);
+          if (frames[0]) cover = await keepFile(frames[0].uri, 'covers', `${uid()}.jpg`).catch(() => null);
+        }
       }
       // The coach's picture, kept on the phone with the workout: their initials show without it.
       setSaving('Getting the coach’s picture…');
