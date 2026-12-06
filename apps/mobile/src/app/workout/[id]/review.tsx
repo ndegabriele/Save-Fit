@@ -19,6 +19,7 @@ import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, Exercise } from '@/lib/types';
+import { Column } from '@/components/ui/column';
 
 /**
  * Shown right after an import finishes: every exercise with its numbers, its clip and a clear
@@ -70,6 +71,7 @@ export default function ReviewWorkout() {
 
   return (
     <View className="flex-1 bg-background pt-8">
+      <Column>
       <ModalHeader
         overline="Check before saving"
         title={workout.title}
@@ -130,6 +132,7 @@ export default function ReviewWorkout() {
         onConfirm={discard}
         onCancel={() => setDiscarding(false)}
       />
+      </Column>
     </View>
   );
 }

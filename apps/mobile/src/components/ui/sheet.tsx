@@ -7,7 +7,14 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
+import { useLayout, SHEET_MAX } from '@/lib/layout';
 import { EASE_DRAWER } from '@/lib/motion';
+
+/** A sheet's width: the window on a phone, capped and centred on a tablet. Pagers inside a sheet size their pages with it. */
+export function useSheetWidth(): number {
+  const { width, tablet } = useLayout();
+  return tablet ? Math.min(width, SHEET_MAX) : width;
+}
 
 /**
  * Bottom sheet for extra information (how-to steps, details, actions).
@@ -34,7 +41,10 @@ export function Sheet({
   /** Hide the X (and centre the title) when the sheet's own buttons already say how to leave (e.g. the player's end-workout choice). */
   showClose?: boolean;
 }) {
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  const sheetW = useSheetWidth();
+  // Phone: edge to edge (0). Tablet: centred with the backdrop showing on both sides.
+  const side = Math.max(0, Math.round((width - sheetW) / 2));
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const sheetH = Math.round((height * heightRatio) / 4) * 4;
@@ -92,7 +102,7 @@ export function Sheet({
         <Animated.View style={[StyleSheet.absoluteFill, backdrop]} className="bg-black/60">
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         </Animated.View>
-        <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sheetH }, panel]} className="rounded-t-[32px] bg-surface">
+        <Animated.View style={[{ position: 'absolute', left: side, right: side, bottom: 0, height: sheetH }, panel]} className="rounded-t-[32px] bg-surface">
           <GestureDetector gesture={drag}>
             <View className="items-center pb-2 pt-3">
               <View className="h-1 w-12 rounded-full bg-foreground/20" />

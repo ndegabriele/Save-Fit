@@ -11,6 +11,7 @@ import { MergeList } from '@/components/workout/merge-list';
 import { haptic } from '@/lib/feedback';
 import { workoutMinutes } from '@/lib/sequence';
 import { useStore } from '@/lib/store';
+import { Column } from '@/components/ui/column';
 
 /**
  * Merge: pick workouts in the order you want to do them
@@ -38,6 +39,7 @@ export default function MergeScreen() {
 
   return (
     <View className="flex-1 bg-background pt-8">
+      <Column>
       <ModalHeader title="Merge workouts" action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
 
       <ScrollView
@@ -53,6 +55,7 @@ export default function MergeScreen() {
       <BottomBar>
         <ActionButton icon={Check} label={order.length < 2 ? 'Pick at least 2' : `Merge ${order.length} workouts · ${total} min`} isDisabled={order.length < 2} onPress={create} />
       </BottomBar>
+      </Column>
     </View>
   );
 }

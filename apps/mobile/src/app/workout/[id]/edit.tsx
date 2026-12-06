@@ -21,6 +21,7 @@ import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
+import { Column } from '@/components/ui/column';
 
 /** One-tap rests between exercises, beside the stepper. */
 const REST_PRESETS = [0, 10, 15, 20, 30, 45] as const;
@@ -89,6 +90,7 @@ export default function EditWorkout() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 8 }}>
+      <Column>
       <View className="flex-row items-center justify-between px-5 pb-4">
         <RoundButton icon={X} label="Cancel changes" tone="ghost" onPress={cancel} />
         <AppText variant="headline">{isNew ? 'Name your workout' : 'Edit workout'}</AppText>
@@ -248,6 +250,7 @@ export default function EditWorkout() {
       <BottomBar>
         <ActionButton icon={Check} label={isNew ? 'Save workout' : 'Save changes'} onPress={save} isDisabled={!workout.title.trim()} />
       </BottomBar>
+      </Column>
     </View>
   );
 }

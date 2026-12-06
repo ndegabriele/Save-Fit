@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import type { VideoThumbnail } from 'expo-video';
 import { cn } from 'heroui-native';
 import { useMemo } from 'react';
-import { useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { FadeIn, ReduceMotion, type AnimatedRef } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { Pause, Play, Plus, Scissors } from '@/components/ui/icons';
@@ -13,6 +13,7 @@ import { useClipPosters, useItemPosters } from '@/components/workout/clip-poster
 import { VideoClip } from '@/components/workout/video-clip';
 import { mediaUrl } from '@/lib/api';
 import { shortDuration, workLabel } from '@/lib/format';
+import { useColumnWidth } from '@/lib/layout';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { clipVideo, hasItemVideos, officialOf, tiktokVideoPost } from '@/lib/stream';
@@ -61,8 +62,9 @@ export function ExerciseCarousel({
   /** Ready-made stills, one per move, used before generated ones (the intro's bundled clips). */
   stills?: (string | null)[];
 }) {
-  const window = useWindowDimensions();
-  const width = viewportWidth ?? window.width;
+  // On a tablet the workout page is a centred column, so the row is as wide as that column (the window on a phone).
+  const columnW = useColumnWidth();
+  const width = viewportWidth ?? columnW;
   const cardW = grid(Math.min(width * 0.52, 260));
   const cardH = grid((cardW * 4) / 3);
   const source = block.source ?? workout.source;

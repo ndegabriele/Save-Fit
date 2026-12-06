@@ -76,6 +76,17 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | One thing to buy, picked like a radio (paywall plans, packs): title, detail, price (+ struck-through regular price), note, lime badge | `PriceOption` |
 | Restore purchases · Terms · Privacy under every buy button | `LegalLinks` |
 | The account at the top of Settings, and the person's lime initials | `AccountRow` + `AccountAvatar` |
+| iPad: a screen's content in one centred column (680 pt max) so rows and buttons don't run edge to edge; adds nothing on a phone | `Column` (built into `Screen`; `wide` opts out), widths from `src/lib/layout.ts` |
+
+## iPad (`src/lib/layout.ts`)
+
+The phone layout never changes for the iPad (Nick, 2026-12-06): every tablet rule sits behind `useLayout().tablet` (short side ≥ 600 pt), and on a phone the helpers return exactly what the screens used before.
+
+- Home: tiles 2 per row upright, 3 sideways (`useHomeColumns`); list rows 2 per row. Tiles in a row share its height (`fill`).
+- Calendar strip: day chips widen so whole chips fill the row to the right edge; the rest scroll.
+- Every other screen, the player and the intro: one centred column (`Column`, `COLUMN_MAX` 680 pt). Width-based maths inside a column uses `useColumnWidth()`, not the window.
+- Bottom sheets: 640 pt wide, centred (`useSheetWidth()` for pagers inside one).
+- Before pushing a layout change, compare phone screenshots before and after: they must be pixel-identical.
 
 ## Motion (`src/lib/motion.ts`)
 

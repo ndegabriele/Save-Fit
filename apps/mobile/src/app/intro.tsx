@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
 import { useCallback, useEffect, useState } from 'react';
-import { useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { View, type LayoutChangeEvent } from 'react-native';
 import Animated, { interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -15,6 +15,8 @@ import { useDemo } from '@/components/intro/demo';
 import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, SaveSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
 import { introSound } from '@/lib/feedback';
 import { useStore } from '@/lib/store';
+import { Column } from '@/components/ui/column';
+import { useColumnWidth } from '@/lib/layout';
 
 /**
  * The intro: how a post becomes a workout, in six short slides. Shown once on first launch and
@@ -34,7 +36,8 @@ const SLIDES: { title: string; body: string; stage: string; Scene: (p: SlideProp
 export default function Intro() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: W } = useWindowDimensions();
+  // A page is the screen's width on a phone; on a tablet the slides sit in a centred column.
+  const W = useColumnWidth();
   const setIntroSeen = useStore((s) => s.setIntroSeen);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const x = useSharedValue(0);
@@ -93,6 +96,7 @@ export default function Intro() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <Column>
       <View className="h-12 flex-row items-center justify-between px-5">
         <RoundButton
           icon={muted ? VolumeOff : Volume2}
@@ -131,6 +135,7 @@ export default function Intro() {
         <Dots x={x} W={W} />
         <ActionButton label={last ? 'Get started' : 'Next'} onPress={next} />
       </View>
+      </Column>
     </View>
   );
 }

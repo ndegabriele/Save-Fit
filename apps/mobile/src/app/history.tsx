@@ -12,6 +12,7 @@ import { HistoryChart } from '@/components/workout/history-chart';
 import { dayLabel, spentTime, timeOfDay } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import type { Session } from '@/lib/types';
+import { Column } from '@/components/ui/column';
 
 /**
  * Every logged session, newest first, grouped by day: what was done, when it started and how long it took.
@@ -47,6 +48,7 @@ export default function HistoryScreen() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <Column>
       <View className="flex-row items-center px-5 pb-2 pt-3">
         <RoundButton icon={ChevronLeft} label="Back" onPress={() => router.back()} />
       </View>
@@ -109,6 +111,7 @@ export default function HistoryScreen() {
         }}
         onCancel={() => setToDelete(null)}
       />
+      </Column>
     </View>
   );
 }

@@ -24,6 +24,8 @@ import { CATEGORY_LABEL } from '@/lib/format';
 import { retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
+import { useHomeColumns, useLayout } from '@/lib/layout';
+import { Column } from '@/components/ui/column';
 import type { Category, Workout } from '@/lib/types';
 
 type Filter = LibraryFilter;
@@ -53,6 +55,13 @@ export default function Library() {
   const listGap = layout === 'list' ? ROW_GAP : CARD_GAP;
   const gapRef = useRef(listGap);
   gapRef.current = listGap;
+  // Workouts side by side: 1 on a phone; on a tablet 2 upright and 3 sideways (list rows: 2).
+  const cols = useHomeColumns(layout);
+  const colsRef = useRef(cols);
+  colsRef.current = cols;
+  const { width: screenW } = useLayout();
+  // A grid item's width: the list's width less its 20 pt sides and the gaps between columns.
+  const itemW = cols > 1 ? Math.floor((screenW - 40 - listGap * (cols - 1)) / cols) : 0;
   // Phones keep the app suspended for days: move "today" on when the app comes back after midnight.
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
@@ -93,11 +102,23 @@ export default function Library() {
     const next = new Set<string>();
     const gap = gapRef.current;
     let top = stripRef.current + headerH.current + gap;
+    const perRow = colsRef.current;
+    if (perRow > 1) {
+      // Tablet grid: a row is as tall as its tallest tile, and every tile in it is on screen together.
+      for (let i = 0; i < order.current.length; i += perRow) {
+        const row = order.current.slice(i, i + perRow);
+        const ih = Math.max(0, ...row.map((id) => heights.current.get(id) ?? 0));
+        const overlap = Math.min(y + h, top + ih) - Math.max(y, top);
+        if (ih > 0 && overlap >= ih * 0.5) row.forEach((id) => next.add(id));
+        top += ih + gap;
+      }
+    } else {
     for (const id of order.current) {
       const ih = heights.current.get(id) ?? 0;
       const overlap = Math.min(y + h, top + ih) - Math.max(y, top);
       if (ih > 0 && overlap >= ih * 0.5) next.add(id);
       top += ih + gap;
+    }
     }
     setOnScreen((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
   }, []);
@@ -126,7 +147,7 @@ export default function Library() {
   // Favourites comes right after All, once something has been hearted.
   const filters: Filter[] = ['all', ...(favoriteCount ? (['favorites'] as const) : []), ...(categories.length > 1 ? categories : [])];
   order.current = visible.map((w) => w.id);
-  useEffect(recompute, [visible, recompute]);
+  useEffect(recompute, [visible, recompute, cols]);
   const readyCount = workouts.filter((w) => w.status === 'ready').length;
 
   // The same handlers for every card, so a card only re-renders when its own workout changes.
@@ -143,12 +164,13 @@ export default function Library() {
 
   return (
     // The header panel covers the status bar itself, so the screen adds no top inset.
-    <Screen top={false}>
+    <Screen top={false} wide>
       {/* Header: the Workouts tab, then the coming days inline, on an edge-to-edge panel. */}
       <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} onHeight={setStripH} />
 
       {view !== 'workouts' ? (
         <View className="flex-1" style={{ paddingTop: stripH }}>
+        <Column>
         <DayView
           key={view}
           dayKey={view}
@@ -158,9 +180,14 @@ export default function Library() {
           onAddAt={(minutes) => setDraft({ mode: 'new', date: view, minutes })}
           onOpenPlan={(plan) => setDraft({ mode: 'edit', plan })}
         />
+        </Column>
         </View>
       ) : (
       <FlatList
+        // A FlatList can't change its column count in place: a new count is a new list.
+        key={cols > 1 ? `grid-${cols}` : undefined}
+        // Phone: neither prop is passed at all (a single-column FlatList rejects columnWrapperStyle, even undefined).
+        {...(cols > 1 ? { numColumns: cols, columnWrapperStyle: { gap: listGap } } : null)}
         data={visible}
         keyExtractor={(w) => w.id}
         onLayout={(e) => {
@@ -199,13 +226,14 @@ export default function Library() {
           const Item = layout === 'list' ? WorkoutRow : WorkoutCard;
           return (
           <Animated.View
+            style={cols > 1 ? { width: itemW } : undefined}
             entering={introDone || index > 5 ? undefined : enterItem(index)}
             onLayout={(e) => {
               heights.current.set(item.id, e.nativeEvent.layout.height);
               recompute();
             }}
           >
-            <Item workout={item} active={focused && onScreen.has(item.id)} onPress={openWorkout} onPlay={playWorkout} onRetry={retry} onRemove={removeWorkout} />
+            <Item workout={item} active={focused && onScreen.has(item.id)} fill={cols > 1 ? true : undefined} onPress={openWorkout} onPlay={playWorkout} onRetry={retry} onRemove={removeWorkout} />
           </Animated.View>
           );
         }}

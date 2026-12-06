@@ -17,6 +17,7 @@ import { useStore, useWorkout } from '@/lib/store';
 import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
+import { Column } from '@/components/ui/column';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,6 +46,7 @@ export default function WorkoutDetail() {
 
   return (
     <View className="flex-1 bg-background">
+      <Column>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
         <WorkoutPageContent
           workout={workout}
@@ -139,6 +141,7 @@ export default function WorkoutDetail() {
         }}
         onCancel={() => setConfirmDelete(false)}
       />
+      </Column>
     </View>
   );
 }

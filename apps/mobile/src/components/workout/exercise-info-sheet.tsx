@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
-import { Sheet } from '@/components/ui/sheet';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Sheet, useSheetWidth } from '@/components/ui/sheet';
 import { AppText } from '@/components/ui/text';
 import { ExerciseDetails } from '@/components/workout/exercise-details';
 import { exKey } from '@/components/workout/exercise-carousel';
@@ -18,9 +18,8 @@ const CLIP_H = 112; // 9:16, the shape of a reel
  * Each page has the move's clip looping small beside its name for reference.
  */
 export function ExerciseInfoSheet({ workout, openKey, onClose }: { workout: Workout; openKey: string | null; onClose: () => void }) {
-  const { width } = useWindowDimensions();
-  // The pager bleeds over the sheet's 20 pt padding, so a page is the full screen width.
-  const pageW = width;
+  // The pager bleeds over the sheet's 20 pt padding, so a page is the sheet's full width (the screen on a phone).
+  const pageW = useSheetWidth();
   const items = workout.blocks.flatMap((block) => block.exercises.map((ex) => ({ key: exKey(block, ex), ex, video: clipVideo(ex, block.source ?? workout.source) })));
   const [page, setPage] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);

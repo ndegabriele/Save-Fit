@@ -23,6 +23,10 @@ import { FavoriteButton } from './favorite-button';
 import { workoutThumbnail, workoutVideo } from './thumb';
 import { TileVideo } from './tile-video';
 
+const FILL = { flex: 1 } as const;
+const TILE = { minHeight: 256 } as const;
+const TILE_FILL = { minHeight: 256, flex: 1 } as const;
+
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
  * and a card only re-renders when its own workout (or `active`) changes.
@@ -35,9 +39,11 @@ export interface WorkoutCardProps {
   onRemove: (id: string) => void;
   /** On screen: lets the background video play. */
   active?: boolean;
+  /** Stretch to the row's height, so tiles side by side in the tablet grid line up. Off on a phone. */
+  fill?: boolean;
 }
 
-export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay, onRetry, onRemove, active = false }: WorkoutCardProps) {
+export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay, onRetry, onRemove, active = false, fill = false }: WorkoutCardProps) {
   // A streamed workout's video, found on this phone while the tile is on screen (before the early returns: it's a hook).
   const streamed = useTileStream(workout, active && workout.status === 'ready');
   if (workout.status === 'processing') return <ProcessingCard workout={workout} onRemove={onRemove} />;
@@ -48,9 +54,9 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
   const media = mediaUrl(workoutThumbnail(workout));
 
   return (
-    <View>
-    <Tappable onPress={() => onPress(workout.id)} accessibilityLabel={`${workout.title} by ${creatorLine(workout.creators)}`}>
-      <View className={cn('overflow-hidden rounded-[32px]', CATEGORY_BG[workout.category])} style={{ minHeight: 256 }}>
+    <View style={fill ? FILL : undefined}>
+    <Tappable style={fill ? FILL : undefined} onPress={() => onPress(workout.id)} accessibilityLabel={`${workout.title} by ${creatorLine(workout.creators)}`}>
+      <View className={cn('overflow-hidden rounded-[32px]', CATEGORY_BG[workout.category])} style={fill ? TILE_FILL : TILE}>
         {media ? (
           <>
             {/* The coach's video plays behind the tile (thumbnail until it starts), under a dark scrim so the text always reads. */}

@@ -16,6 +16,7 @@ import { useStore, useWorkout } from '@/lib/store';
 import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Exercise } from '@/lib/types';
+import { Column } from '@/components/ui/column';
 
 const lines = (v: string) => v.split('\n').map((s) => s.trim()).filter(Boolean);
 
@@ -64,6 +65,7 @@ export default function EditExercise() {
 
   return (
     <View className="flex-1 bg-background pt-8">
+      <Column>
       <ModalHeader title="Exercise" action={<RoundButton icon={Check} label="Done" tone="accent" size={40} onPress={() => router.back()} />} />
       <ScrollView contentContainerClassName="gap-5 px-5 pt-2" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         <TextField>
@@ -104,6 +106,7 @@ export default function EditExercise() {
         }}
         onCancel={() => setConfirmRemove(false)}
       />
+      </Column>
     </View>
   );
 }
