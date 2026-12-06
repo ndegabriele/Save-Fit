@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import type { VideoThumbnail } from 'expo-video';
 import { cn } from 'heroui-native';
 import { useMemo } from 'react';
-import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { FadeIn, ReduceMotion, type AnimatedRef } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { Pause, Play, Plus, Scissors } from '@/components/ui/icons';
@@ -13,7 +13,6 @@ import { useClipPosters, useItemPosters } from '@/components/workout/clip-poster
 import { VideoClip } from '@/components/workout/video-clip';
 import { mediaUrl } from '@/lib/api';
 import { shortDuration, workLabel } from '@/lib/format';
-import { useColumnWidth } from '@/lib/layout';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { clipVideo, hasItemVideos, officialOf, tiktokVideoPost } from '@/lib/stream';
@@ -48,6 +47,7 @@ export function ExerciseCarousel({
   viewportWidth,
   scrollRef,
   stills,
+  gutter = 0,
 }: {
   workout: Workout;
   block: Block;
@@ -61,10 +61,14 @@ export function ExerciseCarousel({
   scrollRef?: AnimatedRef<Animated.ScrollView>;
   /** Ready-made stills, one per move, used before generated ones (the intro's bundled clips). */
   stills?: (string | null)[];
+  /** Tablet: the page's extra side space (useGutter), so the row reaches the screen edges. */
+  gutter?: number;
 }) {
-  // On a tablet the workout page is a centred column, so the row is as wide as that column (the window on a phone).
-  const columnW = useColumnWidth();
-  const width = viewportWidth ?? columnW;
+  const window = useWindowDimensions();
+  const width = viewportWidth ?? window.width;
+  // Tablet: the page's content is a centred column but the row runs to both screen edges, its first card
+  // lined up with the column. 0 on a phone (the row bleeds over the page's 20 pt padding only).
+  const side = SIDE + gutter;
   const cardW = grid(Math.min(width * 0.52, 260));
   const cardH = grid((cardW * 4) / 3);
   const source = block.source ?? workout.source;
@@ -86,7 +90,7 @@ export function ExerciseCarousel({
     const x = e.nativeEvent.contentOffset.x;
     const left = i * (cardW + GAP);
     // Stop once less than half the card is still on screen.
-    if (left + cardW / 2 < x || left + cardW / 2 > x + width - SIDE) onPlaying(null);
+    if (left + cardW / 2 < x || left + cardW / 2 > x + width - side) onPlaying(null);
   };
 
   return (
@@ -94,12 +98,13 @@ export function ExerciseCarousel({
       ref={scrollRef}
       horizontal
       className="-mx-5"
+      style={gutter ? { marginHorizontal: -side } : undefined}
       showsHorizontalScrollIndicator={false}
       decelerationRate="fast"
       snapToOffsets={offsets}
       onScroll={onScroll}
       scrollEventThrottle={64}
-      contentContainerStyle={{ paddingHorizontal: SIDE, gap: GAP }}
+      contentContainerStyle={{ paddingHorizontal: side, gap: GAP }}
     >
       {block.exercises.map((ex, i) => {
         const key = exKey(block, ex);

@@ -33,7 +33,6 @@ import { useWorkoutLiveActivity, type LiveActivityAction } from '@/lib/live-acti
 import type { Workout } from '@/lib/types';
 import { ExerciseTile } from '@/components/workout/exercise-tile';
 import { Column } from '@/components/ui/column';
-import { useColumnWidth } from '@/lib/layout';
 
 /** A paused workout keeps running in the background this long before iOS may freeze it. */
 const PAUSE_KEEP_ALIVE_MS = 15 * 60 * 1000;
@@ -51,10 +50,7 @@ export default function PlayScreen() {
       <StatusBar style="light" />
       {/* Finds a streamed post's video while the player is open: iOS stops the one under the screens meanwhile. */}
       <StreamResolver host="player" />
-      {/* On a tablet the player is one centred column, like the rest of the app; on a phone it's the whole screen. */}
-      <Column backdrop>
-        <Player />
-      </Column>
+      <Player />
     </>
   );
 }
@@ -63,8 +59,7 @@ function Player() {
   useKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { height } = useWindowDimensions();
-  const width = useColumnWidth();
+  const { height, width } = useWindowDimensions();
   // Streamed parts play from the original post: the video found on this phone fills them in.
   const workout = useResolvedWorkout(useWorkout(id));
   const settings = useStore((s) => s.settings);
@@ -195,7 +190,10 @@ function Player() {
   }
 
   if (p.phase === 'done') {
+    // On a tablet the summary and the countdown sit in a centred column; the player itself uses the whole screen
+    // (video beside the controls in landscape, see PlayerView).
     return (
+      <Column backdrop>
       <FinishSummary
         workout={workout}
         steps={p.steps}
@@ -205,11 +203,16 @@ function Player() {
         startedAt={startedAt.current}
         onClose={() => router.back()}
       />
+      </Column>
     );
   }
 
   if (p.phase === 'intro') {
-    return <StartCountdown workout={workout} p={p} onExit={() => router.back()} />;
+    return (
+      <Column backdrop>
+        <StartCountdown workout={workout} p={p} onExit={() => router.back()} />
+      </Column>
+    );
   }
 
   const step = p.step;

@@ -17,12 +17,14 @@ import { useStore, useWorkout } from '@/lib/store';
 import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
-import { Column } from '@/components/ui/column';
+import { useGutter } from '@/lib/layout';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Tablet: content in a centred column, the exercise carousels edge to edge (0 on a phone).
+  const gutter = useGutter();
   // Streamed parts play from the original post: the video found on this phone fills them in.
   const workout = useResolvedWorkout(useWorkout(id));
   const { toast } = useToast();
@@ -46,7 +48,6 @@ export default function WorkoutDetail() {
 
   return (
     <View className="flex-1 bg-background">
-      <Column>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
         <WorkoutPageContent
           workout={workout}
@@ -59,6 +60,7 @@ export default function WorkoutDetail() {
           onMore={() => setActionsOpen(true)}
           onOpenPost={(url) => void Linking.openURL(url)}
           onTray={setTray}
+          gutter={gutter}
         />
       </ScrollView>
 
@@ -66,6 +68,7 @@ export default function WorkoutDetail() {
         workout={workout}
         onEdit={() => router.push({ pathname: '/workout/[id]/edit', params: { id: workout.id } })}
         onStart={() => router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } })}
+        gutter={gutter}
       />
 
       <Sheet isOpen={tray !== null} onClose={() => setTray(null)} title={tray === 'check' ? 'Worth a quick check' : 'Coach tips'} heightRatio={0.56}>
@@ -141,7 +144,6 @@ export default function WorkoutDetail() {
         }}
         onCancel={() => setConfirmDelete(false)}
       />
-      </Column>
     </View>
   );
 }

@@ -44,6 +44,7 @@ export function WorkoutPageContent({
   viewportWidth,
   carouselRef,
   stills,
+  gutter = 0,
 }: {
   workout: Workout;
   /** Space above the hero's buttons (the status bar). */
@@ -62,6 +63,8 @@ export function WorkoutPageContent({
   carouselRef?: AnimatedRef<Animated.ScrollView>;
   /** Ready-made stills per part (by block id), for the intro. */
   stills?: Record<string, (string | null)[]>;
+  /** Tablet: side space either side of the centred column (useGutter). The carousels still run edge to edge. 0 on a phone. */
+  gutter?: number;
 }) {
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
@@ -71,7 +74,7 @@ export function WorkoutPageContent({
   return (
     <>
       {/* Hero */}
-      <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={{ paddingTop: top + 8 }}>
+      <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={gutter ? { paddingTop: top + 8, marginHorizontal: gutter } : { paddingTop: top + 8 }}>
         <View className="flex-row items-center justify-between">
           <RoundButton icon={ChevronLeft} label="Back" onPress={onBack} />
           <View className="flex-row gap-3">
@@ -96,7 +99,7 @@ export function WorkoutPageContent({
         </View>
       </View>
 
-      <View className="gap-6 px-5 pt-5">
+      <View className="gap-6 px-5 pt-5" style={gutter ? { paddingHorizontal: 20 + gutter } : undefined}>
         <View className="flex-row gap-3">
           <Stat icon={Timer} value={`${workoutMinutes(workout)} min`} label="Duration" />
           <Stat icon={Dumbbell} value={String(moves)} label={moves === 1 ? 'Exercise' : 'Exercises'} />
@@ -136,6 +139,7 @@ export function WorkoutPageContent({
               viewportWidth={viewportWidth}
               scrollRef={i === 0 ? carouselRef : undefined}
               stills={stills?.[block.id]}
+              gutter={gutter}
             />
           </View>
         ))}
@@ -157,9 +161,9 @@ export function WorkoutPageContent({
 }
 
 /** The page's pinned Edit and Start workout. */
-export function WorkoutPageBar({ workout, onEdit, onStart }: { workout: Workout; onEdit: () => void; onStart: () => void }) {
+export function WorkoutPageBar({ workout, onEdit, onStart, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; gutter?: number }) {
   return (
-    <BottomBar className="flex-row items-center">
+    <BottomBar className="flex-row items-center" gutter={gutter}>
       <RoundButton icon={Pencil} label="Edit workout" size={64} onPress={onEdit} />
       <ActionButton icon={Play} label="Start workout" className="flex-1" isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0} onPress={onStart} />
     </BottomBar>

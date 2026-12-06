@@ -24,6 +24,7 @@ import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
 import { clipVideo } from '@/lib/stream';
 import type { PlayerState } from '@/lib/use-player';
 import type { Exercise, Workout } from '@/lib/types';
+import { COLUMN_MAX } from '@/lib/layout';
 
 /** What the player screen shows and the buttons it calls: usePlayer's state and actions. */
 export type PlayerControls = PlayerState & {
@@ -89,7 +90,8 @@ export function PlayerView({
   // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
   // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).
   const wide = width >= 768 && width > height && height >= 600;
-  const paneW = wide && video ? Math.min(560, Math.round(width * 0.45)) : width;
+  // Without a video, the controls stay a centred column instead of stretching across the whole iPad.
+  const paneW = wide && video ? Math.min(560, Math.round(width * 0.45)) : wide ? Math.min(width, COLUMN_MAX) : width;
   const ringSize = grid(Math.max(144, Math.min(paneW - 96, wide ? 360 : 280, (pageH || height * 0.5) - (EXERCISE_TILE_HEIGHT + 120))));
   const workSteps = p.steps.filter((s) => s.kind === 'work').length;
 
@@ -229,7 +231,8 @@ export function PlayerView({
   // (on a tablet in landscape the video sits beside it instead).
   const controlsPage = (
     // Clipped so the sliding exercise tile never crosses into the video beside it on a tablet.
-    <View style={{ width: paneW }} className="flex-1 overflow-hidden">
+    // Wide without a video it must not grow (flex-1) past its width, or the column fills the iPad again.
+    <View style={{ width: paneW }} className={wide && !video ? 'overflow-hidden' : 'flex-1 overflow-hidden'}>
       <View className="flex-1 px-5 pt-4" onLayout={(e) => setPageH(e.nativeEvent.layout.height)}>
         {/* Timer / reps with its action row as one group, centred in the space above the exercise tile.
               The row keeps its height even when empty, so the timer never moves. */}
@@ -311,7 +314,7 @@ export function PlayerView({
       {/* Two views of the same exercise, swipe between them. Controls work the same in both. */}
 
       {wide ? (
-        <View className="flex-1 flex-row">
+        <View className={cn('flex-1 flex-row', !video && 'justify-center')}>
           {video ? (
             <View className="flex-1 py-3 pl-5">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">

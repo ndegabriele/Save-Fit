@@ -27,6 +27,15 @@ export function useHomeColumns(layout: 'cards' | 'list' | undefined): number {
   return landscape ? 3 : 2;
 }
 
+/**
+ * Tablet only: the extra side space either side of the centred column, for screens that keep a few things
+ * full width (the workout page's carousels) and centre the rest. 0 on a phone.
+ */
+export function useGutter(max = COLUMN_MAX): number {
+  const { width, tablet } = useLayout();
+  return tablet ? Math.max(0, Math.round((width - max) / 2)) : 0;
+}
+
 /** The width a column screen's content gets: the window on a phone, capped at COLUMN_MAX on a tablet. */
 export function useColumnWidth(max = COLUMN_MAX): number {
   const { width, tablet } = useLayout();
