@@ -40,6 +40,8 @@ export interface Settings {
   apiUrl: string;
   /** Home's workouts as big video cards or a compact list. */
   homeLayout: 'cards' | 'list';
+  /** Imports and fixes may be sent, anonymously, to train Save Fit's own model. Off until the user says yes. */
+  shareImports: boolean;
 }
 
 interface State {
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   palette: 'default',
   apiUrl: '',
   homeLayout: 'cards',
+  shareImports: false,
 };
 
 export const useStore = create<State>()(

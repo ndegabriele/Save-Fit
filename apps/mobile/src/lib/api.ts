@@ -80,6 +80,9 @@ export async function json<T>(res: Response): Promise<T> {
   }
 }
 
+/** The user lets imports be used, anonymously, to train Save Fit's own model (Settings → Help improve imports). */
+const sharing = () => useStore.getState().settings.shareImports === true;
+
 export async function startImport(input: { url?: string | null; text?: string | null }): Promise<ImportJob> {
   const base = apiUrl();
   if (!base) throw new Error('No server configured. Add the server address in Settings.');
@@ -87,7 +90,7 @@ export async function startImport(input: { url?: string | null; text?: string | 
   // "Add your Claude API key in Settings → AI account." and that message is shown as is.
   const key = await loadAiKey();
   return json<ImportJob>(
-    await request(`${base}/v1/imports`, { method: 'POST', headers: { ...headers(), ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: JSON.stringify(input) }, 30_000),
+    await request(`${base}/v1/imports`, { method: 'POST', headers: { ...headers(), ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: JSON.stringify({ ...input, share: sharing() }) }, 30_000),
   );
 }
 
@@ -196,9 +199,21 @@ export async function startStreamImport(input: StreamedPostInput): Promise<Impor
   if (marks.length) form.append('markTimes', JSON.stringify(marks.map((m) => m.t)));
   (input.photos ?? []).forEach((p, i) => form.append('photos', filePart(p.uri, `photo_${i}.jpg`, 'image/jpeg')));
   if (input.itemStarts?.length) form.append('itemStarts', JSON.stringify(input.itemStarts));
+  if (sharing()) form.append('share', '1');
   // No Content-Type: fetch sets the multipart boundary itself.
   const { 'Content-Type': _json, ...rest } = headers();
   return json<ImportJob>(await request(`${base}/v1/imports/stream`, { method: 'POST', headers: { ...rest, ...(key ? { 'X-Anthropic-Key': key } : {}) }, body: form }, 2 * 60_000));
+}
+
+/**
+ * Sends the user's fix of an imported workout, for training Save Fit's own model. Anonymous: no
+ * account header, no title or notes. Best effort, never throws.
+ */
+export async function sendCorrection(body: unknown): Promise<void> {
+  const base = apiUrl();
+  if (!base || !sharing()) return;
+  const { 'X-User-Token': _who, ...anonymous } = headers();
+  await request(`${base}/v1/dataset/corrections`, { method: 'POST', headers: anonymous, body: JSON.stringify(body) }).catch(() => {});
 }
 
 /** Asks the server to verify a key with Anthropic. Returns an error message, or null when it works. */

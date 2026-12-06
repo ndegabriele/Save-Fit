@@ -43,10 +43,20 @@ will use a 4-bit file about half the size.
 
 ## 1. Collect examples (Claude engine)
 
-Every Claude import now also saves one example in `server/data/dataset/`: the post as text and
-Claude's answer. These are the test set (and later the training set). Import 20 to 50 varied
-workouts first: HIIT, strength, EMOM, yoga, a few with numbers only in the video. Set
-`DATASET=off` in `server/.env` to stop recording.
+Every Claude import **the user agreed to share** saves one example in `server/data/dataset/`: the
+post as text, its stills, and Claude's answer. These are the test set (and later the training set).
+Set `DATASET=off` in `server/.env` to stop recording.
+
+Sharing is the app's **Settings → Privacy → Help improve imports** switch (off until the user turns
+it on). It is anonymous: an example holds the post's link without its share tracking (`?igsh=`,
+`?_t=`), the public caption, on-screen text and stills, and the workout. No account, device, IP
+address, the user's notes, or the exact time (the day only). The user's own videos are never kept.
+`bulk-import` always shares (they're your own imports).
+
+When a user with the switch on fixes an imported workout (review or edit screen), the app sends the
+fixed moves and numbers to `POST /v1/dataset/corrections`, without the account header and without
+the title. They land in `dataset/corrections/`, and `eval` and `export-dataset` use the newest fix of
+a post in place of Claude's answer (examples marked `corrected`).
 
 To collect many at once, put the links in a text file (one per line) and run:
 

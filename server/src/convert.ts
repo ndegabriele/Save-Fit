@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
-import { recordExample } from './dataset.ts';
+import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
@@ -256,7 +256,16 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration'>): s
   return ` (shot ${i + 1}: ${edges[i]}s to ${Number.isFinite(end) ? `${Math.round(end * 10) / 10}s` : 'end'})`;
 }
 
-export async function convertToWorkout(media: Media, dir: string, extraText: string | null, sourceUrl: string | null, apiKey?: string | null, dataDir = dir): Promise<ClaudeWorkout> {
+export async function convertToWorkout(
+  media: Media,
+  dir: string,
+  extraText: string | null,
+  sourceUrl: string | null,
+  apiKey?: string | null,
+  dataDir = dir,
+  /** The user agreed to share this import, anonymously, to train the in-app model. */
+  share = false,
+): Promise<ClaudeWorkout> {
   const client = claudeClient(apiKey);
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
 
@@ -281,8 +290,12 @@ export async function convertToWorkout(media: Media, dir: string, extraText: str
   try {
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     const plan = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
-    // A streamed post's stills aren't kept, not even for the dataset.
-    await recordExample(dataDir, { input: meta, frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl }, media.streamed ? undefined : { dir, frames: media.frames });
+    // Only shared imports of public posts: never the user's own video, and never their notes.
+    if (share && sourceUrl && !media.ownVideo) {
+      const link = cleanSourceUrl(sourceUrl);
+      const example = { input: describePost(media, null, link), frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl: link };
+      await recordExample(dataDir, example, { dir, frames: media.frames });
+    }
     if (!plan.isWorkout) return { ...plan, blocks: [] };
     const howTo = await coach(client, plan, dataDir, calls);
     return WorkoutSchema.parse({

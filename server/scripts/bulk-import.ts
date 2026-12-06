@@ -60,7 +60,7 @@ let stop = false;
 async function worker() {
   while (!stop && next < todo.length) {
     const url = todo[next++]!;
-    const job = await createJob(url, null, process.env.ANTHROPIC_API_KEY);
+    const job = await createJob(url, null, process.env.ANTHROPIC_API_KEY, null, null, null, true);
     let current = job;
     while (current.status === 'pending') {
       await new Promise((r) => setTimeout(r, 2000));

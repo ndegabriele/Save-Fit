@@ -24,6 +24,8 @@ export interface Job {
   createdAt: number;
   /** The conversion this import took from the account; given back if it fails. */
   charge?: Charge | null;
+  /** The user agreed to share this import, anonymously, for training (Settings → Help improve imports). */
+  share?: boolean;
 }
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
@@ -68,8 +70,9 @@ export async function createJob(
   upload: { name: string; write: (dir: string) => Promise<void> } | null = null,
   charge: Charge | null = null,
   stream: { post: StreamedPost; write: (dir: string) => Promise<void> } | null = null,
+  share = false,
 ): Promise<Job> {
-  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, stream: stream?.post ?? null, createdAt: Date.now(), charge };
+  const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, stream: stream?.post ?? null, createdAt: Date.now(), charge, share };
   await mkdir(jobDir(job.id), { recursive: true });
   if (upload) await upload.write(jobDir(job.id));
   if (stream) await stream.write(jobDir(job.id));
@@ -120,7 +123,7 @@ async function runJob(id: string) {
     await setStage('structuring');
     const result = ENGINE === 'local'
       ? await convertLocally(media, job.text, job.url, DATA_DIR)
-      : await convertToWorkout(media, dir, job.text, job.url, keys.get(id), DATA_DIR);
+      : await convertToWorkout(media, dir, job.text, job.url, keys.get(id), DATA_DIR, Boolean(job.share));
     if (!result.isWorkout) throw new Error(result.notWorkoutReason || "This post doesn't look like a workout.");
     // A streamed post never sends the server to the platform, not even for the coach's picture.
     const avatarFile = job.url && !job.stream ? await fetchAvatar(detectPlatform(job.url), media.handle ?? result.creatorHandle ?? null, dir) : null;

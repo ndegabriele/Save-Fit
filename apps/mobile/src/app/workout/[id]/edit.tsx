@@ -18,6 +18,7 @@ import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
 import { useStore, useWorkout } from '@/lib/store';
+import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
 
@@ -47,6 +48,8 @@ export default function EditWorkout() {
   // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.
   const original = useRef(workout);
   const [open, setOpen] = useState<string | null>(null);
+  // With "Help improve imports" on, a fixed import is sent anonymously on the way out.
+  useShareEdits(id);
   // Edits save as you go, so leaving (swipe back, Save) with the title cleared would keep a blank
   // name in the library: put the old one back.
   useEffect(

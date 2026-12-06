@@ -16,6 +16,7 @@ import { BLOCK_LABEL, creatorLine, plural } from '@/lib/format';
 import { haptic } from '@/lib/feedback';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
+import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, Exercise } from '@/lib/types';
 
@@ -34,6 +35,8 @@ export default function ReviewWorkout() {
   const remove = useStore((s) => s.remove);
   const [open, setOpen] = useState<string | null>(workout?.blocks[0]?.exercises[0]?.id ?? null);
   const [discarding, setDiscarding] = useState(false);
+  // With "Help improve imports" on, the user's fixes are sent anonymously on the way out.
+  useShareEdits(id);
 
   if (!workout) return <View className="flex-1 bg-background" />;
 

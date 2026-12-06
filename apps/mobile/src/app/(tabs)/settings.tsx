@@ -43,7 +43,7 @@ export default function SettingsScreen() {
     });
   };
 
-  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo'>, icon: AppIcon, title: string, description: string) => (
+  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo' | 'shareImports'>, icon: AppIcon, title: string, description: string) => (
     <SwitchRow icon={icon} title={title} description={description} value={settings[key]} onChange={(v) => setSettings({ [key]: v })} />
   );
 
@@ -125,6 +125,17 @@ export default function SettingsScreen() {
               ))}
             </Tabs.List>
           </Tabs>
+        </Section>
+
+        <Section title="Privacy">
+          <ListGroup>
+            {toggle(
+              'shareImports',
+              ShieldCheck,
+              'Help improve imports',
+              'Send the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.',
+            )}
+          </ListGroup>
         </Section>
 
         <AiAccount />

@@ -8,6 +8,7 @@ import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
 import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
+import { CorrectionBody, recordCorrection } from './dataset.ts';
 import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
@@ -64,12 +65,14 @@ function noKey(c: Context, apiKey: string | null): Response | null {
 const ImportBody = z.object({
   url: z.string().url().max(2048).nullish(),
   text: z.string().max(10_000).nullish(),
+  /** The user agreed to share this import, anonymously, for training. */
+  share: z.boolean().optional(),
 });
 
 app.post('/v1/imports', async (c) => {
   const parsed = ImportBody.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) return c.json({ error: 'Send a valid "url" and/or "text".' }, 400);
-  const { url, text } = parsed.data;
+  const { url, text, share } = parsed.data;
   if (!url && !text?.trim()) return c.json({ error: 'Send a link or some text.' }, 400);
   if (url && !/^https?:/i.test(url)) return c.json({ error: 'Only http(s) links are supported.' }, 400);
   // The phone streams posts now (/v1/imports/stream); a hosted server never downloads them.
@@ -79,7 +82,7 @@ app.post('/v1/imports', async (c) => {
   if (missing) return missing;
   const paid = await chargeImport(c);
   if (paid instanceof Response) return paid;
-  const job = await createJob(url ?? null, text?.trim() || null, apiKey, null, paid).catch(async (e) => {
+  const job = await createJob(url ?? null, text?.trim() || null, apiKey, null, paid, null, share === true).catch(async (e) => {
     await refund(paid);
     throw e;
   });
@@ -152,7 +155,8 @@ const timesOf = (raw: string, count?: number): number[] | null => {
  * Marks ("marks" + "markTimes") are tiny stills for finding the camera cuts. A carousel or photo post
  * also sends its pictures ("photos", JPEG, in order), and a carousel with several videos the times the
  * second, third… video start at in the one timeline its stills use ("itemStarts", a JSON array).
- * The server never fetches the video, and deletes everything the phone sent once the workout is written.
+ * The server never fetches the video, and deletes everything the phone sent once the workout is written,
+ * except, when the user shares the import ("share": "1"), a copy of the stills for training the in-app model.
  */
 app.post('/v1/imports/stream', async (c) => {
   const body = await c.req.parseBody({ all: true }).catch(() => null);
@@ -214,11 +218,22 @@ app.post('/v1/imports/stream', async (c) => {
   };
   const paid = await chargeImport(c);
   if (paid instanceof Response) return paid;
-  const job = await createJob(url, text, apiKey, null, paid, { post, write }).catch(async (e) => {
+  const job = await createJob(url, text, apiKey, null, paid, { post, write }, field('share') === '1').catch(async (e) => {
     await refund(paid);
     throw e;
   });
   return c.json(publicJob(job), 202);
+});
+
+/**
+ * A user's fix of an imported workout, for training the in-app model. Anonymous: the app sends it
+ * without the account header, and nothing here reads the account or keeps the IP address.
+ */
+app.post('/v1/dataset/corrections', async (c) => {
+  const parsed = CorrectionBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Send a valid workout.' }, 400);
+  const saved = await recordCorrection(DATA_DIR, parsed.data);
+  return c.json({ ok: saved }, saved ? 201 : 202);
 });
 
 // Checks a user's key without storing it.
