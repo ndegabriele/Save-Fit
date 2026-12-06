@@ -44,7 +44,7 @@ const config: ExpoConfig = {
     permissions: ['android.permission.health.WRITE_EXERCISE'],
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#C9FB10',
+      backgroundColor: '#D4FB22',
     },
   },
   plugins: [
