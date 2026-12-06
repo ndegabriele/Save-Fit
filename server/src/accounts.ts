@@ -1,0 +1,307 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { PLANS, type PlanId } from './plans.ts';
+
+/**
+ * Accounts, plans and the conversion allowance.
+ *
+ * Every install gets an anonymous account on first launch (no sign-in needed to use the app). Signing
+ * in with Apple attaches that Apple ID, so the plan and credits follow the person to a new phone.
+ * The account id is also the RevenueCat app user id.
+ *
+ * Stored as one JSON file (DATA_DIR/accounts.json), written atomically. Fine for one server and
+ * thousands of users; move to Postgres before running more than one server.
+ */
+
+export interface Account {
+  id: string;
+  createdAt: number;
+  /** sha256 of each live session token (one per signed-in device). Tokens themselves are never stored. */
+  tokens: string[];
+  appleSub?: string | null;
+  email?: string | null;
+  name?: string | null;
+  plan: PlanId;
+  /** When the paid plan ends (ms). Renewals push it forward. */
+  planExpiresAt?: number | null;
+  /** False once the person has turned off auto-renew (the plan still runs until planExpiresAt). */
+  willRenew?: boolean;
+  /** Where the plan came from: the store (through RevenueCat) or a test purchase on a dev server. */
+  planSource?: 'store' | 'dev' | null;
+  /** Start of the current allowance period (ms). */
+  periodStart: number;
+  /** Conversions used from this period's allowance. */
+  used: number;
+  /** Bought conversions, used once the allowance runs out. They never expire. */
+  credits: number;
+  /** Store transaction ids already turned into credits, so a webhook and a sync never add a pack twice. */
+  creditedTx: string[];
+}
+
+/** One import's charge, kept on the job so a failed import can give it back. */
+export interface Charge {
+  accountId: string;
+  kind: 'allowance' | 'credit' | 'none';
+  periodStart: number;
+}
+
+/** BILLING=on blocks imports past the allowance. Off (the default for local testing), usage is counted but never blocks. */
+export const BILLING = process.env.BILLING === 'on';
+/** Lets the app's paywall "buy" without a store, for testing before App Store Connect is set up. Never on in production. */
+export const DEV_PURCHASES = process.env.BILLING_DEV_PURCHASES === 'on';
+
+const DAY = 86_400_000;
+/** A lapsed subscription keeps working this long, while the store retries a failed payment. */
+const GRACE_MS = 3 * DAY;
+
+let file = path.join(path.resolve(process.env.DATA_DIR || './data'), 'accounts.json');
+let accounts = new Map<string, Account>();
+let byToken = new Map<string, string>();
+let loaded: Promise<void> | null = null;
+let writing: Promise<void> = Promise.resolve();
+
+/** Tests point the store at a temporary file. */
+export function useAccountsFile(p: string) {
+  file = p;
+  accounts = new Map();
+  byToken = new Map();
+  loaded = null;
+}
+
+async function load() {
+  if (!loaded) {
+    loaded = (async () => {
+      try {
+        const list = JSON.parse(await readFile(file, 'utf8')) as Account[];
+        for (const a of list) {
+          accounts.set(a.id, a);
+          for (const t of a.tokens) byToken.set(t, a.id);
+        }
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      }
+    })();
+  }
+  return loaded;
+}
+
+/** Writes are queued so two requests never interleave; each write is a temp file then a rename. */
+function persist(): Promise<void> {
+  writing = writing.then(async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify([...accounts.values()]));
+    await rename(tmp, file);
+  });
+  return writing;
+}
+
+const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+function newToken(a: Account): string {
+  const token = randomBytes(32).toString('base64url');
+  const h = hash(token);
+  // Keep the newest 10 devices.
+  a.tokens = [...a.tokens, h].slice(-10);
+  byToken.set(h, a.id);
+  return token;
+}
+
+export async function createAccount(now = Date.now()): Promise<{ account: Account; token: string }> {
+  await load();
+  const account: Account = { id: randomUUID(), createdAt: now, tokens: [], plan: 'free', periodStart: now, used: 0, credits: 0, creditedTx: [] };
+  accounts.set(account.id, account);
+  const token = newToken(account);
+  await persist();
+  return { account, token };
+}
+
+export async function accountForToken(token: string | undefined | null): Promise<Account | null> {
+  if (!token || token.length > 200) return null;
+  await load();
+  const id = byToken.get(hash(token));
+  return (id && accounts.get(id)) || null;
+}
+
+export async function getAccount(id: string): Promise<Account | null> {
+  await load();
+  return accounts.get(id) ?? null;
+}
+
+async function findByApple(sub: string): Promise<Account | null> {
+  await load();
+  for (const a of accounts.values()) if (a.appleSub === sub) return a;
+  return null;
+}
+
+export async function updateProfile(a: Account, patch: { name?: string | null }) {
+  if (patch.name !== undefined) a.name = patch.name?.trim().slice(0, 60) || null;
+  await persist();
+}
+
+/**
+ * Sign in with Apple. If this Apple ID already has an account (another phone, or a reinstall),
+ * this phone switches to it: the anonymous account's bought credits move across and it is removed.
+ * Otherwise the Apple ID is attached to the current account.
+ */
+export async function linkApple(current: Account, apple: { sub: string; email?: string | null; name?: string | null }): Promise<{ account: Account; token: string | null }> {
+  const existing = await findByApple(apple.sub);
+  if (existing && existing.id !== current.id) {
+    existing.credits += current.credits;
+    existing.creditedTx = [...new Set([...existing.creditedTx, ...current.creditedTx])].slice(-500);
+    if (apple.email) existing.email = apple.email;
+    if (!existing.name && apple.name) existing.name = apple.name;
+    // The anonymous account only goes if nothing paid is tied to it; otherwise it stays (RevenueCat may still point at it).
+    if (current.plan === 'free' && !current.appleSub) removeAccount(current);
+    const token = newToken(existing);
+    await persist();
+    return { account: existing, token };
+  }
+  current.appleSub = apple.sub;
+  if (apple.email) current.email = apple.email;
+  if (!current.name && apple.name) current.name = apple.name;
+  await persist();
+  return { account: current, token: null };
+}
+
+export async function signOut(a: Account, token: string) {
+  const h = hash(token);
+  a.tokens = a.tokens.filter((t) => t !== h);
+  byToken.delete(h);
+  await persist();
+}
+
+function removeAccount(a: Account) {
+  for (const t of a.tokens) byToken.delete(t);
+  accounts.delete(a.id);
+}
+
+export async function deleteAccount(a: Account) {
+  removeAccount(a);
+  await persist();
+}
+
+// ---- Plans and allowance ----
+
+function addMonths(ms: number, n: number): number {
+  const d = new Date(ms);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  // 31 Jan + 1 month = 28/29 Feb, not 3 Mar.
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.getTime();
+}
+
+export function periodEnd(a: Pick<Account, 'plan' | 'periodStart'>): number {
+  return PLANS[a.plan].period === 'week' ? a.periodStart + 7 * DAY : addMonths(a.periodStart, 1);
+}
+
+/** Lapsed plans drop to free and finished periods refill. Returns true when something changed. */
+export function refresh(a: Account, now = Date.now()): boolean {
+  let changed = false;
+  if (a.plan !== 'free' && a.planExpiresAt != null && now > a.planExpiresAt + GRACE_MS) {
+    setPlan(a, 'free', null, now);
+    changed = true;
+  }
+  // Jump whole periods at once (an account untouched for a year).
+  for (let i = 0; i < 1000 && now >= periodEnd(a); i++) {
+    a.periodStart = periodEnd(a);
+    a.used = 0;
+    changed = true;
+  }
+  return changed;
+}
+
+/** Moves an account to a plan. A new plan starts a fresh allowance period; a renewal of the same plan doesn't. */
+export function setPlan(a: Account, plan: PlanId, expiresAt: number | null, now = Date.now(), opts: { willRenew?: boolean; source?: Account['planSource'] } = {}) {
+  if (a.plan !== plan) {
+    a.plan = plan;
+    a.periodStart = now;
+    a.used = 0;
+  }
+  a.planExpiresAt = plan === 'free' ? null : expiresAt;
+  a.willRenew = plan === 'free' ? undefined : (opts.willRenew ?? true);
+  a.planSource = plan === 'free' ? null : (opts.source ?? 'store');
+}
+
+export function addCredits(a: Account, txId: string, amount: number): boolean {
+  if (a.creditedTx.includes(txId)) return false;
+  a.credits += amount;
+  a.creditedTx = [...a.creditedTx, txId].slice(-500);
+  return true;
+}
+
+export class AllowanceError extends Error {
+  code = 'allowance' as const;
+}
+
+/**
+ * Takes one conversion for an import: from the allowance first, then from bought credits.
+ * With BILLING off it never refuses (charge kind "none" once both are used up).
+ */
+export async function charge(a: Account, now = Date.now()): Promise<Charge> {
+  refresh(a, now);
+  const plan = PLANS[a.plan];
+  let kind: Charge['kind'];
+  if (a.used < plan.conversions) {
+    a.used++;
+    kind = 'allowance';
+  } else if (a.credits > 0) {
+    a.credits--;
+    kind = 'credit';
+  } else if (!BILLING) {
+    kind = 'none';
+  } else {
+    throw new AllowanceError(
+      a.plan === 'free'
+        ? `You’ve used this week’s free workout. Upgrade to Save Fit Plus or buy a pack of conversions.`
+        : `You’ve used all ${plan.conversions} conversions this month. Buy a pack to keep going.`,
+    );
+  }
+  await persist();
+  return { accountId: a.id, kind, periodStart: a.periodStart };
+}
+
+/** Gives a failed import's conversion back. An allowance charge from an earlier period isn't refunded (it refilled anyway). */
+export async function refund(c: Charge | null | undefined) {
+  if (!c || c.kind === 'none') return;
+  const a = await getAccount(c.accountId);
+  if (!a) return;
+  if (c.kind === 'credit') a.credits++;
+  else if (a.periodStart === c.periodStart) a.used = Math.max(0, a.used - 1);
+  await persist();
+}
+
+export async function save() {
+  await persist();
+}
+
+/** What the app sees. */
+export function publicAccount(a: Account, now = Date.now()) {
+  refresh(a, now);
+  const plan = PLANS[a.plan];
+  return {
+    id: a.id,
+    name: a.name ?? null,
+    email: a.email ?? null,
+    signedIn: Boolean(a.appleSub),
+    plan: a.plan,
+    planName: plan.name,
+    planExpiresAt: a.planExpiresAt ?? null,
+    willRenew: a.willRenew ?? null,
+    planSource: a.planSource ?? null,
+    allowance: plan.conversions,
+    period: plan.period,
+    used: a.used,
+    remaining: Math.max(0, plan.conversions - a.used),
+    resetsAt: periodEnd(a),
+    credits: a.credits,
+    /** What Save Fit Plus includes, for the paywall. */
+    plusAllowance: PLANS.monthly.conversions,
+    billing: BILLING,
+    devPurchases: DEV_PURCHASES,
+  };
+}

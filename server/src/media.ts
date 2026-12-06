@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertPublicUrl, safeFetch } from './net.ts';
+import { readOnScreenText, readPhotosText } from './ocr.ts';
+import { transcribe } from './transcribe.ts';
 
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
 
@@ -18,6 +20,156 @@ export interface Media {
   frames: { file: string; t: number }[];
   /** Seconds where the video cuts to a new shot (often a new exercise). */
   cuts: number[];
+  /** Text printed on the video, read per frame by OCR (see ocr.ts). */
+  onScreenText?: string | null;
+  /** The user filmed or picked this video themselves (no post, caption or creator). */
+  ownVideo?: boolean;
+  /** The phone streams this post: the server never had the video, only stills the phone sent. */
+  streamed?: boolean;
+  /** Pictures in the post that aren't part of any video (a photo post, a carousel's photos), in order. */
+  photos?: { file: string }[];
+  /** Text printed on those pictures, read by OCR. */
+  photoText?: string | null;
+}
+
+/** What the phone sends for a post it streams: the caption and stills from its own player, never the video. */
+export interface StreamedPost {
+  platform: Platform;
+  caption: string | null;
+  title: string | null;
+  handle: string | null;
+  duration: number | null;
+  /** Stills saved in the job folder, with their times in the video. */
+  frames: { file: string; t: number }[];
+  /** Times of the marks (see cutsFromMarks), in order; mark i is saved as markFile(i). */
+  marks?: number[];
+  /** A carousel's photos, saved in the job folder, in post order. */
+  photos?: string[];
+  /**
+   * A carousel with several videos: they play one after another as one timeline (like a downloaded
+   * carousel's joined video), and these are the times the second, third… start at: always cuts.
+   */
+  itemStarts?: number[];
+}
+
+/** File names of a streamed post's photos in the job folder. */
+export const photoFile = (i: number) => `photo_${String(i).padStart(2, '0')}.jpg`;
+
+/** Where a streamed job keeps the phone's marks until the workout is written. */
+export const MARKS_DIR = 'marks';
+export const markFile = (i: number) => path.join(MARKS_DIR, `${String(i).padStart(4, '0')}.jpg`);
+/** ffmpeg's scene score (0 to 1) above which two marks belong to different shots: the same as for a downloaded video. */
+const MARK_SCENE = Number(process.env.MARK_SCENE || 0.3);
+
+/**
+ * Where a streamed post's video cuts to a new shot, from its marks: tiny stills the phone took from its
+ * own player four times a second (no video ever reaches the server). ffmpeg's scene detection runs on
+ * them as on a downloaded video. A cut lies somewhere between two marks, so it's put halfway, an eighth
+ * of a second off at most, and clip edges snap to it just the same (clips.ts).
+ */
+export async function cutsFromMarks(dir: string, times: number[]): Promise<number[]> {
+  if (times.length < 3) return [];
+  // One mark per "second" of the sequence, so each one's place is its index.
+  const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-framerate', '1', '-start_number', '0', '-i', path.join(dir, MARKS_DIR, '%04d.jpg'), '-vf', `select='gt(scene,${MARK_SCENE})',showinfo`, '-f', 'null', '-'], 60_000);
+  if (r.code !== 0) return [];
+  const cuts: number[] = [];
+  for (const m of r.stderr.matchAll(/pts_time:([\d.]+)/g)) {
+    const i = Math.round(Number(m[1]));
+    if (!(i > 0 && i < times.length)) continue;
+    const t = Math.round(((times[i - 1]! + times[i]!) / 2) * 10) / 10;
+    // Ignore flashes and fast montage cuts under a second apart, as for a downloaded video.
+    if (t > 0.5 && (cuts.length === 0 || t - cuts[cuts.length - 1]! >= 1)) cuts.push(t);
+  }
+  return cuts;
+}
+
+/** Cuts found in the marks plus where carousel videos join, in order; a found cut this close to a join is that join. */
+export function joinCuts(found: number[], joins: number[]): number[] {
+  const all = [...joins.filter((t) => t > 0).map((t) => Math.round(t * 10) / 10)];
+  for (const c of found) if (!all.some((j) => Math.abs(j - c) < 0.6)) all.push(c);
+  return [...new Set(all)].sort((a, b) => a - b);
+}
+
+/**
+ * Seconds between the stills Claude sees inside one shot of a streamed post (every shot gets one at least).
+ * One a second, like the phone sends them: at 2 s, a 14 s reel cut every 3 s showed Claude only 5 of its
+ * 14 stills, and a whole move went missing (Nick's test, Dec 5). Costs about a cent more for reels under
+ * ~40 s; longer ones hit MAX_FRAMES either way.
+ */
+const STREAM_STILL_EVERY = Number(process.env.STREAM_STILL_EVERY || 1);
+
+/**
+ * Which of a streamed post's stills Claude sees. The phone sends one a second; these are picked the way
+ * frames are for a downloaded video (frameTimes): at least one per shot, one every STREAM_STILL_EVERY
+ * seconds inside longer shots, at most MAX_FRAMES, and when that's more than MAX_FRAMES, the whole
+ * budget spread over the shots (budgetTimes). Each time wanted gets the nearest still in its own shot
+ * (else the nearest at all).
+ */
+export function pickStills<F extends { t: number }>(frames: F[], cuts: number[], duration: number | null, max = MAX_FRAMES, every = STREAM_STILL_EVERY): F[] {
+  const sorted = [...frames].sort((a, b) => a.t - b.t);
+  if (!sorted.length) return sorted;
+  const total = duration && duration > 0 ? duration : sorted[sorted.length - 1]!.t + 0.5;
+  const all = frameTimes(total, cuts, Number.POSITIVE_INFINITY, every);
+  const wanted = all.length <= max ? all : budgetTimes(total, cuts, max);
+  if (sorted.length <= wanted.length) return sorted;
+  const shotOf = (t: number) => cuts.filter((c) => c <= t).length;
+  const chosen = new Set<F>();
+  for (const t of wanted) {
+    const free = sorted.filter((f) => !chosen.has(f));
+    const same = free.filter((f) => shotOf(f.t) === shotOf(t));
+    const best = (same.length ? same : free).reduce<F | null>((b, f) => (b === null || Math.abs(f.t - t) < Math.abs(b.t - t) ? f : b), null);
+    if (best) chosen.add(best);
+  }
+  return sorted.filter((f) => chosen.has(f));
+}
+
+/**
+ * `max` times for a video whose shots want more stills than that: the middle of every shot first, so each
+ * shot is seen, then the rest spread evenly over the whole video. Shrinking every shot's share instead
+ * (frameTimes) dropped a 40 s reel cut every 3 s to one still per shot, 14 of a budget of 24. More shots
+ * than `max`: an even spread of them.
+ */
+export function budgetTimes(duration: number, cuts: number[], max: number): number[] {
+  const edges = [0, ...cuts.filter((c) => c > 0 && c < duration), duration];
+  const mids = edges.slice(1).map((end, i) => (edges[i]! + end) / 2);
+  if (mids.length >= max) return frameTimes(duration, cuts, max, duration);
+  const spare = max - mids.length;
+  const rest = Array.from({ length: spare }, (_, j) => ((j + 0.5) * duration) / spare);
+  return [...mids, ...rest].map((t) => Math.round(Math.min(duration - 0.1, t) * 10) / 10);
+}
+
+/**
+ * A streamed post, read the same way as a downloaded one from what the phone sent: the stills (and the
+ * text printed on them), the caption, and the cuts found in its marks. No video, so no speech.
+ */
+export async function readStreamedPost(post: StreamedPost, dir: string, onStage: (s: 'watching') => void): Promise<Media> {
+  onStage('watching');
+  const found = post.marks?.length ? await cutsFromMarks(dir, post.marks) : [];
+  // Where one carousel video ends and the next starts is a cut for sure.
+  const cuts = joinCuts(found, post.itemStarts ?? []);
+  const photos = (post.photos ?? []).map((file) => ({ file }));
+  // A carousel's photos count toward what Claude sees, so a mixed one costs about the same.
+  const frames = pickStills(post.frames, cuts, post.duration, Math.max(8, MAX_FRAMES - photos.length));
+  console.log(`[stream] ${post.marks?.length ?? 0} marks, ${cuts.length ? `cuts at ${cuts.join(', ')} s` : 'no cuts'}; Claude sees ${frames.length} of ${post.frames.length} stills${photos.length ? ` and ${photos.length} photos` : ''}`);
+  const onScreenText = await readOnScreenText(frames, dir, null);
+  const photoText = await readPhotosText(photos.map((p) => p.file), dir);
+  return {
+    platform: post.platform,
+    title: post.title,
+    caption: post.caption,
+    uploader: null,
+    handle: post.handle,
+    duration: post.duration,
+    videoFile: null,
+    thumbnailFile: null,
+    subtitles: null,
+    frames,
+    cuts,
+    onScreenText,
+    streamed: true,
+    photos,
+    photoText,
+  };
 }
 
 const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
@@ -111,6 +263,7 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
     const frames = video ? await extractFrames(path.join(dir, video), duration, dir, cuts) : [];
     // Photo-only carousels: use each item's image as a frame.
     if (!frames.length) for (const t of thumbs.slice(0, MAX_FRAMES)) frames.push({ file: t, t: 0 });
+    const onScreenText = await readOnScreenText(frames, dir, video);
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     const pick = (k: string) => infos.map((i) => str(i[k])).find(Boolean) ?? null;
     return {
@@ -126,11 +279,53 @@ export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetchin
       subtitles,
       frames,
       cuts,
+      onScreenText,
     };
   }
 
   console.warn(`[media] yt-dlp failed (${dl.code}): ${dl.stderr.slice(-400)}`);
   return fetchOpenGraph(url, dir, platform);
+}
+
+/** Video formats a phone records or keeps in its library. */
+export const UPLOAD_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.3gp', '.webm'];
+
+/**
+ * A video the user recorded in the app or picked from their library: made playable as video.mp4,
+ * then read the same way as a downloaded reel (shots, frames, on-screen text), plus what they say
+ * in it, transcribed with our own Whisper model (see transcribe.ts).
+ */
+export async function readUploadedVideo(file: string, dir: string, onStage: (s: 'fetching' | 'watching' | 'reading') => void): Promise<Media> {
+  onStage('fetching');
+  const out = path.join(dir, 'video.mp4');
+  // Phones save .mov (often HEVC): one MP4 with the index at the front plays everywhere.
+  const remux = await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', out], 120_000);
+  if (remux.code !== 0) throw new Error("Couldn't read that video. Try recording it again or pick another one.");
+  await ensurePlayable(out);
+  const duration = await probeDuration(out);
+  if (!duration) throw new Error('That video seems to be empty.');
+  onStage('reading');
+  const subtitles = await transcribe(out, dir);
+  onStage('watching');
+  const cuts = await sceneCuts(out);
+  const frames = await extractFrames(out, duration, dir, cuts);
+  const thumb = await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', Math.min(1, duration / 2).toFixed(2), '-i', out, '-frames:v', '1', '-vf', 'scale=720:-2', '-q:v', '4', path.join(dir, 'thumb.jpg')], 30_000);
+  const onScreenText = await readOnScreenText(frames, dir, 'video.mp4');
+  return {
+    platform: 'other',
+    title: null,
+    caption: null,
+    uploader: null,
+    handle: null,
+    duration,
+    videoFile: 'video.mp4',
+    thumbnailFile: thumb.code === 0 ? 'thumb.jpg' : null,
+    subtitles,
+    frames,
+    cuts,
+    onScreenText,
+    ownVideo: true,
+  };
 }
 
 async function fetchOpenGraph(url: string, dir: string, platform: Platform): Promise<Media> {

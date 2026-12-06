@@ -8,7 +8,11 @@
     "start": "node --env-file-if-exists=.env node_modules/.bin/tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts",
-    "fix-videos": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/fix-videos.ts"
+    "eval": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/eval-local.ts",
+    "export-dataset": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/export-dataset.ts",
+    "reread-dataset": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/reread-dataset.ts",
+    "fix-videos": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/fix-videos.ts",
+    "bulk-import": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/bulk-import.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

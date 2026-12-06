@@ -12,12 +12,15 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect } from 'react';
+import { endStaleLiveActivity } from '@/lib/live-activity';
 import { Dimensions, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 import '../../global.css';
-import { preloadAudio } from '@/lib/feedback';
+import { prepareAudioSession, preloadAudio } from '@/lib/feedback';
+import { AccountSync } from '@/lib/account-sync';
 import { ImportRunner } from '@/lib/import-runner';
+import { StreamResolver } from '@/components/workout/stream-resolver';
 import { IS_EXPO_GO, ShareIntentHandler } from '@/lib/share-intent';
 import { resolveTheme } from '@/lib/palettes';
 import { useStore } from '@/lib/store';
@@ -42,8 +45,17 @@ function ThemeSync() {
 }
 
 export default function RootLayout() {
-  // Fetch the workout sounds early so the first countdown starts on time.
-  useEffect(() => preloadAudio(), []);
+  // Fetch the workout sounds early so the first countdown starts on time, but after the first
+  // screen is up: a dozen audio players don't need to compete with launch (the player loads them too).
+  useEffect(() => {
+    // The audio session itself is set straight away, before any video starts: switching it while a
+    // tile video plays can pause that video on iOS.
+    prepareAudioSession();
+    const t = setTimeout(preloadAudio, 1500);
+    return () => clearTimeout(t);
+  }, []);
+  // A workout's Live Activity left on the Lock Screen when the app was quit mid-workout.
+  useEffect(() => endStaleLiveActivity(), []);
 
   const [fontsReady, fontError] = useFonts({
     'Inter-Regular': Inter_400Regular,
@@ -91,16 +103,26 @@ export default function RootLayout() {
       <GestureHandlerRootView style={styles.root}>
         <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 1.6 }, devInfo: { stylingPrinciples: false } }}>
           <ThemeSync />
+          <AccountSync />
           <ImportRunner />
           <ShareIntentHandler />
+          {/* Finds streamed posts' videos for our player; it sits under every screen. */}
+          <StreamResolver />
           <StatusBar style={dark ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="import" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="record" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="merge" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="account" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="credits" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="stream-test" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="intro" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
             <Stack.Screen name="history" />
             <Stack.Screen name="workout/[id]/index" />
             <Stack.Screen name="workout/[id]/edit" />
+            <Stack.Screen name="workout/[id]/review" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="workout/[id]/exercise" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="workout/[id]/play" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
           </Stack>

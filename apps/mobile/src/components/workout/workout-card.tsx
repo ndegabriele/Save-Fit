@@ -1,62 +1,63 @@
 import { cn } from 'heroui-native';
-import { AlertTriangle, Play, RotateCcw } from '@/components/ui/icons';
-import { useEffect } from 'react';
+import { AlertTriangle, Play, RotateCcw, Trash2, X } from '@/components/ui/icons';
+import { memo, useEffect } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { CoachTile } from '@/components/ui/avatar';
 import { Icon } from '@/components/ui/icon';
+import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl, STAGE_COPY, type ImportStage } from '@/lib/api';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
-import { CATEGORY_BG, CATEGORY_BORDER, CATEGORY_INK } from '@/lib/theme';
+import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
+import { isStreamed } from '@/lib/stream';
+import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { FavoriteButton } from './favorite-button';
+import { workoutThumbnail, workoutVideo } from './thumb';
 import { TileVideo } from './tile-video';
 
+/**
+ * Handlers take the workout's id, so the library can pass the same functions to every card
+ * and a card only re-renders when its own workout (or `active`) changes.
+ */
 export interface WorkoutCardProps {
   workout: Workout;
-  onPress: () => void;
-  onPlay?: () => void;
-  onRetry?: () => void;
-  /** Merge-picker mode: shows the order badge instead of the play button. */
-  selectedIndex?: number | null;
+  onPress: (id: string) => void;
+  onPlay: (id: string) => void;
+  onRetry: (id: string) => void;
+  onRemove: (id: string) => void;
   /** On screen: lets the background video play. */
   active?: boolean;
 }
 
-export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, active = false }: WorkoutCardProps) {
-  if (workout.status === 'processing') return <ProcessingCard workout={workout} onPress={onPress} />;
-  if (workout.status === 'failed') return <FailedCard workout={workout} onPress={onPress} onRetry={onRetry} />;
+export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay, onRetry, onRemove, active = false }: WorkoutCardProps) {
+  // A streamed workout's video, found on this phone while the tile is on screen (before the early returns: it's a hook).
+  const streamed = useTileStream(workout, active && workout.status === 'ready');
+  if (workout.status === 'processing') return <ProcessingCard workout={workout} onRemove={onRemove} />;
+  if (workout.status === 'failed') return <FailedCard workout={workout} onRetry={onRetry} onRemove={onRemove} />;
 
   const minutes = workoutMinutes(workout);
-  const video = workout.source?.videoUrl ?? workout.blocks.find((b) => b.source?.videoUrl)?.source?.videoUrl ?? null;
-  const media = mediaUrl(workout.source?.thumbnailUrl ?? workout.blocks.find((b) => b.source?.thumbnailUrl)?.source?.thumbnailUrl);
-  const selecting = selectedIndex !== undefined;
-  const selected = selectedIndex !== null && selectedIndex !== undefined;
+  const video = workoutVideo(workout) ?? streamed;
+  const media = mediaUrl(workoutThumbnail(workout));
 
   return (
     <View>
-    <Tappable onPress={onPress} accessibilityLabel={`${workout.title} by ${creatorLine(workout.creators)}`}>
-      <View
-        className={cn(
-          'overflow-hidden rounded-[32px]',
-          CATEGORY_BG[workout.category],
-          selected && cn('border-4', CATEGORY_BORDER[workout.category]),
-          selecting && !selected && 'opacity-80',
-        )}
-        style={{ minHeight: 256 }}
-      >
+    <Tappable onPress={() => onPress(workout.id)} accessibilityLabel={`${workout.title} by ${creatorLine(workout.creators)}`}>
+      <View className={cn('overflow-hidden rounded-[32px]', CATEGORY_BG[workout.category])} style={{ minHeight: 256 }}>
         {media ? (
           <>
             {/* The coach's video plays behind the tile (thumbnail until it starts), under a dark scrim so the text always reads. */}
             <Image source={{ uri: media }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-            {video ? <TileVideo uri={video} active={active} /> : null}
+            {/* Only on-screen tiles get a video player at all (each one is a decoder and a download);
+                the thumbnail underneath shows until it starts. */}
+            {video && active ? <TileVideo uri={video} /> : null}
             <LinearGradient
               colors={['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.62)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.9)']}
               locations={[0, 0.45, 0.62, 1]}
@@ -67,7 +68,11 @@ export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, 
         <View className="flex-1 p-5">
           <View className="flex-row gap-4">
             <View className="flex-1 gap-2">
-              <Pill label={CATEGORY_LABEL[workout.category]} inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} />
+              <View className="flex-row flex-wrap gap-2">
+                <Pill label={CATEGORY_LABEL[workout.category]} inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} />
+                {/* Plays from the original post: nothing of the video is kept. */}
+                {isStreamed(workout) ? <Pill label="Stream" inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} /> : null}
+              </View>
               <AppText variant="display" numberOfLines={3} className={cn(media && 'text-white')}>
                 {workout.title}
               </AppText>
@@ -89,37 +94,27 @@ export function WorkoutCard({ workout, onPress, onPlay, onRetry, selectedIndex, 
                 {plural(exerciseCount(workout), 'exercise')} · {DIFFICULTY_LABEL[workout.difficulty]}
               </AppText>
             </View>
-            {selecting ? (
-              <View className={cn('size-14 items-center justify-center rounded-full', selected ? 'bg-foreground' : cn('border-2 opacity-40', media ? 'border-white' : CATEGORY_BORDER[workout.category]))}>
-                {selected ? (
-                  <AppText variant="title" className="text-background">
-                    {selectedIndex + 1}
-                  </AppText>
-                ) : null}
-              </View>
-            ) : (
-              <View className="h-14 w-[124px]" />
-            )}
+            {/* Room for the favourite and play buttons, which sit on top as their own buttons. */}
+            <View className="h-14 w-[124px]" />
           </View>
         </View>
       </View>
     </Tappable>
-    {!selecting ? (
-      // Sibling of the card (not nested) so it's its own button for screen readers.
-      <View className="absolute bottom-5 right-5 flex-row items-center gap-3">
-        <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone={media ? 'glass' : 'surface'} />
-        <Tappable onPress={onPlay} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
-          <View className="size-14 items-center justify-center rounded-full bg-white shadow-surface">
-            <Icon icon={Play} size={24} color="#17171C" />
-          </View>
-        </Tappable>
-      </View>
-    ) : null}
+    {/* Sibling of the card (not nested) so it's its own button for screen readers. */}
+    <View className="absolute bottom-5 right-5 flex-row items-center gap-3">
+      <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone={media ? 'glass' : 'surface'} />
+      <Tappable onPress={() => onPlay(workout.id)} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
+        <View className="size-14 items-center justify-center rounded-full bg-white shadow-surface">
+          <Icon icon={Play} size={24} color="#17171C" />
+        </View>
+      </Tappable>
+    </View>
     </View>
   );
-}
+});
 
-function ProcessingCard({ workout, onPress }: { workout: Workout; onPress: () => void }) {
+// Neither status card opens the workout page: there's nothing on it yet.
+function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id: string) => void }) {
   const pulse = useSharedValue(0.55);
   useEffect(() => {
     // Constant, calm "breathing" while we wait. In-out because it moves on screen.
@@ -135,9 +130,14 @@ function ProcessingCard({ workout, onPress }: { workout: Workout; onPress: () =>
   const stage = (workout.jobStage ?? 'queued') as ImportStage;
 
   return (
-    <Tappable onPress={onPress} accessibilityLabel="Workout being processed">
-      <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }}>
-        <Pill label="Saving" />
+    <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }} accessible accessibilityLabel="Workout being processed">
+        <View className="flex-row items-start justify-between">
+          <View className="flex-row gap-2">
+            <Pill label="Saving" />
+            {isStreamed(workout) ? <Pill label="Stream" /> : null}
+          </View>
+          <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
+        </View>
         <AppText variant="title" className="mt-3">
           {STAGE_COPY[stage] ?? 'Working on it'}…
         </AppText>
@@ -149,14 +149,12 @@ function ProcessingCard({ workout, onPress }: { workout: Workout; onPress: () =>
           <Animated.View style={style} className="h-3 w-3/5 rounded-full bg-default" />
           <Animated.View style={style} className="h-3 w-2/5 rounded-full bg-default" />
         </View>
-      </View>
-    </Tappable>
+    </View>
   );
 }
 
-function FailedCard({ workout, onPress, onRetry }: { workout: Workout; onPress: () => void; onRetry?: () => void }) {
+function FailedCard({ workout, onRetry, onRemove }: { workout: Workout; onRetry: (id: string) => void; onRemove: (id: string) => void }) {
   return (
-    <Tappable onPress={onPress} accessibilityLabel="Import failed">
       <View className="rounded-[32px] bg-danger-soft p-5" style={{ minHeight: 152 }}>
         <View className="flex-row items-center gap-2">
           <Icon icon={AlertTriangle} size={20} color="danger" />
@@ -167,15 +165,22 @@ function FailedCard({ workout, onPress, onRetry }: { workout: Workout; onPress: 
         <AppText variant="caption" className="mt-2" numberOfLines={3}>
           {workout.error ?? 'Unknown error'}
         </AppText>
-        {onRetry ? (
-          <Tappable onPress={onRetry} className="mt-4 self-start">
+        <View className="mt-4 flex-row gap-2">
+          <Tappable onPress={() => onRetry(workout.id)} accessibilityLabel="Try again">
             <View className="flex-row items-center gap-2 rounded-full bg-surface px-4 py-3">
               <Icon icon={RotateCcw} size={16} />
               <AppText variant="label">Try again</AppText>
             </View>
           </Tappable>
-        ) : null}
+          <Tappable onPress={() => onRemove(workout.id)} accessibilityLabel="Remove">
+            <View className="flex-row items-center gap-2 rounded-full px-4 py-3">
+              <Icon icon={Trash2} size={16} color="danger" />
+              <AppText variant="label" className="text-danger">
+                Remove
+              </AppText>
+            </View>
+          </Tappable>
+        </View>
       </View>
-    </Tappable>
   );
 }

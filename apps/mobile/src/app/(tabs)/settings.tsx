@@ -1,15 +1,21 @@
 import Constants from 'expo-constants';
-import { Button, Input, ListGroup, Slider, Switch, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
-import { Check, Heart, KeyRound, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
+import { useRouter } from 'expo-router';
+import { Button, cn, Input, ListGroup, Slider, Tabs, TextField, Label, Description, useToast } from 'heroui-native';
+import { Check, Heart, KeyRound, Play, Microphone, Moon, Palette, RefreshCw, Server, ShieldCheck, Timer, Trash2, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
+import type { AppIcon } from '@/components/ui/icons';
+import { Section } from '@/components/ui/section';
+import { AccountRow } from '@/components/account/account-row';
+import { SwitchRow } from '@/components/ui/switch-row';
+import { NavRow } from '@/components/ui/nav-row';
 import { Screen } from '@/components/ui/screen';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
 import { maskKey, setAiKey, useAiKey } from '@/lib/ai-key';
-import { apiUrl, checkAiKey, ping } from '@/lib/api';
-import { play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
+import { apiUrl, checkAiKey, ping, serverHasOwnKey } from '@/lib/api';
+import { COACHES, play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
 import { IS_EXPO_GO } from '@/lib/share-intent';
 import { PALETTES, type Palette as PaletteId } from '@/lib/palettes';
 import { useStore, type Settings } from '@/lib/store';
@@ -18,6 +24,7 @@ import { requestVoicePermission, voiceCommandsAvailable } from '@/lib/voice-comm
 import { connectHealth, healthApp, HEALTH_NAME } from '@/lib/health';
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const { toast } = useToast();
@@ -36,19 +43,8 @@ export default function SettingsScreen() {
     });
   };
 
-  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo'>, icon: typeof Volume2, title: string, description: string) => (
-    <ListGroup.Item onPress={() => setSettings({ [key]: !settings[key] })}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={icon} size={20} />
-          <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={settings[key]} onSelectedChange={(v) => setSettings({ [key]: v })} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
+  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo' | 'shareImports'>, icon: AppIcon, title: string, description: string) => (
+    <SwitchRow icon={icon} title={title} description={description} value={settings[key]} onChange={(v) => setSettings({ [key]: v })} />
   );
 
   return (
@@ -56,20 +52,17 @@ export default function SettingsScreen() {
       <ScrollView contentContainerClassName="gap-6 px-5 pb-36 pt-4" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         <AppText variant="hero">Settings</AppText>
 
+        <AccountRow />
+
         <Section title="During workouts">
           <View className="gap-3">
-            <View className="flex-row items-center gap-2 px-1">
-              <Icon icon={Timer} size={20} color="muted" />
-              <AppText variant="label" className="text-muted">
-                Get-ready countdown before timed moves
-              </AppText>
-            </View>
+            <FieldLabel icon={Timer} label="Get-ready countdown before timed moves" />
             <Stepper label="seconds" value={settings.countdownSec} min={0} max={15} onChange={(v) => setSettings({ countdownSec: v })} />
           </View>
           <AudioControl
             icon={Volume2}
             title="Sound effects"
-            description="Soft beeps for the last 5 seconds, a chime on each move"
+            description="Electronic bleeps for the last 5 seconds, a boop on each move"
             enabled={settings.sfx}
             volume={settings.sfxVolume}
             onEnabled={(sfx) => {
@@ -82,7 +75,7 @@ export default function SettingsScreen() {
           <AudioControl
             icon={UserSound}
             title="Coach voice"
-            description="A calm 5 to 1 on the last seconds. Beeps soften under it."
+            description="Before a move: ready, set, then the beep is go. As a move ends: 5 to 1."
             enabled={settings.voice}
             volume={settings.voiceVolume}
             onEnabled={(voice) => {
@@ -91,7 +84,25 @@ export default function SettingsScreen() {
             }}
             onVolume={(voiceVolume) => setSettings({ voiceVolume })}
             preview={previewAudio.voice}
-          />
+          >
+            <Tabs
+              value={settings.coach}
+              onValueChange={(coach) => {
+                setSettings({ coach: coach as Settings['coach'] });
+                preloadAudio();
+                previewAudio.voice();
+              }}
+            >
+              <Tabs.List className="w-full">
+                <Tabs.Indicator />
+                {COACHES.map((c) => (
+                  <Tabs.Trigger key={c.id} value={c.id} className="flex-1">
+                    <Tabs.Label>{c.name}</Tabs.Label>
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+            </Tabs>
+          </AudioControl>
           <ListGroup>
             {toggle('haptics', Vibrate, 'Haptics', 'Taps you feel on each transition')}
             {toggle('showVideo', Video, 'Coach video', 'Loop the coach’s clip for each move when available')}
@@ -101,19 +112,9 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Appearance">
-          <View className="flex-row items-center gap-2 px-1">
-            <Icon icon={Palette} size={20} color="muted" />
-            <AppText variant="label" className="text-muted">
-              Colour theme
-            </AppText>
-          </View>
+          <FieldLabel icon={Palette} label="Colour theme" />
           <ThemePicker value={settings.palette ?? 'default'} onChange={(palette) => setSettings({ palette })} />
-          <View className="flex-row items-center gap-2 px-1 pt-2">
-            <Icon icon={Moon} size={20} color="muted" />
-            <AppText variant="label" className="text-muted">
-              Light or dark
-            </AppText>
-          </View>
+          <FieldLabel icon={Moon} label="Light or dark" className="pt-2" />
           <Tabs value={settings.theme} onValueChange={(v) => setSettings({ theme: v as Settings['theme'] })}>
             <Tabs.List className="w-full">
               <Tabs.Indicator />
@@ -124,6 +125,17 @@ export default function SettingsScreen() {
               ))}
             </Tabs.List>
           </Tabs>
+        </Section>
+
+        <Section title="Privacy">
+          <ListGroup>
+            {toggle(
+              'shareImports',
+              ShieldCheck,
+              'Help improve imports',
+              'Send the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.',
+            )}
+          </ListGroup>
         </Section>
 
         <AiAccount />
@@ -140,18 +152,31 @@ export default function SettingsScreen() {
           </Button>
         </Section>
 
+        <Section title="Help">
+          <ListGroup>
+            <NavRow icon={Play} title="Play intro" description="How saving a workout works, in six slides" onPress={() => router.push('/intro')} />
+          </ListGroup>
+        </Section>
+
         <Section title="Library">
           <Button
             variant="tertiary"
             onPress={() => {
-              useStore.setState({ seeded: false });
-              useStore.getState().seedSamples();
-              toast.show({ variant: 'success', label: 'Sample workouts added' });
+              const added = useStore.getState().addMissingSamples();
+              toast.show({ variant: added ? 'success' : 'default', label: added ? `${added === 1 ? 'Sample workout' : 'Sample workouts'} added` : 'The samples are already in your library' });
             }}
           >
             <Icon icon={RefreshCw} size={20} />
             <Button.Label>Add sample workouts</Button.Label>
           </Button>
+        </Section>
+
+        <Section title="Testing">
+          <Button variant="tertiary" onPress={() => router.push('/stream-test')}>
+            <Icon icon={Video} size={20} />
+            <Button.Label>Streaming test</Button.Label>
+          </Button>
+          <AppText variant="caption">Plays a post from its own page instead of our server. Temporary.</AppText>
         </Section>
 
         <AppText variant="caption" className="text-center">
@@ -169,6 +194,16 @@ export default function SettingsScreen() {
  */
 function AiAccount() {
   const key = useAiKey();
+  // The hosted server pays for Claude itself: no key to paste.
+  const serverAddress = useStore((s) => s.settings.apiUrl);
+  const [ownKey, setOwnKey] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void serverHasOwnKey().then((v) => live && setOwnKey(v));
+    return () => {
+      live = false;
+    };
+  }, [serverAddress]);
   const { toast } = useToast();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +222,8 @@ function AiAccount() {
     setDraft('');
     toast.show({ variant: 'success', label: 'Claude key saved', description: problem ? 'Saved, but not checked yet: ' + problem : 'Imports will use your own Claude account.' });
   };
+
+  if (ownKey) return null;
 
   return (
     <Section title="AI account">
@@ -260,8 +297,9 @@ function AudioControl({
   onEnabled,
   onVolume,
   preview,
+  children,
 }: {
-  icon: typeof Volume2;
+  icon: AppIcon;
   title: string;
   description: string;
   enabled: boolean;
@@ -269,6 +307,8 @@ function AudioControl({
   onEnabled: (v: boolean) => void;
   onVolume: (v: number) => void;
   preview: () => void;
+  /** Extra controls shown under the slider while the layer is on. */
+  children?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState(Math.round(volume * 100));
   useEffect(() => setDraft(Math.round(volume * 100)), [volume]);
@@ -276,18 +316,8 @@ function AudioControl({
 
   return (
     <ListGroup>
-      <ListGroup.Item onPress={() => onEnabled(!enabled)}>
-        <ListGroup.ItemContent>
-          <View className="flex-row items-center gap-2">
-            <Icon icon={icon} size={20} />
-            <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>
-          </View>
-          <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-        </ListGroup.ItemContent>
-        <ListGroup.ItemSuffix>
-          <Switch isSelected={enabled} onSelectedChange={onEnabled} />
-        </ListGroup.ItemSuffix>
-      </ListGroup.Item>
+      <SwitchRow icon={icon} title={title} description={description} value={enabled} onChange={onEnabled} />
+      {enabled && children ? <View className="px-4 pb-3">{children}</View> : null}
       {enabled ? (
         <View className="flex-row items-center gap-3 px-4 pb-4">
           <Slider
@@ -317,13 +347,14 @@ function AudioControl({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A muted icon and label above a control that isn't a list row (stepper, theme picker, tabs). */
+function FieldLabel({ icon, label, className }: { icon: AppIcon; label: string; className?: string }) {
   return (
-    <View className="gap-3">
-      <AppText variant="overline" className="px-1">
-        {title}
+    <View className={cn('flex-row items-center gap-2', className)}>
+      <Icon icon={icon} size={20} color="muted" />
+      <AppText variant="label" className="text-muted">
+        {label}
       </AppText>
-      {children}
     </View>
   );
 }
@@ -343,20 +374,7 @@ function VoiceCommandsRow({ on, onChange }: { on: boolean; onChange: (v: boolean
     : denied
       ? 'Allow the microphone and speech recognition for Save Fit in your phone’s settings.'
       : 'Say “play”, “pause”, “next” or “previous” during a workout';
-  return (
-    <ListGroup.Item onPress={available ? () => void set(!on) : undefined}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={Microphone} size={20} color={available ? 'foreground' : 'muted'} />
-          <ListGroup.ItemTitle className={available ? undefined : 'text-muted'}>Voice commands</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={available && on} isDisabled={!available} onSelectedChange={(v) => void set(v)} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
-  );
+  return <SwitchRow icon={Microphone} title="Voice commands" description={description} value={on} disabled={!available} onChange={(v) => void set(v)} />;
 }
 
 /** Save finished workouts to Apple Health / Health Connect; asks for permission the first time it's turned on. */
@@ -377,20 +395,7 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
     : denied
       ? `Allow Save Fit to write workouts in ${name}.`
       : 'Each finished workout is saved with its start time and length';
-  return (
-    <ListGroup.Item onPress={app ? () => void set(!on) : undefined}>
-      <ListGroup.ItemContent>
-        <View className="flex-row items-center gap-2">
-          <Icon icon={Heart} size={20} color={app ? 'foreground' : 'muted'} />
-          <ListGroup.ItemTitle className={app ? undefined : 'text-muted'}>Save to {name}</ListGroup.ItemTitle>
-        </View>
-        <ListGroup.ItemDescription>{description}</ListGroup.ItemDescription>
-      </ListGroup.ItemContent>
-      <ListGroup.ItemSuffix>
-        <Switch isSelected={Boolean(app) && on} isDisabled={!app} onSelectedChange={(v) => void set(v)} />
-      </ListGroup.ItemSuffix>
-    </ListGroup.Item>
-  );
+  return <SwitchRow icon={Heart} title={`Save to ${name}`} description={description} value={on} disabled={!app} onChange={(v) => void set(v)} />;
 }
 
 /** Colour themes as small previews: page, card, and the lime button every theme keeps. */

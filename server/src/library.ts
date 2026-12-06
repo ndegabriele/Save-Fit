@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { ExerciseCoaching } from './schema.ts';
 
 /**
- * The exercise library: how to do each exercise (steps, cues, mistakes, muscles, easier/harder,
- * breathing), saved the first time any import meets it. That part doesn't depend on the video,
+ * The exercise library: how to do each exercise (3 short steps, 2 cues, 1 mistake to avoid),
+ * saved the first time any import meets it. That part doesn't depend on the video,
  * so a squat costs AI tokens once and every later workout with a squat gets it for free.
  * Stored as one JSON file in DATA_DIR. Delete an entry (or the file) to have it written again.
  */
@@ -39,7 +39,9 @@ export function exerciseKey(name: string): string {
 }
 
 async function load(dataDir: string): Promise<Map<string, LibraryEntry>> {
-  const target = path.join(dataDir, 'exercise-library.json');
+  // v2 (2026-12-01): much shorter how-tos without muscles, easier/harder or breathing. The old
+  // exercise-library.json is left alone and each exercise is written once more, short.
+  const target = path.join(dataDir, 'exercise-library-v2.json');
   if (entries && file === target) return entries;
   file = target;
   entries = new Map();

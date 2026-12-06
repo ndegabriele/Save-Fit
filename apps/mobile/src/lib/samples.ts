@@ -8,7 +8,6 @@ import type { WorkoutDraft } from './normalize';
 export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
   {
     title: 'Morning Mobility Warm-up',
-    summary: 'A 6-minute flow that wakes up hips, spine and shoulders before any session.',
     category: 'mobility',
     difficulty: 'beginner',
     creators: [{ name: 'Maya Chen', handle: '@maya.moves', platform: 'instagram' }],
@@ -35,9 +34,7 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Slow breath', 'Push the floor away on the cat'],
             commonMistakes: ['Moving only the lower back', 'Rushing the tempo'],
-            muscles: ['Spine', 'Core'],
             equipment: ['Mat'],
-            breathing: 'Inhale into cow, exhale into cat.',
           },
           {
             name: "World's Greatest Stretch",
@@ -53,9 +50,7 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Squeeze the back glute', 'Eyes follow the top hand'],
             commonMistakes: ['Back knee bent', 'Rotating from the lower back'],
-            muscles: ['Hip flexors', 'Thoracic spine', 'Hamstrings'],
             equipment: [],
-            easier: 'Drop the back knee to the floor.',
           },
           {
             name: 'Deep Squat Hold with Reach',
@@ -69,9 +64,7 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Heels down', 'Long spine'],
             commonMistakes: ['Heels lifting', 'Collapsing the chest'],
-            muscles: ['Hips', 'Ankles', 'Adductors'],
             equipment: [],
-            easier: 'Hold a door frame or put a plate under the heels.',
           },
           {
             name: 'Arm Circles',
@@ -81,7 +74,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             steps: ['Stand tall with arms out to the sides.', 'Draw big slow circles forward for 15 seconds, then backward.'],
             cues: ['Ribs down', 'Big circles'],
             commonMistakes: ['Shrugging the shoulders'],
-            muscles: ['Shoulders'],
             equipment: [],
           },
         ],
@@ -90,7 +82,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
   },
   {
     title: 'Upper Body Dumbbell Circuit',
-    summary: 'Three rounds of push, pull and press with one pair of dumbbells.',
     category: 'strength',
     difficulty: 'intermediate',
     creators: [{ name: 'Theo Brooks', handle: '@theo.lifts', platform: 'tiktok' }],
@@ -109,8 +100,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             mode: 'reps',
             reps: 12,
             restSec: 20,
-            load: 'Medium dumbbells',
-            tempo: '2-1-1',
             steps: [
               'Lie on your back, knees bent, a dumbbell in each hand above the chest.',
               'Lower the weights until the upper arms touch the floor, elbows at about 45°.',
@@ -118,17 +107,13 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Elbows at 45°', 'Squeeze the chest at the top'],
             commonMistakes: ['Flaring elbows to 90°', 'Bouncing the arms off the floor'],
-            muscles: ['Chest', 'Triceps', 'Front delts'],
             equipment: ['Dumbbells'],
-            easier: 'Push-ups from the knees.',
-            harder: 'Slow the lowering to 4 seconds.',
           },
           {
             name: 'Bent-Over Row',
             mode: 'reps',
             reps: 12,
             restSec: 20,
-            load: 'Medium dumbbells',
             steps: [
               'Hinge at the hips with a flat back, dumbbells hanging under the shoulders.',
               'Pull the weights to your hips, driving the elbows back.',
@@ -136,7 +121,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Flat back', 'Elbows to hips'],
             commonMistakes: ['Rounding the back', 'Using momentum'],
-            muscles: ['Lats', 'Mid back', 'Biceps'],
             equipment: ['Dumbbells'],
           },
           {
@@ -151,7 +135,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             ],
             cues: ['Ribs down', 'Biceps by the ears'],
             commonMistakes: ['Arching the lower back'],
-            muscles: ['Shoulders', 'Triceps'],
             equipment: ['Dumbbells'],
           },
           {
@@ -162,7 +145,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             steps: ['Stand tall, palms facing each other.', 'Curl both dumbbells up without swinging, then lower slowly.', 'Keep a steady rhythm for the whole interval.'],
             cues: ['Elbows pinned', 'No swinging'],
             commonMistakes: ['Swinging the torso'],
-            muscles: ['Biceps', 'Forearms'],
             equipment: ['Dumbbells'],
           },
         ],
@@ -171,7 +153,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
   },
   {
     title: 'Full Body Cool-down Stretch',
-    summary: 'Long holds to bring the heart rate down and release hips, hamstrings and back.',
     category: 'mobility',
     difficulty: 'beginner',
     creators: [{ name: 'Ana Ruiz', handle: '@ana.stretch', platform: 'instagram' }],
@@ -193,7 +174,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             steps: ['Kneel, big toes together, knees wide.', 'Sit back on the heels and walk the hands forward.', 'Let the forehead rest on the mat and breathe into the back.'],
             cues: ['Hips to heels', 'Long exhale'],
             commonMistakes: [],
-            muscles: ['Lower back', 'Lats'],
             equipment: ['Mat'],
           },
           {
@@ -205,9 +185,7 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             steps: ['From all fours, bring the right knee behind the right wrist.', 'Slide the left leg straight back.', 'Square the hips and fold forward over the front leg.'],
             cues: ['Square hips', 'Breathe into the glute'],
             commonMistakes: ['Leaning onto one hip'],
-            muscles: ['Glutes', 'Hip rotators'],
             equipment: ['Mat'],
-            easier: 'Do a figure-four stretch lying on your back.',
           },
           {
             name: 'Seated Forward Fold',
@@ -217,7 +195,6 @@ export const SAMPLE_WORKOUTS: WorkoutDraft[] = [
             steps: ['Sit with legs straight together.', 'Hinge from the hips and reach for the shins or feet.', 'Keep the chest long and relax the neck.'],
             cues: ['Hinge, do not round', 'Soft knees are fine'],
             commonMistakes: ['Pulling with the arms'],
-            muscles: ['Hamstrings', 'Calves'],
             equipment: ['Mat'],
           },
         ],

@@ -1,31 +1,36 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { History, Layers, Link2, Plus } from '@/components/ui/icons';
+import { History, Layers, Link2, Plus, Search } from '@/components/ui/icons';
+import { ActionRow } from '@/components/ui/action-row';
+import { Sheet } from '@/components/ui/sheet';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
 import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
 import { dateKey, dayTitle, plansOn, upcomingDays, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, ScrollView, View } from 'react-native';
+import { AppState, FlatList, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
-import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { InboxCard } from '@/components/workout/inbox-card';
 import { WorkoutCard } from '@/components/workout/workout-card';
+import { WorkoutRow } from '@/components/workout/workout-row';
+import { LibraryHeader, type LibraryFilter } from '@/components/home/library-header';
+import { homeTab } from '@/lib/home-tab';
+import { matchesQuery } from '@/lib/search';
 import { CATEGORY_LABEL } from '@/lib/format';
 import { retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
 import type { Category, Workout } from '@/lib/types';
 
-type Filter = 'all' | 'favorites' | Category;
+type Filter = LibraryFilter;
 
-/** Matches gap-4 on the list's content container. */
-const LIST_GAP = 16;
+/** Matches the gap on the list's content container (gap-4 cards, gap-3 rows). */
+const CARD_GAP = 16;
+const ROW_GAP = 12;
 
 export default function Library() {
   const router = useRouter();
@@ -33,6 +38,21 @@ export default function Library() {
   const [filter, setFilter] = useState<Filter>('all');
   // Home shows the workouts list or one day's plan.
   const [view, setView] = useState<HomeView>('workouts');
+  // Tapping Home while a calendar day is open goes back to the workouts.
+  useEffect(() => homeTab.onTap(() => setView('workouts')), []);
+  // First launch: the intro slides, once (Settings → Play intro shows them again).
+  useEffect(() => {
+    if (useStore.getState().introSeen) return;
+    const t = setTimeout(() => router.push('/intro'), 250);
+    return () => clearTimeout(t);
+  }, [router]);
+  const [query, setQuery] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const layout = useStore((s) => s.settings.homeLayout);
+  const setSettings = useStore((s) => s.setSettings);
+  const listGap = layout === 'list' ? ROW_GAP : CARD_GAP;
+  const gapRef = useRef(listGap);
+  gapRef.current = listGap;
   // Phones keep the app suspended for days: move "today" on when the app comes back after midnight.
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
@@ -61,18 +81,23 @@ export default function Library() {
     return () => clearTimeout(t);
   }, []);
   const headerH = useRef(0);
+  // Height of the floating glass header; content starts below it and scrolls under it.
+  const [stripH, setStripH] = useState(0);
+  const stripRef = useRef(0);
+  stripRef.current = stripH;
   const order = useRef<string[]>([]);
   const viewport = useRef({ y: 0, h: 0 });
   const [onScreen, setOnScreen] = useState<Set<string>>(new Set());
   const recompute = useCallback(() => {
     const { y, h } = viewport.current;
     const next = new Set<string>();
-    let top = headerH.current + LIST_GAP;
+    const gap = gapRef.current;
+    let top = stripRef.current + headerH.current + gap;
     for (const id of order.current) {
       const ih = heights.current.get(id) ?? 0;
       const overlap = Math.min(y + h, top + ih) - Math.max(y, top);
       if (ih > 0 && overlap >= ih * 0.5) next.add(id);
-      top += ih + LIST_GAP;
+      top += ih + gap;
     }
     setOnScreen((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
   }, []);
@@ -90,10 +115,13 @@ export default function Library() {
     filter === 'favorites' ? (favoriteCount ? 'favorites' : 'all') : filter !== 'all' && categories.length > 1 && categories.includes(filter) ? filter : 'all';
   const visible = useMemo(
     () =>
-      workouts.filter((w) =>
-        activeFilter === 'all' ? true : activeFilter === 'favorites' ? w.status === 'ready' && w.favorite : w.category === activeFilter || w.status !== 'ready',
+      workouts.filter(
+        (w) =>
+          (activeFilter === 'all' ? true : activeFilter === 'favorites' ? w.status === 'ready' && w.favorite : w.category === activeFilter || w.status !== 'ready') &&
+          // Imports still running stay in view while searching only if they match too.
+          matchesQuery(w, query, CATEGORY_LABEL),
       ),
-    [workouts, activeFilter],
+    [workouts, activeFilter, query],
   );
   // Favourites comes right after All, once something has been hearted.
   const filters: Filter[] = ['all', ...(favoriteCount ? (['favorites'] as const) : []), ...(categories.length > 1 ? categories : [])];
@@ -101,14 +129,26 @@ export default function Library() {
   useEffect(recompute, [visible, recompute]);
   const readyCount = workouts.filter((w) => w.status === 'ready').length;
 
+  // The same handlers for every card, so a card only re-renders when its own workout changes.
+  const openWorkout = useCallback(
+    (id: string) => {
+      const w = useStore.getState().workouts.find((x) => x.id === id);
+      router.push({ pathname: w?.needsReview ? '/workout/[id]/review' : '/workout/[id]', params: { id } });
+    },
+    [router],
+  );
+  const playWorkout = useCallback((id: string) => router.push({ pathname: '/workout/[id]/play', params: { id } }), [router]);
+  const retry = useCallback((id: string) => void retryImport(id), []);
+  const removeWorkout = useCallback((id: string) => useStore.getState().remove(id), []);
+
   return (
-    <Screen>
-      {/* Calendar strip: the Workouts tab, then the coming days inline. */}
-      <View className="pb-2 pt-3">
-        <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} />
-      </View>
+    // The header panel covers the status bar itself, so the screen adds no top inset.
+    <Screen top={false}>
+      {/* Header: the Workouts tab, then the coming days inline, on an edge-to-edge panel. */}
+      <DayStrip days={days} today={today} value={view} onChange={setView} planned={plannedDays} onHeight={setStripH} />
 
       {view !== 'workouts' ? (
+        <View className="flex-1" style={{ paddingTop: stripH }}>
         <DayView
           key={view}
           dayKey={view}
@@ -118,6 +158,7 @@ export default function Library() {
           onAddAt={(minutes) => setDraft({ mode: 'new', date: view, minutes })}
           onOpenPlan={(plan) => setDraft({ mode: 'edit', plan })}
         />
+        </View>
       ) : (
       <FlatList
         data={visible}
@@ -131,41 +172,32 @@ export default function Library() {
           recompute();
         }}
         scrollEventThrottle={100}
-        contentContainerClassName="gap-4 px-5 pb-36"
+        contentContainerClassName={cn(layout === 'list' ? 'gap-3' : 'gap-4', 'px-5 pb-36')}
+        contentContainerStyle={{ paddingTop: stripH }}
+        scrollIndicatorInsets={{ top: stripH }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ListHeaderComponent={
-          <View
-            className="gap-5 pb-1 pt-2"
+          <LibraryHeader
+            readyCount={readyCount}
+            query={query}
+            onQuery={setQuery}
+            layout={layout}
+            onToggleLayout={() => setSettings({ homeLayout: layout === 'list' ? 'cards' : 'list' })}
+            onMore={() => setMoreOpen(true)}
+            filters={filters}
+            activeFilter={activeFilter}
+            onFilter={setFilter}
             onLayout={(e) => {
               headerH.current = e.nativeEvent.layout.height;
               recompute();
             }}
-          >
-            <View className="flex-row items-start justify-between">
-              <View>
-                <AppText variant="hero">
-                  Your{'\n'}workouts
-                </AppText>
-                <AppText variant="caption" className="mt-1">
-                  {readyCount === 1 ? '1 saved' : `${readyCount} saved`}
-                </AppText>
-              </View>
-              <View className="flex-row gap-3">
-                <RoundButton icon={History} label="History" size={52} onPress={() => router.push('/history')} />
-                <RoundButton icon={Layers} label="Merge workouts" size={52} onPress={() => router.push('/merge')} disabled={readyCount < 2} />
-              </View>
-            </View>
-            {filters.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20 }}>
-                {filters.map((c) => (
-                  <FilterPill key={c} label={c === 'all' ? 'All' : c === 'favorites' ? 'Favourites' : CATEGORY_LABEL[c]} active={activeFilter === c} onPress={() => setFilter(c)} />
-                ))}
-              </ScrollView>
-            ) : null}
-            <InboxCard />
-          </View>
+          />
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item, index }) => {
+          const Item = layout === 'list' ? WorkoutRow : WorkoutCard;
+          return (
           <Animated.View
             entering={introDone || index > 5 ? undefined : enterItem(index)}
             onLayout={(e) => {
@@ -173,24 +205,45 @@ export default function Library() {
               recompute();
             }}
           >
-            <WorkoutCard
-              workout={item}
-              active={focused && onScreen.has(item.id)}
-              onPress={() => router.push({ pathname: '/workout/[id]', params: { id: item.id } })}
-              onPlay={() => router.push({ pathname: '/workout/[id]/play', params: { id: item.id } })}
-              onRetry={() => void retryImport(item.id)}
-            />
+            <Item workout={item} active={focused && onScreen.has(item.id)} onPress={openWorkout} onPlay={playWorkout} onRetry={retry} onRemove={removeWorkout} />
           </Animated.View>
-        )}
+          );
+        }}
         ListEmptyComponent={
+          query.trim() ? (
+            <EmptyState icon={Search} title="No workouts match" body={`Nothing has “${query.trim()}” in its title, coach, type or exercises.`} />
+          ) : (
           <EmptyState
             icon={Link2}
             title="Save your first workout"
             body="Share a reel or TikTok to Save Fit, or paste its link. We’ll turn it into a step-by-step workout with timers."
           />
+          )
         }
       />
       )}
+
+      <Sheet isOpen={moreOpen} onClose={() => setMoreOpen(false)} title="Library" heightRatio={0.32}>
+        <View className="gap-2">
+          <ActionRow
+            icon={History}
+            label="History"
+            onPress={() => {
+              setMoreOpen(false);
+              router.push('/history');
+            }}
+          />
+          <ActionRow
+            icon={Layers}
+            label={readyCount < 2 ? 'Merge workouts (save two first)' : 'Merge workouts'}
+            disabled={readyCount < 2}
+            onPress={() => {
+              setMoreOpen(false);
+              router.push('/merge');
+            }}
+          />
+        </View>
+      </Sheet>
 
       <PlanSheet
         draft={draft}
@@ -254,17 +307,5 @@ function DayView({
       </View>
       <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} bottomInset={144} />
     </View>
-  );
-}
-
-function FilterPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Tappable onPress={onPress} feedback="select" accessibilityLabel={`Show ${label}`}>
-      <View className={cn('h-11 justify-center rounded-full px-5', active ? 'bg-accent' : 'border border-border bg-surface')}>
-        <AppText variant="label" className={cn(active ? 'text-accent-foreground' : 'text-foreground')}>
-          {label}
-        </AppText>
-      </View>
-    </Tappable>
   );
 }

@@ -1,7 +1,10 @@
 import { grid } from '@/lib/grid';
 import { Image } from 'expo-image';
 import { cn } from 'heroui-native';
+import { useState } from 'react';
 import { View } from 'react-native';
+import { Icon } from '@/components/ui/icon';
+import type { PostLink } from '@/components/ui/platform';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
 import type { Creator } from '@/lib/types';
@@ -16,6 +19,13 @@ function hash(s: string): number {
   return Math.abs(h);
 }
 
+/** The coach's picture to show, or null for their initials: none saved, or it didn't load (a picture kept on a phone the workout was copied from). */
+function usePicture(path: string | null | undefined): [string | null, () => void] {
+  const src = mediaUrl(path);
+  const [failed, setFailed] = useState<string | null>(null);
+  return [src && src !== failed ? src : null, () => setFailed(src)];
+}
+
 export function initials(creator: Creator): string {
   const base = (creator.name || creator.handle || '?').replace(/^@/, '').trim();
   const parts = base.split(/[\s._-]+/).filter(Boolean);
@@ -24,7 +34,7 @@ export function initials(creator: Creator): string {
 
 /** Round profile picture of a coach; falls back to coloured initials. */
 export function CreatorAvatar({ creator, size = 32, className }: { creator: Creator; size?: number; className?: string }) {
-  const src = mediaUrl(creator.avatarUrl);
+  const [src, failed] = usePicture(creator.avatarUrl);
   const i = hash((creator.handle || creator.name || '').toLowerCase()) % FILLS.length;
   return (
     <View
@@ -34,9 +44,10 @@ export function CreatorAvatar({ creator, size = 32, className }: { creator: Crea
       importantForAccessibility="no-hide-descendants"
     >
       {src ? (
-        <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} />
+        <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} onError={failed} />
       ) : (
-        <AppText className={cn('font-semibold', INKS[i])} style={{ fontSize: Math.round(size * 0.38) }}>
+        // Line height follows the size: the body text's fixed 24 pt line cut the tops off big initials.
+        <AppText className={cn('font-semibold', INKS[i])} style={{ fontSize: Math.round(size * 0.38), lineHeight: Math.round(size * 0.48) }} numberOfLines={1}>
           {initials(creator)}
         </AppText>
       )}
@@ -44,60 +55,87 @@ export function CreatorAvatar({ creator, size = 32, className }: { creator: Crea
   );
 }
 
+/** "@maya.moves" for a coach whose handle says something their name doesn't; null otherwise. */
+export function handleOf(c: Creator): string | null {
+  const h = c.handle?.trim();
+  if (!h || h.replace(/^@/, '') === c.name) return null;
+  return h.startsWith('@') ? h : `@${h}`;
+}
+
+/** The small logo of the app a post is on, after a coach's handle (or name): where the video comes from. */
+export function SiteMark({ site }: { site: PostLink | null | undefined }) {
+  if (!site?.name) return null;
+  return (
+    <View className="opacity-80" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon icon={site.icon} size={12} color="foreground" />
+    </View>
+  );
+}
+
 /**
- * Avatar(s) + name(s). Merged workouts show up to three overlapping avatars.
- * `tone="onColor"` is for pastel cards (dimmed foreground).
+ * Avatar(s) + name(s): who a workout or a part is from, the same everywhere.
+ * Merged workouts show up to three overlapping avatars. `inline` puts the handle beside the
+ * name on one line instead of underneath.
  */
-export function CreatorRow({ creators, size = 32, className }: { creators: Creator[]; size?: number; className?: string }) {
+export function CreatorRow({
+  creators,
+  size = 32,
+  className,
+  inline,
+  large,
+  site,
+}: {
+  creators: Creator[];
+  size?: number;
+  className?: string;
+  inline?: boolean;
+  /** Inline only: name and handle in the headline size (the finish screen). */
+  large?: boolean;
+  /** The post's site: its small logo follows the handle (one coach, not inline). */
+  site?: PostLink | null;
+}) {
   if (!creators.length) return null;
   const shown = creators.slice(0, 3);
-  const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
-  const handle = creators.length === 1 ? creators[0]!.handle : null;
+  const name = creators.length === 1 ? creators[0]!.name || creators[0]!.handle?.replace(/^@/, '') || 'Coach' : creators.map((c) => c.name || c.handle).join(', ');
+  const handle = creators.length === 1 ? handleOf(creators[0]!) : null;
+  const mark = creators.length === 1 && site?.name ? site : null;
+  if (inline)
+    return (
+      <View className={cn('flex-row items-center', large ? 'gap-3' : 'gap-2', className)} accessible accessibilityLabel={`From ${name}`}>
+        <CreatorAvatar creator={shown[0]!} size={size} className="border-0" />
+        <AppText variant={large ? 'headline' : 'label'} numberOfLines={1} className="shrink">
+          {name}
+        </AppText>
+        {handle ? (
+          <AppText variant={large ? 'headline' : 'label'} numberOfLines={1} className={cn('shrink text-muted', large && 'font-normal')}>
+            {handle}
+          </AppText>
+        ) : null}
+      </View>
+    );
   return (
-    <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={`By ${name}`}>
+    <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={mark ? `By ${name}, on ${mark.name}` : `By ${name}`}>
       <View className="flex-row">
         {shown.map((c, i) => (
           <CreatorAvatar key={(c.handle || c.name) + i} creator={c} size={size} className={i > 0 ? '-ml-3' : undefined} />
         ))}
       </View>
       <View className="flex-1">
-        <AppText variant="label" numberOfLines={1}>
-          {name}
-        </AppText>
-        {handle && handle !== name ? (
-          <AppText variant="caption" numberOfLines={1} className="text-foreground/80 text-[12px] leading-[16px]">
-            {handle.startsWith('@') ? handle : `@${handle}`}
+        <View className="flex-row items-center gap-1">
+          <AppText variant="label" numberOfLines={1} className="shrink">
+            {name}
           </AppText>
+          {handle ? null : <SiteMark site={mark} />}
+        </View>
+        {handle ? (
+          <View className="flex-row items-center gap-1">
+            <AppText variant="caption" numberOfLines={1} className="shrink text-foreground/80">
+              {handle}
+            </AppText>
+            <SiteMark site={mark} />
+          </View>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-/**
- * Compact coach badge for the top-right of a workout tile: avatar(s) + first name.
- * `onMedia` switches to a frosted dark style for tiles with a photo/video background.
- */
-export function CreatorChip({ creators, onMedia, className }: { creators: Creator[]; onMedia?: boolean; className?: string }) {
-  if (!creators.length) return null;
-  const first = creators[0]!;
-  const name = first.name || first.handle?.replace(/^@/, '') || 'Coach';
-  const extra = creators.length - 1;
-  return (
-    <View
-      className={cn('max-w-[176px] flex-row items-center gap-2 rounded-full py-1 pl-1 pr-3', onMedia ? 'bg-black/35' : 'bg-veil', className)}
-      accessible
-      accessibilityLabel={`By ${creators.map((c) => c.name || c.handle).join(', ')}`}
-    >
-      <View className="flex-row">
-        {creators.slice(0, 3).map((c, i) => (
-          <CreatorAvatar key={(c.handle || c.name) + i} creator={c} size={32} className={cn(onMedia && 'border-black/20', i > 0 && '-ml-3')} />
-        ))}
-      </View>
-      <AppText variant="label" numberOfLines={1} className={cn('shrink', onMedia ? 'text-white' : 'text-foreground')}>
-        {name}
-        {extra > 0 ? ` +${extra}` : ''}
-      </AppText>
     </View>
   );
 }
@@ -108,8 +146,8 @@ export function CreatorChip({ creators, onMedia, className }: { creators: Creato
  */
 export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators: Creator[]; onMedia?: boolean; inkClass?: string; size?: number }) {
   const first = creators[0];
+  const [src, failed] = usePicture(first?.avatarUrl);
   if (!first) return null;
-  const src = mediaUrl(first.avatarUrl);
   const i = hash((first.handle || first.name || '').toLowerCase()) % FILLS.length;
   const name = first.name || first.handle?.replace(/^@/, '') || 'Coach';
   const extra = creators.length - 1;
@@ -120,7 +158,7 @@ export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators
         style={{ width: size, height: size }}
       >
         {src ? (
-          <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} />
+          <Image source={{ uri: src }} style={{ width: size, height: size }} contentFit="cover" transition={160} onError={failed} />
         ) : (
           <AppText variant="number" className={onMedia ? 'text-white' : (inkClass ?? INKS[i])} style={{ fontSize: grid(size * 0.36), lineHeight: grid(size * 0.44) }}>
             {initials(first)}

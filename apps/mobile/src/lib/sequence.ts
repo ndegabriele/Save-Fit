@@ -22,6 +22,7 @@ export type Step =
       mode: Exercise['mode'];
       durationSec: number;
       reps: number;
+      distanceM: number;
     }
   | {
       kind: 'rest';
@@ -59,6 +60,7 @@ export function buildSequence(workout: Pick<Workout, 'blocks'>): Step[] {
               mode: exercise.mode,
               durationSec: Math.max(1, exercise.durationSec),
               reps: Math.max(1, exercise.reps),
+              distanceM: Math.max(1, exercise.distanceM ?? 400),
             });
           }
           if (exercise.restSec > 0) {
@@ -113,8 +115,8 @@ export function buildSequence(workout: Pick<Workout, 'blocks'>): Step[] {
 /** Rough duration of an exercise including its rests, in seconds. */
 export function exerciseSeconds(ex: Exercise): number {
   const sides = ex.perSide ? 2 : 1;
-  // ~3 s per rep is a common coaching estimate.
-  const work = ex.mode === 'time' ? ex.durationSec : ex.reps * 3;
+  // ~3 s per rep is a common coaching estimate; ~0.3 s per metre is an easy run or row (400 m ≈ 2 min).
+  const work = ex.mode === 'time' ? ex.durationSec : ex.mode === 'distance' ? Math.round((ex.distanceM ?? 400) * 0.3) : ex.reps * 3;
   return Math.max(1, ex.sets) * (work * sides + ex.restSec);
 }
 

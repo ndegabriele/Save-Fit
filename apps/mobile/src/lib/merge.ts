@@ -52,7 +52,6 @@ export function mergeWorkouts(
   return {
     id: opts.id,
     title: opts.title?.trim() || parts.map((p) => p.title).join(' + '),
-    summary: `Combined from ${parts.length} workouts: ${parts.map((p) => p.title).join(', ')}.`,
     category,
     difficulty,
     creators,

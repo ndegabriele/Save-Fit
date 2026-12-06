@@ -1,51 +1,99 @@
 import * as Clipboard from 'expo-clipboard';
-import Constants from 'expo-constants';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, cn, Input, Label, TextArea, TextField, Description } from 'heroui-native';
-import { Check, ClipboardPaste, Link2, Sparkles, X } from '@/components/ui/icons';
+import { Check, Link2, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
-import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
-import { Icon } from '@/components/ui/icon';
+import { ScrollView, View } from 'react-native';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
+import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
+import { Section } from '@/components/ui/section';
+import { BulletList } from '@/components/ui/info-button';
+import { Sheet } from '@/components/ui/sheet';
+import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { hasServer, STAGE_COPY, type ImportStage } from '@/lib/api';
+import { SaveWorkoutForm, STAGES, StepTile, WorkingNote } from '@/components/import/save-form';
+import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
+import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, STREAM_STAGE_COPY, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
-import { EASE_OUT, enterItem } from '@/lib/motion';
-import { useStore, useWorkout } from '@/lib/store';
-import { useColor } from '@/lib/theme';
+import { usePickedVideo } from '@/lib/picked-video';
+import { useWorkout } from '@/lib/store';
 
-// iOS builds from a free Apple ID leave out the share extension (see app.config.ts).
-const SHARE_SHEET = Platform.OS !== 'ios' || Constants.expoConfig?.extra?.iosShare === true;
+/** The tips tray, one group per way in; nothing said twice. */
+const TIPS: { title: string; items: string[] }[] = [
+  {
+    title: 'Links from social media',
+    items: ['Structured videos that show each exercise clearly work best.', 'Only fitness videos are added.'],
+  },
+  {
+    title: 'Your own video',
+    items: ['Film the exercises clearly, one section at a time.', 'Keep your whole body in frame and pause between moves.'],
+  },
+  {
+    title: 'Notes',
+    items: ['The more you add, the better: equipment, exercises, reps, sets, timings and rest.', 'For a post, paste its caption if it lists the exercises.'],
+  },
+];
 
-// The title already says when it's ready, so 'done' isn't a row of its own.
-const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring'];
 
 export default function ImportScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string }>();
+  // `workout`: an import already started elsewhere (Settings → Streaming test), shown from its progress.
+  const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string; workout?: string }>();
   const [url, setUrl] = useState(params.url ?? extractUrl(params.text) ?? '');
   const [notes, setNotes] = useState(params.text && params.text !== params.url ? params.text : '');
+  const video = usePickedVideo((s) => s.video);
+  const setVideo = usePickedVideo((s) => s.setVideo);
   const [error, setError] = useState<string | null>(null);
+  // Only a problem with the link itself marks the field red, not a server that can't be reached.
+  const [linkError, setLinkError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [workoutId, setWorkoutId] = useState<string | null>(null);
+  const [workoutId, setWorkoutId] = useState<string | null>(params.workout ?? null);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const started = useRef(false);
+  const account = useAccount((s) => s.account);
+  /** Out of conversions: the paywall for a free account, packs for a subscriber. */
+  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
+
+  // A recorded or picked video belongs to this visit of the screen only.
+  useEffect(() => () => setVideo(null), [setVideo]);
 
   const submit = async () => {
     if (busy) return;
     const link = url.trim() || null;
     const text = notes.trim() || null;
-    if (!link && !text) return setError('Paste a link or the workout text.');
+    if (!link && !text && !video) {
+      setLinkError(true);
+      return setError('Paste a link, add a video or write the workout in the notes.');
+    }
+    if (!canImport(account)) return getMore(account);
     setBusy(true);
     setError(null);
+    setLinkError(false);
     try {
-      const id = await beginImport({ url: link, text });
+      // Your own video wins over a link; the notes go with either.
+      const id = await beginImport(video ? { video, text } : { url: link, text });
       haptic.success();
+      setVideo(null);
       setWorkoutId(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start the import.');
+      // Allowance used up (the server has the final say): show where to get more, keep what was typed.
+      if (e instanceof ApiError && e.code === 'allowance') {
+        const latest = (e.body.account as Account | undefined) ?? account;
+        if (e.body.account) setAccount(e.body.account as Account);
+        setError(e.message);
+        getMore(latest);
+        return;
+      }
+      const message = e instanceof Error ? e.message : 'Could not start the import.';
+      setError(
+        /fetch failed|could not connect|network request failed|failed to fetch/i.test(message)
+          ? "Can't reach the Save Fit server. Check that it's running and that your phone is on the same Wi-Fi."
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -67,61 +115,107 @@ export default function ImportScreen() {
     haptic.select();
   };
 
+  const pickVideo = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      // iOS hands back a 720p H.264 copy: quicker to upload and plays everywhere.
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
+    const asset = res.canceled ? null : res.assets[0];
+    if (asset) setVideo({ uri: asset.uri, duration: asset.duration ? asset.duration / 1000 : null });
+  };
+
   return (
     <Screen top={false} className="pt-8">
-      <View className="flex-row items-center justify-between px-5 pb-2">
-        <AppText variant="title">Save a workout</AppText>
-        <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
-      </View>
+      <ModalHeader
+        title="Save a workout"
+        action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />}
+      />
 
       {workoutId ? (
-        <Progress workoutId={workoutId} onDone={() => router.replace({ pathname: '/workout/[id]', params: { id: workoutId } })} onLibrary={() => router.back()} />
+        <Progress
+          workoutId={workoutId}
+          onDone={() => router.replace({ pathname: '/workout/[id]/review', params: { id: workoutId } })}
+          onLibrary={() => {
+            if (!params.workout) return router.back();
+            // Started from Settings: the library is the other tab.
+            router.dismissAll();
+            router.navigate('/');
+          }}
+        />
       ) : (
-        <ScrollView contentContainerClassName="gap-5 px-5 pb-10 pt-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
-          <View className="gap-3 rounded-[28px] bg-cat-mixed p-5">
-            <View className="size-11 items-center justify-center rounded-full bg-foreground">
-              <Icon icon={Sparkles} size={20} color="background" />
-            </View>
-            <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
-            <AppText variant="body" className="text-foreground/80">
-              {SHARE_SHEET
-                ? 'Tip: in Instagram or TikTok tap Share → Save Fit and it lands here on its own.'
-                : 'Tip: in Instagram or TikTok tap Share → Copy link, then tap the paste button below.'}
-            </AppText>
+        <ScrollView
+          contentContainerClassName="gap-8 px-5 pb-32 pt-3"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+        >
+          <SaveWorkoutForm
+            url={url}
+            onUrl={setUrl}
+            onPaste={paste}
+            linkError={linkError}
+            notes={notes}
+            onNotes={setNotes}
+            video={video}
+            onRecord={() => router.push('/record')}
+            onUpload={pickVideo}
+            onRemoveVideo={() => setVideo(null)}
+            onTips={() => setTipsOpen(true)}
+          />
+
+          <View className="gap-3">
+            {error ? (
+              <AppText variant="label" className="text-danger">
+                {error}
+              </AppText>
+            ) : null}
+            {!hasServer() ? <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText> : null}
           </View>
-
-          <TextField isInvalid={Boolean(error)}>
-            <Label>Link</Label>
-            <View className="flex-row items-center gap-2">
-              <View className="flex-1">
-                <Input value={url} onChangeText={setUrl} placeholder="https://www.instagram.com/reel/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-              </View>
-              <RoundButton icon={ClipboardPaste} label="Paste from clipboard" size={48} tone="ghost" onPress={paste} />
-            </View>
-            <Description>Instagram, TikTok, YouTube Shorts and most video links work.</Description>
-          </TextField>
-
-          <TextField>
-            <Label>Caption or notes (optional)</Label>
-            <TextArea value={notes} onChangeText={setNotes} placeholder="Paste the caption if the post lists the exercises, or write your own workout." numberOfLines={5} />
-          </TextField>
-
-          {error ? (
-            <AppText variant="label" className="text-danger">
-              {error}
-            </AppText>
-          ) : null}
-          {!hasServer() ? (
-            <AppText variant="caption">No server is set up yet. Add its address in Settings first.</AppText>
-          ) : null}
-
-          <Button size="lg" onPress={submit} isDisabled={busy || !hasServer()} className="h-16">
-            <Icon icon={Link2} size={20} color="accent-foreground" />
-            <Button.Label className="text-[16px] leading-[24px]">{busy ? 'Sending…' : 'Save workout'}</Button.Label>
-          </Button>
         </ScrollView>
       )}
+
+      {/* Pinned to the bottom so Save is always in reach while the sheet scrolls. */}
+      {workoutId ? null : (
+        <BottomBar>
+          {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
+          <ActionButton
+            icon={video ? Video : Link2}
+            label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
+            onPress={submit}
+            isDisabled={busy || !hasServer()}
+          />
+        </BottomBar>
+      )}
+
+      <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.72}>
+        <View className="gap-6">
+          {TIPS.map((g) => (
+            <Section key={g.title} title={g.title}>
+              <BulletList items={g.items} tone="violet" />
+            </Section>
+          ))}
+        </View>
+      </Sheet>
     </Screen>
+  );
+}
+
+/** Above Save workout: what's left, and a way to get more. */
+function AllowanceNote({ account, onMore }: { account: Account; onMore: () => void }) {
+  const empty = !canImport(account);
+  return (
+    <View className="flex-row items-center justify-center gap-2">
+      <AppText variant="label" className={empty ? 'text-danger' : 'text-muted'}>
+        {allowanceText(account)}
+      </AppText>
+      <Tappable onPress={onMore} accessibilityLabel="Get more workouts" hitSlop={8}>
+        <AppText variant="label" className="text-violet">
+          Get more
+        </AppText>
+      </Tappable>
+    </View>
   );
 }
 
@@ -129,57 +223,43 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   const workout = useWorkout(workoutId);
   const stage: ImportStage = workout?.status === 'ready' ? 'done' : workout?.status === 'failed' ? 'failed' : ((workout?.jobStage as ImportStage) ?? 'queued');
   const current = STAGES.indexOf(stage);
+  // Steps reached so far (the server can skip one between polls; a failure keeps what was reached).
+  const reached = useRef(1);
+  reached.current = stage === 'done' ? STAGES.length : Math.max(reached.current, current + 1);
+  const shownCount = reached.current;
 
-  const foreground = useColor('foreground');
+  // Ready: go straight to the review screen instead of showing four ticks.
+  useEffect(() => {
+    if (stage !== 'done') return;
+    // Long enough to see the last tile pop.
+    const t = setTimeout(onDone, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
 
   return (
     // Scrolls rather than squeezing, so the title keeps its space when the buttons appear.
     <ScrollView contentContainerClassName="grow gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
+      {stage === 'done' || stage === 'failed' ? (
+        <View className="gap-2">
+          <AppText variant="display">{stage === 'done' ? 'Your workout is ready' : 'That didn’t work'}</AppText>
+          <AppText variant="body" className="text-muted">
+            {stage === 'failed' ? (workout?.error ?? 'Something went wrong.') : 'It’s in your library too.'}
+          </AppText>
+        </View>
+      ) : (
+        // While it works: no heading, just a short note that it's safe to leave.
+        <WorkingNote />
+      )}
       <View className="gap-2">
-        <AppText variant="display">{stage === 'done' ? 'Your workout is ready' : stage === 'failed' ? 'That didn’t work' : 'On it…'}</AppText>
-        <AppText variant="body" className="text-muted">
-          {stage === 'failed'
-            ? workout?.error ?? 'Something went wrong.'
-            : stage === 'done'
-              ? 'It’s in your library too.'
-              : 'You can close this. The workout appears in your library when it’s done, usually in under a minute.'}
-        </AppText>
-      </View>
-      <View className="gap-2">
-        {STAGES.map((s, i) => {
-          const done = current > i || stage === 'done';
-          const active = current === i || (i === 0 && current < 0 && stage !== 'failed');
-          return (
-            <Animated.View key={s} entering={enterItem(i)} className={cn('h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface', !done && !active && 'opacity-50')}>
-              <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
-                {done ? (
-                  <Animated.View entering={ZoomIn.duration(220).easing(EASE_OUT).withInitialValues({ transform: [{ scale: 0.9 }] }).reduceMotion(ReduceMotion.System)}>
-                    <Icon icon={Check} size={16} color="accent-foreground" />
-                  </Animated.View>
-                ) : active && stage !== 'failed' ? (
-                  <ActivityIndicator size="small" color={foreground} accessibilityLabel="Working on it" />
-                ) : (
-                  <AppText variant="label" className="text-muted">
-                    {i + 1}
-                  </AppText>
-                )}
-              </View>
-              <AppText variant="headline" className={active && !done ? undefined : done ? undefined : 'text-muted'}>
-                {STAGE_COPY[s]}
-              </AppText>
-            </Animated.View>
-          );
-        })}
+        {/* A step's tile rises in when that step starts, and pops once it's done. */}
+        {STAGES.slice(0, shownCount).map((s, i) => (
+          <StepTile key={s} index={i} label={(workout?.uploadJobId ? OWN_VIDEO_STAGE_COPY : workout?.source?.streamed ? STREAM_STAGE_COPY : STAGE_COPY)[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
+        ))}
       </View>
       <View className="mt-auto gap-3 pt-4">
-        {stage === 'done' ? (
-          <Button size="lg" className="h-16" onPress={onDone}>
-            <Button.Label className="text-[16px] leading-[24px]">Open workout</Button.Label>
-          </Button>
-        ) : null}
-        <Button size="lg" variant="tertiary" className="h-14" onPress={onLibrary}>
-          <Button.Label className="text-foreground">Back to library</Button.Label>
-        </Button>
+        {stage === 'done' ? <ActionButton label="Open workout" onPress={onDone} /> : null}
+        <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
       </View>
     </ScrollView>
   );

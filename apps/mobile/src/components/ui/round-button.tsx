@@ -5,11 +5,12 @@ import { View } from 'react-native';
 import { Icon } from './icon';
 import { Tappable } from './tappable';
 
-type Tone = 'surface' | 'accent' | 'inverse' | 'ghost' | 'glass';
+type Tone = 'surface' | 'accent' | 'danger' | 'inverse' | 'ghost' | 'glass';
 
 const TONE: Record<Tone, { bg: string; fg: string }> = {
   surface: { bg: 'bg-surface shadow-surface', fg: 'foreground' },
   accent: { bg: 'bg-accent', fg: 'accent-foreground' },
+  danger: { bg: 'bg-danger', fg: 'danger-foreground' },
   inverse: { bg: 'bg-foreground', fg: 'background' },
   ghost: { bg: 'bg-default', fg: 'foreground' },
   glass: { bg: 'bg-black/35', fg: '#FFFFFF' },

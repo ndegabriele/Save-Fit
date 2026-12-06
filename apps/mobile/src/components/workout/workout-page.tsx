@@ -1,0 +1,210 @@
+import { cn } from 'heroui-native';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import type Animated from 'react-native-reanimated';
+import type { AnimatedRef } from 'react-native-reanimated';
+import { ActionButton } from '@/components/ui/action-button';
+import { CreatorAvatar, CreatorRow, SiteMark } from '@/components/ui/avatar';
+import { BottomBar } from '@/components/ui/bottom-bar';
+import { Icon } from '@/components/ui/icon';
+import { AlertTriangle, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
+import { InfoButton } from '@/components/ui/info-button';
+import { postLink } from '@/components/ui/platform';
+import { RoundButton } from '@/components/ui/round-button';
+import { Stat } from '@/components/ui/stat';
+import { AppText } from '@/components/ui/text';
+import { Pill } from '@/components/workout/category-pill';
+import { EquipmentTags } from '@/components/workout/equipment-tag';
+import { ExerciseCarousel } from '@/components/workout/exercise-carousel';
+import { FavoriteButton } from '@/components/workout/favorite-button';
+import { WorkoutHistory } from '@/components/workout/history';
+import { StreamNotice } from '@/components/workout/stream-resolver';
+import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } from '@/lib/format';
+import { exerciseCount, workoutMinutes } from '@/lib/sequence';
+import { isStreamed } from '@/lib/stream';
+import { CATEGORY_BG } from '@/lib/theme';
+import type { Block, Workout } from '@/lib/types';
+
+/**
+ * The workout page's content (hero, numbers, equipment, each part with its moves, tips, history),
+ * without its scroll view, so the page and the intro draw exactly the same thing.
+ */
+export function WorkoutPageContent({
+  workout,
+  top,
+  playing,
+  onPlaying,
+  onInfo,
+  onTrim,
+  onBack,
+  onMore,
+  onOpenPost,
+  onTray,
+  viewportWidth,
+  carouselRef,
+  stills,
+}: {
+  workout: Workout;
+  /** Space above the hero's buttons (the status bar). */
+  top: number;
+  playing: string | null;
+  onPlaying: (key: string | null) => void;
+  onInfo: (key: string) => void;
+  onTrim: (key: string) => void;
+  onBack: () => void;
+  onMore: () => void;
+  /** Opens the original post (its app, or the browser). */
+  onOpenPost?: (url: string) => void;
+  onTray: (tray: 'tips' | 'check') => void;
+  viewportWidth?: number;
+  /** The first part's carousel, for the intro to swipe. */
+  carouselRef?: AnimatedRef<Animated.ScrollView>;
+  /** Ready-made stills per part (by block id), for the intro. */
+  stills?: Record<string, (string | null)[]>;
+}) {
+  const moves = exerciseCount(workout);
+  const thumb = workoutThumbnail(workout);
+  const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
+  // The post it came from, one tap away: credit to the coach and the app it's on.
+  const post = postLink(workout.source?.url);
+  return (
+    <>
+      {/* Hero */}
+      <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={{ paddingTop: top + 8 }}>
+        <View className="flex-row items-center justify-between">
+          <RoundButton icon={ChevronLeft} label="Back" onPress={onBack} />
+          <View className="flex-row gap-3">
+            {post ? <RoundButton icon={post.icon} label={post.name ? `Open the post on ${post.name}` : 'Open the original post'} onPress={() => onOpenPost?.(post.url)} /> : null}
+            <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} />
+            <RoundButton icon={MoreHorizontal} label="More actions" onPress={onMore} />
+          </View>
+        </View>
+
+        <View className="mt-5 flex-row items-end gap-4">
+          <View className="flex-1 gap-2">
+            <View className="flex-row gap-2">
+              <Pill label={CATEGORY_LABEL[workout.category]} />
+              <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
+              {isStreamed(workout) ? <Pill label="Stream" /> : null}
+            </View>
+            <AppText variant="hero">{workout.title}</AppText>
+            <CreatorRow creators={workout.creators} size={36} className="mt-1" site={post} />
+          </View>
+          {/* Only a real thumbnail earns this spot; the category glyph said nothing the pills don't. */}
+          {thumb ? <Thumb uri={thumb} category={workout.category} size={84} /> : null}
+        </View>
+      </View>
+
+      <View className="gap-6 px-5 pt-5">
+        <View className="flex-row gap-3">
+          <Stat icon={Timer} value={`${workoutMinutes(workout)} min`} label="Duration" />
+          <Stat icon={Dumbbell} value={String(moves)} label={moves === 1 ? 'Exercise' : 'Exercises'} />
+          <Stat icon={ListOrdered} value={String(workout.blocks.length)} label={workout.blocks.length === 1 ? 'Part' : 'Parts'} />
+        </View>
+
+        {/* Equipment and targets share one tile; the AI summary is gone, it went stale once a workout was edited (Nick, 2026-12-01). */}
+        <View className="gap-5 rounded-[22px] bg-surface p-4 shadow-surface">
+          <InfoRow label="Equipment">
+            <EquipmentTags items={workout.equipment} size="md" />
+          </InfoRow>
+          {workout.targetMuscles.length ? (
+            <InfoRow label="Targets">
+              <View className="flex-row flex-wrap gap-2">
+                {workout.targetMuscles.map((t) => (
+                  <View key={t} className="h-10 justify-center rounded-full bg-surface-secondary px-4">
+                    <AppText variant="label">{t}</AppText>
+                  </View>
+                ))}
+              </View>
+            </InfoRow>
+          ) : null}
+        </View>
+
+        <StreamNotice workout={workout} />
+
+        {workout.blocks.map((block, i) => (
+          <View key={block.id} className="gap-3">
+            <BlockHeader block={block} showSource={multiSource || Boolean(workout.mergedFrom)} />
+            <ExerciseCarousel
+              workout={workout}
+              block={block}
+              playing={playing}
+              onPlaying={onPlaying}
+              onInfo={onInfo}
+              onTrim={onTrim}
+              viewportWidth={viewportWidth}
+              scrollRef={i === 0 ? carouselRef : undefined}
+              stills={stills?.[block.id]}
+            />
+          </View>
+        ))}
+
+        {workout.tips.length || workout.assumptions.length ? (
+          <View className="gap-3">
+            {workout.tips.length ? <InfoButton icon={Lightbulb} tone="violet" label="Coach tips" count={workout.tips.length} onPress={() => onTray('tips')} /> : null}
+            {workout.assumptions.length ? (
+              <InfoButton icon={AlertTriangle} tone="warning" label="Worth a quick check" count={workout.assumptions.length} onPress={() => onTray('check')} />
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* History sits last, under the coach's notes (Nick, 2026-12-01). */}
+        <WorkoutHistory workoutId={workout.id} />
+      </View>
+    </>
+  );
+}
+
+/** The page's pinned Edit and Start workout. */
+export function WorkoutPageBar({ workout, onEdit, onStart }: { workout: Workout; onEdit: () => void; onStart: () => void }) {
+  return (
+    <BottomBar className="flex-row items-center">
+      <RoundButton icon={Pencil} label="Edit workout" size={64} onPress={onEdit} />
+      <ActionButton icon={Play} label="Start workout" className="flex-1" isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0} onPress={onStart} />
+    </BottomBar>
+  );
+}
+
+function BlockHeader({ block, showSource }: { block: Block; showSource: boolean }) {
+  return (
+    <View className="flex-row items-end justify-between px-1">
+      <View className="flex-1">
+        {/* Skip the overline when the title already says it ("CIRCUIT / Circuit"). */}
+        {block.title.trim().toLowerCase() !== BLOCK_LABEL[block.kind].toLowerCase() ? <AppText variant="overline">{BLOCK_LABEL[block.kind]}</AppText> : null}
+        <AppText variant="title">{block.title}</AppText>
+        {showSource && block.source?.creator ? (
+          <View className="mt-1 flex-row items-center gap-2">
+            <CreatorAvatar creator={block.source.creator} size={24} className="border-0" />
+            <View className="flex-1 flex-row items-center gap-1">
+              <AppText variant="caption" className="shrink" numberOfLines={1}>
+                from {block.source.creator.name}
+                {block.source.workoutTitle ? ` · ${block.source.workoutTitle}` : ''}
+              </AppText>
+              <SiteMark site={postLink(block.source.url)} />
+            </View>
+          </View>
+        ) : null}
+      </View>
+      {block.rounds > 1 ? (
+        <View className="flex-row items-center gap-2 rounded-full bg-foreground px-3 py-2">
+          <Icon icon={Repeat} size={16} color="background" />
+          <AppText variant="label" className="text-[12px] leading-[16px] text-background">
+            {plural(block.rounds, 'round')}
+            {block.restBetweenRoundsSec ? ` · ${shortDuration(block.restBetweenRoundsSec)} rest` : ''}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One part of the Equipment / Targets tile: a title in the same style as the part titles ("Circuit"), then its tags. */
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View className="gap-3">
+      <AppText variant="title">{label}</AppText>
+      {children}
+    </View>
+  );
+}
