@@ -1,21 +1,17 @@
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { cn, Input, TextArea, TextField } from 'heroui-native';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import { Input, TextArea, TextField } from 'heroui-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
-import { Check, ClipboardPaste, Info, Images, Lightbulb, Sparkles, Video, X } from '@/components/ui/icons';
+import { ClipboardPaste, Images, Lightbulb, Sparkles, Video, X } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
 import { RoundButton } from '@/components/ui/round-button';
 import { Section } from '@/components/ui/section';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage, LocalVideo } from '@/lib/api';
-import { haptic } from '@/lib/feedback';
-import { DURATION, EASE_OUT } from '@/lib/motion';
-import { useColor } from '@/lib/theme';
 
-// The title already says when it's ready, so 'done' isn't a row of its own.
+// The import steps the server reports, in order ('done' and 'failed' end it).
 export const STAGES: ImportStage[] = ['fetching', 'reading', 'watching', 'structuring'];
 
 /**
@@ -153,82 +149,5 @@ function PickedVideo({ video, onRemove }: { video: LocalVideo; onRemove: () => v
 function clock(sec: number): string {
   const s = Math.round(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-/** While an import works: a short note that it's safe to leave. */
-export function WorkingNote() {
-  return (
-    <View className="flex-row items-center gap-3 rounded-[22px] bg-surface px-4 py-4 shadow-surface">
-      <Icon icon={Info} size={20} color="muted" />
-      <AppText variant="body" className="min-w-0 flex-1 text-muted">
-        You can close this. It’ll be in your library in about a minute.
-      </AppText>
-    </View>
-  );
-}
-
-const TILE_RISE = 16;
-
-/** One import step: rises in softly when it starts, pops slightly when it's done. */
-export function StepTile({ index, label, state, quiet = false }: { index: number; label: string; state: 'active' | 'done' | 'stopped'; /** No haptic (the intro plays it, nobody pressed anything). */ quiet?: boolean }) {
-  const foreground = useColor('foreground');
-  const reduceMotion = useReducedMotion();
-  const done = state === 'done';
-  const scale = useSharedValue(1);
-  // Tiles that arrive already done (a step finished between polls) pop after they've risen in.
-  const arrivedDone = useRef(done);
-  const wasDone = useRef(false);
-
-  useEffect(() => {
-    if (!done || wasDone.current) return;
-    wasDone.current = true;
-    if (!quiet) haptic.tap();
-    if (reduceMotion) return;
-    const delay = arrivedDone.current ? DURATION.slow - 80 + index * 60 : 0;
-    scale.value = withDelay(
-      delay,
-      withSequence(withTiming(1.03, { duration: DURATION.press, easing: EASE_OUT }), withSpring(1, { duration: 380, dampingRatio: 0.6 })),
-    );
-  }, [done, index, reduceMotion, scale, quiet]);
-
-  const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
-  return (
-    // Reanimated's web entering animation lifts the tile out of the layout, so the web preview skips it.
-    <Animated.View
-      entering={
-        Platform.OS === 'web'
-          ? undefined
-          : FadeInDown.duration(DURATION.slow)
-              .easing(EASE_OUT)
-              .withInitialValues({ transform: [{ translateY: TILE_RISE }] })
-              .reduceMotion(ReduceMotion.System)
-      }
-    >
-      <Animated.View style={pop} className="h-16 flex-row items-center gap-4 rounded-[22px] bg-surface px-4 shadow-surface">
-        <View className={cn('size-8 items-center justify-center rounded-full', done ? 'bg-accent' : 'bg-default')}>
-          {done ? (
-            <Animated.View
-              entering={ZoomIn.duration(DURATION.fast)
-                .easing(EASE_OUT)
-                .withInitialValues({ transform: [{ scale: 0.6 }] })
-                .reduceMotion(ReduceMotion.System)}
-            >
-              <Icon icon={Check} size={16} color="accent-foreground" />
-            </Animated.View>
-          ) : state === 'active' ? (
-            <ActivityIndicator size="small" color={foreground} accessibilityLabel="Working on it" />
-          ) : (
-            <AppText variant="label" className="text-muted">
-              {index + 1}
-            </AppText>
-          )}
-        </View>
-        <AppText variant="headline" className={state === 'stopped' ? 'text-muted' : undefined}>
-          {label}
-        </AppText>
-      </Animated.View>
-    </Animated.View>
-  );
 }
 
