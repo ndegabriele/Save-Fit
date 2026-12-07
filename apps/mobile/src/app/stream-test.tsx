@@ -7,7 +7,8 @@ import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
 import { Button, Input, TextField } from 'heroui-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { X } from '@/components/ui/icons';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { CreatorAvatar } from '@/components/ui/avatar';
@@ -27,7 +28,7 @@ import { holdStills } from '@/lib/move-stills';
 import { readItemVideos, thumbnails, UNREADABLE_VIDEO } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
 import { pickAvatar, postFromTexts, tiktokFromTexts, type PostData, type ShownAvatar, type YouTubePage } from '@/lib/post-data';
-import { askVideo, describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, SAFARI, tiktokVideoHeaders, type TikTokRead } from '@/lib/post-info';
+import { askVideo, describePost, describeTikTok, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, SAFARI, tiktokVideoHeaders, youtubeStoryboardStills, type TikTokRead } from '@/lib/post-info';
 import {
   firstLink,
   instagramCaption,
@@ -251,6 +252,13 @@ export default function StreamTestScreen() {
   /** Stills taken from TikTok's or YouTube's own player for this video, until Save as workout sends them. */
   const [taken, setTaken] = useState<PlayerShots | null>(null);
   const takenRef = useRef<PlayerShots | null>(null);
+  /** A YouTube video's stills from its preview pictures, read at once when it loads (Save as workout sends them). */
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<Preview | null>(null);
+  /** Where a YouTube video's stills come from: its preview pictures (at once), or snapshots of its player playing it. */
+  const [ytStillsFrom, setYtStillsFrom] = useState<'preview' | 'player'>('preview');
+  /** The box the post's page shows in: a still from the page is a snapshot of it. */
+  const pageBox = useRef<HostInstance>(null);
   const stills = usePlayerStills();
   const account = useAccount((s) => s.account);
 
@@ -398,6 +406,9 @@ export default function StreamTestScreen() {
     setTtPage(null);
     setReadUrl(null);
     setYt(null);
+    dropPreview(previewRef.current);
+    previewRef.current = null;
+    setPreview(null);
     discardShots(takenRef.current);
     takenRef.current = null;
     setTaken(null);
@@ -505,6 +516,32 @@ export default function StreamTestScreen() {
     note({ yt: `${line}, ${Date.now() - began} ms` });
     add(`YouTube, read by the phone: ${line}`);
     if (read) setYt(read);
+    if (read?.storyboard) void readPreview(id, read, link);
+    else note({ strip: 'YouTube named no preview pictures' });
+  };
+
+  /** Stills at once from YouTube's preview pictures (its scrub bar's): no player has to play the video. */
+  const readPreview = async (id: number, page: YouTubePage, link: string | null) => {
+    if (!page.storyboard) return null;
+    try {
+      const got = await youtubeStoryboardStills(page.storyboard, page.duration, { upright: !!link?.includes('/shorts/') });
+      if (id !== loadId.current) {
+        dropPreview(got);
+        return null;
+      }
+      dropPreview(previewRef.current);
+      previewRef.current = got;
+      setPreview(got);
+      note({ strip: `preview pictures: ${got.line}` });
+      add(`Stills from YouTube’s preview pictures: ${got.line}`);
+      return got;
+    } catch (e) {
+      if (id === loadId.current) {
+        note({ strip: `preview pictures failed: ${(e as Error).message}` });
+        add(`YouTube’s preview pictures didn’t load: ${(e as Error).message}`);
+      }
+      return null;
+    }
   };
 
   /** TikTok's page, read by the phone the way a link preview reads it: caption, coach's picture, a photo post's pictures. */
@@ -952,6 +989,18 @@ export default function StreamTestScreen() {
     } else send({ type: 'play' });
   };
 
+  /** A still of what the page shows: the page's own (a reel's), or a snapshot of the box (YouTube's or TikTok's player). */
+  const pageStillNow = async () => {
+    if (!officialVideo) return send({ type: 'still' });
+    try {
+      const uri = await captureRef(pageBox, { format: 'jpg', quality: 0.8, result: 'tmpfile' });
+      setPageStill(uri.startsWith('file://') ? uri : `file://${uri}`);
+      add(`Still from ${officialName(officialVideo)}’s player at ${fmt(status.t)}: a snapshot of the page`);
+    } catch (e) {
+      add(`No still from ${officialName(officialVideo)}’s player: ${(e as Error).message}`);
+    }
+  };
+
   const ownStillNow = async () => {
     try {
       const [frame] = await own.generateThumbnailsAsync([own.currentTime], { maxWidth: 360 });
@@ -1097,7 +1146,22 @@ export default function StreamTestScreen() {
             add(`YouTube’s cover didn’t save: ${(e as Error).message}`);
           }
         }
-        await playerStills();
+        // Its preview pictures first, read at once (when it loaded, or now); else its player plays it for snapshots.
+        let pics = ytStillsFrom === 'preview' ? previewRef.current : null;
+        if (ytStillsFrom === 'preview' && !pics?.frames.length && yv?.storyboard) {
+          setSaving('Reading the preview pictures…');
+          pics = await readPreview(loadId.current, yv, postUrl);
+        }
+        if (pics?.frames.length) {
+          // Handed over: sent with the import, then deleted with its other files.
+          previewRef.current = null;
+          setPreview(null);
+          frames.push(...pics.frames);
+          add(`Sending ${pics.frames.length} stills from YouTube’s preview pictures`);
+        } else {
+          if (ytStillsFrom === 'preview') add('No preview pictures from YouTube: its player plays the video for stills instead');
+          await playerStills();
+        }
         if (!caption && !frames.length) throw new Error('YouTube gave no title or description, and its player no stills');
       } else if (tiktok && !ownReady) {
         duration = status.d || tt?.duration || null;
@@ -1240,7 +1304,7 @@ export default function StreamTestScreen() {
       ...(tiktok
         ? [`TikTok embed info: ${facts.info}`, `TikTok page: ${facts.ttPage}`, `TikTok cover image: ${facts.cover}`, `TikTok player’s video address: ${facts.ttFrame}`, `TikTok with its cookie: ${facts.ttCookie}`]
         : youtube
-          ? [`YouTube info: ${facts.yt}`]
+          ? [`YouTube info: ${facts.yt}`, `Preview pictures: ${facts.strip}; Save as workout uses ${ytStillsFrom === 'preview' ? 'them' : 'the player'}`]
           : [`Post data from its page: ${facts.post}`, `Embed page: ${facts.embed}`]),
       ...(officialVideo ? [`Stills from the player: ${facts.shots}${officialVideo.platform === 'tiktok' ? ` (asked for ${stillsRate}×)` : ''}`] : []),
       `Clip: ${clip ? `${fmt(clip.start)} to ${fmt(clip.end)}` : 'none'}`,
@@ -1344,7 +1408,7 @@ export default function StreamTestScreen() {
           </AppText>
         ) : null}
 
-        <View className="overflow-hidden rounded-3xl bg-black" style={{ height: 460 }}>
+        <View ref={pageBox} collapsable={false} className="overflow-hidden rounded-3xl bg-black" style={{ height: 460 }}>
           {source?.driver === 'photos' ? (
             <Pictures urls={pictures} empty="Reading the photo post from TikTok’s page…" />
           ) : source && !cookieOn ? (
@@ -1585,6 +1649,27 @@ export default function StreamTestScreen() {
           </Section>
         ) : null}
 
+        {youtube ? (
+          <Section title="Preview pictures" right={<AppText variant="label">{preview ? `${preview.frames.length} stills` : facts.strip}</AppText>}>
+            {preview?.frames.length ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1">
+                {preview.frames.map((f) => (
+                  <Image key={f.uri} source={{ uri: f.uri }} style={{ width: 56, height: 100, borderRadius: 8 }} contentFit="cover" />
+                ))}
+              </ScrollView>
+            ) : null}
+            <AppText variant="caption">{`Save as workout takes its stills from ${ytStillsFrom === 'preview' ? 'YouTube’s preview pictures, at once' : 'YouTube’s player, playing the video once'}.`}</AppText>
+            <View className="flex-row gap-2">
+              <Button className="flex-1" size="sm" variant={ytStillsFrom === 'preview' ? 'primary' : 'secondary'} onPress={() => setYtStillsFrom('preview')}>
+                <Button.Label>Preview pictures</Button.Label>
+              </Button>
+              <Button className="flex-1" size="sm" variant={ytStillsFrom === 'player' ? 'primary' : 'secondary'} onPress={() => setYtStillsFrom('player')}>
+                <Button.Label>The player</Button.Label>
+              </Button>
+            </View>
+          </Section>
+        ) : null}
+
         {source?.platform === 'tiktok' ? (
           <Section title="TikTok cover and caption" right={<AppText variant="label">{coverState}</AppText>}>
             {ttCover ? (
@@ -1614,7 +1699,7 @@ export default function StreamTestScreen() {
 
         <Section title="Stills">
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onPress={() => send({ type: 'still' })} isDisabled={!status.ready}>
+            <Button size="sm" variant="secondary" onPress={() => void pageStillNow()} isDisabled={!status.ready}>
               <Button.Label>Still from the page</Button.Label>
             </Button>
             <Button size="sm" variant="secondary" onPress={() => void ownStillNow()} isDisabled={!ownReady}>
@@ -1742,4 +1827,18 @@ function SavedVideos() {
       </View>
     </Section>
   );
+}
+
+/** Stills from YouTube's preview pictures, with what reading them said. */
+type Preview = { frames: { uri: string; t: number }[]; line: string };
+
+/** Deletes the files of preview stills that aren't sent after all. */
+function dropPreview(p: Preview | null | undefined) {
+  for (const f of p?.frames ?? []) {
+    try {
+      new File(f.uri).delete();
+    } catch {
+      // In the cache anyway.
+    }
+  }
 }

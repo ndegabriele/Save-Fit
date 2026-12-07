@@ -2,7 +2,8 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { uid } from './id';
 import { keepFile } from './local-files';
-import { cookieNames, instagramEmbedData, instagramEmbedUrl, moreYouTube, tiktokPageData, tiktokPlayAddresses, tiktokVisitorCookie, youtubeOEmbedData, youtubePageData, type PostData, type TikTokPage, type YouTubePage } from './post-data';
+import { thinned } from './player-shots';
+import { cookieNames, instagramEmbedData, instagramEmbedUrl, moreYouTube, storyboardFrames, tiktokPageData, tiktokPlayAddresses, tiktokVisitorCookie, youtubeOEmbedData, youtubePageData, type PostData, type Storyboard, type TikTokPage, type YouTubePage } from './post-data';
 import { captionFromHtml, imageFromHtml } from './stream';
 
 /**
@@ -151,6 +152,7 @@ export function describeYouTube(p: YouTubePage | null): string {
     p.avatar ? 'coach picture' : 'no coach picture',
     p.cover ? 'a cover' : null,
     p.duration ? `${p.duration} s` : null,
+    p.storyboard ? `preview pictures ${p.storyboard.count} at ${p.storyboard.width}×${p.storyboard.height}` : 'no preview pictures',
     p.handle ? `by @${p.handle}` : p.author ? `by ${p.author}` : null,
   ];
   return parts.filter(Boolean).join(', ');
@@ -191,6 +193,67 @@ export async function readYouTube(id: string, link?: string | null): Promise<{ p
     if (page?.description && page.avatar) break;
   }
   return { page: moreYouTube(page, embed), line: lines.join('; ') };
+}
+
+/**
+ * Stills of a YouTube video at once, from its storyboard: the preview pictures YouTube's own scrub bar
+ * shows, a sheet of them per picture download, read on the phone like its cover. No player has to play the
+ * video for them. A Short's pictures may come wide with black bars either side: `upright` keeps only the
+ * middle. At most `max` stills, spread over the whole video; each a JPEG in the cache, with its time.
+ */
+export async function youtubeStoryboardStills(
+  sb: Storyboard,
+  duration: number | null,
+  { upright = false, max = 40 }: { upright?: boolean; max?: number } = {},
+): Promise<{ frames: { uri: string; t: number }[]; line: string }> {
+  const began = Date.now();
+  const wanted = thinned(storyboardFrames(sb, duration), max);
+  const frames: { uri: string; t: number }[] = [];
+  const sheets = new Map<string, File | null>();
+  let failed = 0;
+  let size = '';
+  try {
+    for (const f of wanted) {
+      let sheet = sheets.get(f.sheet);
+      if (sheet === undefined) {
+        try {
+          sheet = await File.downloadFileAsync(f.sheet, new File(Paths.cache, `sb-${uid()}.jpg`), { idempotent: true, headers: { 'User-Agent': SAFARI } });
+        } catch {
+          sheet = null;
+          failed += 1;
+        }
+        sheets.set(f.sheet, sheet);
+      }
+      if (!sheet) continue;
+      let x = f.x;
+      let w = sb.width;
+      if (upright && sb.width > sb.height) {
+        // Only the middle, as tall as a phone's screen is to its width.
+        w = Math.min(sb.width, Math.round((sb.height * 9) / 16));
+        x += Math.round((sb.width - w) / 2);
+      }
+      try {
+        const image = await ImageManipulator.manipulate(sheet.uri).crop({ originX: x, originY: f.y, width: w, height: sb.height }).renderAsync();
+        const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+        size = `${image.width}×${image.height}`;
+        image.release();
+        frames.push({ uri: saved.uri, t: f.t });
+      } catch {
+        // A frame past the end of a last, shorter sheet: the others still go.
+      }
+    }
+  } finally {
+    for (const sheet of sheets.values()) {
+      try {
+        sheet?.delete();
+      } catch {
+        // In the cache anyway.
+      }
+    }
+  }
+  const last = frames.at(-1)?.t ?? 0;
+  const line = `${frames.length} of ${wanted.length} stills${size ? ` at ${size}` : ''}, up to ${last} s, from ${sheets.size - failed} of ${sheets.size} preview sheets, in ${Date.now() - began} ms`;
+  return { frames, line };
 }
 
 /**
