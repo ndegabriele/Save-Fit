@@ -5,7 +5,8 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { FloatingTabBar } from '@/components/home/floating-tab-bar';
 import { LibraryHeader, type LibraryFilter } from '@/components/home/library-header';
-import { SaveWorkoutForm, STAGES, StepTile, WorkingNote } from '@/components/import/save-form';
+import { BuildingProgress } from '@/components/import/building-progress';
+import { SaveWorkoutForm, STAGES } from '@/components/import/save-form';
 import { DayStrip } from '@/components/plan/day-strip';
 import { ActionButton } from '@/components/ui/action-button';
 import { CreatorAvatar } from '@/components/ui/avatar';
@@ -20,7 +21,6 @@ import { MergeList } from '@/components/workout/merge-list';
 import { WorkoutCard } from '@/components/workout/workout-card';
 import { PlayerView, type PlayerControls } from '@/components/workout/player-view';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
-import { STAGE_COPY } from '@/lib/api';
 import { grid } from '@/lib/grid';
 import { toHex, useColor } from '@/lib/theme';
 import { EASE_DRAWER } from '@/lib/motion';
@@ -300,7 +300,7 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
     [1900, () => (travel(tapPaste!, 560), sound('tap'))],
     [2020, () => setUrl(LINK)],
     [2800, () => (travel(tapSave!, 560), press(pressSave!), sound('tap'))],
-    // The form gives way to the steps, which tick off one by one.
+    // The form gives way to "Building workout", its lines rolling in step by step.
     [3000, () => (arrive(working!, MS.enter), setReached(1))],
     [3500, () => (setDoneCount(1), setReached(2))],
     [4050, () => (setDoneCount(2), setReached(3))],
@@ -351,12 +351,7 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
                 />
               </Animated.View>
               <Animated.View className="absolute inset-0 gap-6 px-5 pt-3" style={progA}>
-                <WorkingNote />
-                <View className="gap-2">
-                  {STAGES.slice(0, reached).map((s, i) => (
-                    <StepTile key={s} index={i} label={STAGE_COPY[s]} state={doneCount > i ? 'done' : 'active'} quiet />
-                  ))}
-                </View>
+                {reached > 0 ? <BuildingProgress stage={doneCount >= STAGES.length ? 'done' : (STAGES[reached - 1] ?? 'queued')} /> : null}
               </Animated.View>
             </View>
             <Animated.View style={barA}>

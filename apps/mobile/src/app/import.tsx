@@ -14,9 +14,10 @@ import { BulletList } from '@/components/ui/info-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { SaveWorkoutForm, STAGES, StepTile, WorkingNote } from '@/components/import/save-form';
+import { BuildingProgress, type BuildKind } from '@/components/import/building-progress';
+import { SaveWorkoutForm } from '@/components/import/save-form';
 import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
-import { ApiError, hasServer, OWN_VIDEO_STAGE_COPY, STAGE_COPY, STREAM_STAGE_COPY, type ImportStage } from '@/lib/api';
+import { ApiError, hasServer, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { beginStreamLinkImport, streamsOnPhone } from '@/lib/stream-import';
@@ -224,17 +225,12 @@ function AllowanceNote({ account, onMore }: { account: Account; onMore: () => vo
 function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone: () => void; onLibrary: () => void }) {
   const workout = useWorkout(workoutId);
   const stage: ImportStage = workout?.status === 'ready' ? 'done' : workout?.status === 'failed' ? 'failed' : ((workout?.jobStage as ImportStage) ?? 'queued');
-  const current = STAGES.indexOf(stage);
-  // Steps reached so far (the server can skip one between polls; a failure keeps what was reached).
-  const reached = useRef(1);
-  reached.current = stage === 'done' ? STAGES.length : Math.max(reached.current, current + 1);
-  const shownCount = reached.current;
+  const kind: BuildKind = workout?.uploadJobId ? 'own' : workout?.source?.streamed ? 'stream' : 'link';
 
-  // Ready: go straight to the review screen instead of showing four ticks.
+  // Ready: the lines fold away, "Workout ready" sits for a beat, then the review screen opens.
   useEffect(() => {
     if (stage !== 'done') return;
-    // Long enough to see the last tile pop.
-    const t = setTimeout(onDone, 700);
+    const t = setTimeout(onDone, 1300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
@@ -242,23 +238,16 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   return (
     // Scrolls rather than squeezing, so the title keeps its space when the buttons appear.
     <ScrollView contentContainerClassName="grow gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
-      {stage === 'done' || stage === 'failed' ? (
+      {stage === 'failed' ? (
         <View className="gap-2">
-          <AppText variant="display">{stage === 'done' ? 'Your workout is ready' : 'That didn’t work'}</AppText>
+          <AppText variant="display">That didn’t work</AppText>
           <AppText variant="body" className="text-muted">
-            {stage === 'failed' ? (workout?.error ?? 'Something went wrong.') : 'It’s in your library too.'}
+            {workout?.error ?? 'Something went wrong.'}
           </AppText>
         </View>
       ) : (
-        // While it works: no heading, just a short note that it's safe to leave.
-        <WorkingNote />
+        <BuildingProgress stage={stage} kind={kind} />
       )}
-      <View className="gap-2">
-        {/* A step's tile rises in when that step starts, and pops once it's done. */}
-        {STAGES.slice(0, shownCount).map((s, i) => (
-          <StepTile key={s} index={i} label={(workout?.uploadJobId ? OWN_VIDEO_STAGE_COPY : workout?.source?.streamed ? STREAM_STAGE_COPY : STAGE_COPY)[s]} state={stage === 'done' || current > i ? 'done' : stage === 'failed' ? 'stopped' : 'active'} />
-        ))}
-      </View>
       <View className="mt-auto gap-3 pt-4">
         {stage === 'done' ? <ActionButton label="Open workout" onPress={onDone} /> : null}
         <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
