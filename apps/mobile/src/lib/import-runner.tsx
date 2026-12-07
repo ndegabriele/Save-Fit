@@ -4,6 +4,7 @@ import { getImport, startImport, startStreamImport, startUploadImport, type Impo
 import { haptic, play } from './feedback';
 import { dropHeldStills, keepMoveStills } from './move-stills';
 import { useStore } from './store';
+import { isReadingOnPhone, retryStreamImport } from './stream-import';
 import type { SourceItem } from './types';
 
 const POLL_MS = 2500;
@@ -53,7 +54,8 @@ export async function retryImport(workoutId: string): Promise<void> {
   if (!w) return;
   // A streamed post has to be read on the phone again (the server never fetches it).
   if (w.source?.streamed) {
-    useStore.getState().failImport(workoutId, 'Save it again from the Streaming test in Settings.');
+    if (w.source.url) retryStreamImport(workoutId);
+    else useStore.getState().failImport(workoutId, 'This post can’t be read again. Share it to Save Fit once more.');
     return;
   }
   try {
@@ -74,6 +76,12 @@ export function ImportRunner() {
   useEffect(() => {
     const tick = async () => {
       if (busy.current) return;
+      // A post the phone was reading when the app closed: its reading stopped with it.
+      for (const w of useStore.getState().workouts) {
+        if (w.status === 'processing' && !w.jobId && w.source?.streamed && !isReadingOnPhone(w.id)) {
+          useStore.getState().failImport(w.id, 'The app closed while it read this post. Tap Try again.');
+        }
+      }
       const pending = useStore.getState().workouts.filter((w) => w.status === 'processing' && w.jobId);
       if (!pending.length) return;
       busy.current = true;
