@@ -154,9 +154,13 @@ private struct Thumb: View {
           .aspectRatio(contentMode: .fill)
       } else {
         // No still yet (no clip, still loading, or dropped for size): the Save Fit logo tile.
-        Image("AppMark")
-          .resizable()
-          .aspectRatio(contentMode: .fill)
+        // The arrow is transparent around it, so it sits on the same tinted tile as before.
+        ZStack {
+          state.tint.opacity(0.18)
+          Image("AppMark")
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+        }
       }
     }
     .frame(width: size, height: size)
