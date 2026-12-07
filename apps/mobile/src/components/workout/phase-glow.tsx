@@ -26,8 +26,8 @@ function withAlpha(hex: string, a: number) {
  * Very subtle ambient light rising from the bottom of the player.
  *  - work: a faint lime glow that softly pulses (swells and fades) every 2 s. No hard band, no sharp edge.
  *  - rest: a violet glow that slowly grows taller and brighter, then deflates, like deep breathing
- *    (Nick, 2026-12-07: bigger and brighter than work, so rest time is obvious). Same clock as the halo
- *    round the rest timer (useBreath), so the two breathe together.
+ *    (Nick, 2026-12-07: bigger and brighter than work, so rest time is obvious). Only from the
+ *    bottom: nothing breathes behind the timer ring (Nick, 2026-12-07).
  * Never takes touches. Reduced motion keeps the glow and drops the movement.
  */
 export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paused: boolean }) {
@@ -67,7 +67,7 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
 
   if (!tone) return null;
   const hex = tone === 'work' ? accent : violet;
-  const peak = tone === 'work' ? 0.12 : 0.26;
+  const peak = tone === 'work' ? 0.12 : 0.3;
 
   return (
     // Keyed by tone so work -> rest crossfades instead of popping.
