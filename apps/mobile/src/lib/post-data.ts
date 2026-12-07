@@ -410,7 +410,54 @@ export type YouTubePage = {
   avatar: string | null;
   cover: string | null;
   duration: number | null;
+  /** YouTube's preview pictures along the video (the ones its scrub bar shows), for stills at once. */
+  storyboard: Storyboard | null;
 };
+
+/**
+ * One size of YouTube's preview pictures: `count` frames, each `width`×`height`, laid out `cols`×`rows` to
+ * a sheet; sheet n is `url` with `$M` replaced by n. `every` is the seconds between frames (0: unknown).
+ */
+export type Storyboard = { url: string; width: number; height: number; count: number; cols: number; rows: number; every: number };
+
+/**
+ * The biggest pictures of YouTube's storyboard spec ("base|w#h#count#cols#rows#ms#name#sigh|…", the levels
+ * smallest first; level i's address has $L = i, $N = its name, and its signature after).
+ */
+export function youtubeStoryboard(spec: string | null): Storyboard | null {
+  const parts = (spec ?? '').split('|');
+  const base = parts.shift();
+  if (!base || !/^https?:\/\//.test(base) || !base.includes('$')) return null;
+  let best: Storyboard | null = null;
+  parts.forEach((level, i) => {
+    const a = level.split('#');
+    const [width, height, count, cols, rows, ms] = a.slice(0, 6).map(Number) as [number, number, number, number, number, number];
+    const name = a[6];
+    const sigh = a[7];
+    if (!(width > 0 && height > 0 && count > 0 && cols > 0 && rows > 0) || !name) return;
+    // The smallest level is one sheet of tiny pictures named "default": no use as stills.
+    if (!name.includes('$M')) return;
+    const url = `${base.replace('$L', String(i)).replace('$N', name)}${sigh ? `${base.includes('?') ? '&' : '?'}sigh=${sigh}` : ''}`;
+    if (!best || width * height > best.width * best.height) best = { url, width, height, count, cols, rows, every: ms > 0 ? ms / 1000 : 0 };
+  });
+  return best;
+}
+
+/** Where each storyboard frame is: its sheet's address, its box in that sheet, and its time in the video. */
+export function storyboardFrames(sb: Storyboard, duration: number | null): { sheet: string; x: number; y: number; t: number }[] {
+  const per = sb.cols * sb.rows;
+  const every = sb.every > 0 ? sb.every : duration && duration > 0 ? duration / sb.count : 0;
+  if (!every) return [];
+  const out: { sheet: string; x: number; y: number; t: number }[] = [];
+  for (let k = 0; k < sb.count; k++) {
+    const t = Math.round(k * every * 10) / 10;
+    if (duration && t >= duration) break;
+    const n = Math.floor(k / per);
+    const i = k % per;
+    out.push({ sheet: sb.url.replace('$M', String(n)), x: (i % sb.cols) * sb.width, y: Math.floor(i / sb.cols) * sb.height, t });
+  }
+  return out;
+}
 
 /** A JavaScript string's text: '\x7b\x22title\x22…' → '{"title"…'. */
 const jsText = (s: string) =>
@@ -485,6 +532,7 @@ export function youtubePageData(html: string): YouTubePage | null {
     avatar: avatar ? biggerAvatar(avatar) : null,
     cover: widestPicture(details?.thumbnail) ?? widestPicture(micro?.thumbnail) ?? og('og:image'),
     duration: Number.isFinite(seconds) && seconds > 0 ? seconds : null,
+    storyboard: youtubeStoryboard(str(obj(obj(player?.storyboards)?.playerStoryboardSpecRenderer)?.spec)),
   };
   return page.title || page.description || page.author || page.avatar ? page : null;
 }
@@ -501,6 +549,7 @@ export function youtubeOEmbedData(json: unknown): YouTubePage | null {
     avatar: null,
     cover: str(o.thumbnail_url),
     duration: null,
+    storyboard: null,
   };
   return page.title || page.author ? page : null;
 }

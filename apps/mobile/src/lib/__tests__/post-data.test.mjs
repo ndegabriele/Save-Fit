@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withAvatar } from '../normalize.ts';
+import { storyboardFrames, youtubeStoryboard } from '../post-data.ts';
 import { instagramEmbedData, jsonInHtml, moreYouTube, parseJsonText, pickAvatar, postFromJson, postFromTexts, tiktokFromTexts, tiktokPageData, youtubeOEmbedData, youtubePageData } from '../post-data.ts';
 
 // Instagram's app-shaped answer for a carousel: a photo, then a video.
@@ -197,6 +198,7 @@ test('a YouTube Short’s page: title, full description, channel, its picture at
     avatar: 'https://yt3.ggpht.com/abc=s320-c-k-c0x00ffffff-no-rj',
     cover: 'https://i.ytimg.com/vi/9AUMle8eARQ/hq720.jpg',
     duration: 16,
+    storyboard: null,
   });
   // A watch page names the channel's picture beside the video; a consent page names nothing.
   const watch = `<script>var ytInitialData = ${JSON.stringify({ c: [{ videoOwnerRenderer: { thumbnail: { thumbnails: [{ url: '//yt3.ggpht.com/xyz=s48-c', width: 48 }] } } }] })};</script><meta property="og:title" content="Leg day">`;
@@ -207,9 +209,9 @@ test('a YouTube Short’s page: title, full description, channel, its picture at
 
 test('YouTube’s embed info gives the title, channel and cover, and fills what the page left out', () => {
   const embed = youtubeOEmbedData({ title: '3 kettlebell moves', author_name: 'Coach Sam', author_url: 'https://www.youtube.com/@coachsam', thumbnail_url: 'https://i.ytimg.com/vi/9AUMle8eARQ/hqdefault.jpg', type: 'video' });
-  assert.deepEqual(embed, { title: '3 kettlebell moves', description: null, author: 'Coach Sam', handle: 'coachsam', avatar: null, cover: 'https://i.ytimg.com/vi/9AUMle8eARQ/hqdefault.jpg', duration: null });
+  assert.deepEqual(embed, { title: '3 kettlebell moves', description: null, author: 'Coach Sam', handle: 'coachsam', avatar: null, cover: 'https://i.ytimg.com/vi/9AUMle8eARQ/hqdefault.jpg', duration: null, storyboard: null });
   assert.equal(youtubeOEmbedData({ type: 'video' }), null);
-  const page = { title: null, description: 'Swings x10', author: null, handle: null, avatar: 'https://yt3.ggpht.com/a=s320', cover: null, duration: 16 };
+  const page = { title: null, description: 'Swings x10', author: null, handle: null, avatar: 'https://yt3.ggpht.com/a=s320', cover: null, duration: 16, storyboard: null };
   assert.deepEqual(moreYouTube(page, embed), { ...embed, description: 'Swings x10', avatar: 'https://yt3.ggpht.com/a=s320', duration: 16 });
   assert.equal(moreYouTube(null, embed), embed);
 });
@@ -267,4 +269,33 @@ test('Set-Cookie as the phone sees it: cookie names, and TikTok’s visitor cook
   assert.equal(tiktokVisitorCookie('ttwid=1; Path=/'), null);
   assert.equal(tiktokVisitorCookie('my_tt_chain_token=no; Path=/'), null);
   assert.deepEqual(cookieNames(''), []);
+});
+
+test('YouTube’s preview pictures: the biggest level of its storyboard, and where each frame is in its sheets', () => {
+  const spec =
+    'https://i.ytimg.com/sb/nKu_lABLEKY/storyboard3_L$L/$N.jpg?sqp=abc|48#27#100#10#10#0#default#rs$A|80#45#23#10#10#1000#M$M#rs$B|160#90#23#5#5#1000#M$M#rs$C';
+  const sb = youtubeStoryboard(spec);
+  assert.deepEqual(sb, { url: 'https://i.ytimg.com/sb/nKu_lABLEKY/storyboard3_L2/M$M.jpg?sqp=abc&sigh=rs$C', width: 160, height: 90, count: 23, cols: 5, rows: 5, every: 1 });
+  const frames = storyboardFrames(sb, 22);
+  // One a second up to the end: frame 22 would be at 22 s, past a 22 s video.
+  assert.equal(frames.length, 22);
+  assert.deepEqual(frames[0], { sheet: 'https://i.ytimg.com/sb/nKu_lABLEKY/storyboard3_L2/M0.jpg?sqp=abc&sigh=rs$C', x: 0, y: 0, t: 0 });
+  assert.deepEqual(frames[7], { sheet: 'https://i.ytimg.com/sb/nKu_lABLEKY/storyboard3_L2/M0.jpg?sqp=abc&sigh=rs$C', x: 320, y: 90, t: 7 });
+  // With 2 × 2 to a sheet, the fifth frame starts the second sheet; with no interval, frames spread over the length.
+  const small = { ...sb, cols: 2, rows: 2, every: 0 };
+  const f = storyboardFrames(small, 23);
+  assert.equal(f[4].sheet.endsWith('M1.jpg?sqp=abc&sigh=rs$C'), true);
+  assert.deepEqual([f[4].x, f[4].y, f[4].t], [0, 0, 4]);
+  assert.equal(youtubeStoryboard(null), null);
+  assert.equal(youtubeStoryboard('nonsense'), null);
+  // Only the tiny one-sheet level: nothing worth reading.
+  assert.equal(youtubeStoryboard('https://i.ytimg.com/sb/x/storyboard3_L$L/$N.jpg|48#27#100#10#10#0#default#rs$A'), null);
+});
+
+test('a page’s storyboard spec is read with the rest of the video’s details', () => {
+  const player = { videoDetails: { title: 'Leg day', lengthSeconds: '22' }, storyboards: { playerStoryboardSpecRenderer: { spec: 'https://i.ytimg.com/sb/x/storyboard3_L$L/$N.jpg?sqp=a|48#27#100#10#10#0#default#rs$A|90#160#23#5#5#1000#M$M#rs$B' } } };
+  const page = youtubePageData(`<script>var ytInitialPlayerResponse = ${JSON.stringify(player)};</script>`);
+  assert.equal(page.storyboard.width, 90);
+  assert.equal(page.storyboard.height, 160);
+  assert.equal(page.storyboard.url, 'https://i.ytimg.com/sb/x/storyboard3_L1/M$M.jpg?sqp=a&sigh=rs$B');
 });
