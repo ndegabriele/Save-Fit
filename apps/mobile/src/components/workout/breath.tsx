@@ -9,8 +9,8 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
-/** One full breath during rest: ~4 s in, ~4 s out (Nick, 2026-12-07: slow growth and deflation, eased). */
-export const BREATH_MS = 8000;
+/** One full breath during rest: 3 s in, 3 s out (Nick, 2026-12-07: slow eased growth and deflation; 8 s felt too slow). */
+export const BREATH_MS = 6000;
 const FADE_MS = 700;
 
 /**

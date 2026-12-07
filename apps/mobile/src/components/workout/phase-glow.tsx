@@ -59,20 +59,20 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
     transform: [{ scaleY: 0.9 + ripple.value * 0.15 }],
   }));
 
-  // Breathing: the whole glow grows much taller and brighter (from ~40 % to ~80 % of the screen), then deflates.
+  // Breathing: the whole glow grows much taller and brighter (from ~40 % to ~95 % of the screen; Nick 2026-12-07: stronger), then deflates.
   const breathStyle = useAnimatedStyle(() => ({
-    opacity: 0.5 + breath.value * 0.5,
-    transform: [{ scaleY: 0.66 + breath.value * 0.7 }],
+    opacity: 0.35 + breath.value * 0.65,
+    transform: [{ scaleY: 0.6 + breath.value * 0.85 }],
   }));
 
   if (!tone) return null;
   const hex = tone === 'work' ? accent : violet;
-  const peak = tone === 'work' ? 0.12 : 0.3;
+  const peak = tone === 'work' ? 0.12 : 0.45;
 
   return (
     // Keyed by tone so work -> rest crossfades instead of popping.
     <Animated.View key={tone} entering={FadeIn.duration(600)} exiting={FadeOut.duration(400)} pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.glow, tone === 'rest' ? [breathStyle, { height: '60%' }] : rippleStyle, { transformOrigin: 'bottom' }]}>
+      <Animated.View style={[styles.glow, tone === 'rest' ? [breathStyle, { height: '65%' }] : rippleStyle, { transformOrigin: 'bottom' }]}>
         {/* Many soft stops so the glow fades out with no visible edge. */}
         <LinearGradient
           colors={[withAlpha(hex, 0), withAlpha(hex, peak * 0.25), withAlpha(hex, peak * 0.6), withAlpha(hex, peak)]}
