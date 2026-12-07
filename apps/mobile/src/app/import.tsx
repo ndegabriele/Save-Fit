@@ -20,6 +20,7 @@ import { allowanceText, canImport, setAccount, useAccount, type Account } from '
 import { ApiError, hasServer, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
+import { beginStreamLinkImport, streamsOnPhone } from '@/lib/stream-import';
 import { usePickedVideo } from '@/lib/picked-video';
 import { useWorkout } from '@/lib/store';
 
@@ -76,7 +77,8 @@ export default function ImportScreen() {
     setLinkError(false);
     try {
       // Your own video wins over a link; the notes go with either.
-      const id = await beginImport(video ? { video, text } : { url: link, text });
+      // A post from Instagram, TikTok, YouTube or Facebook is read on this phone and streamed, never downloaded.
+      const id = video ? await beginImport({ video, text }) : link && streamsOnPhone(link) ? await beginStreamLinkImport({ url: link, text }) : await beginImport({ url: link, text });
       haptic.success();
       setVideo(null);
       setWorkoutId(id);

@@ -398,7 +398,7 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
   return <SwitchRow icon={Heart} title={`Save to ${name}`} description={description} value={on} disabled={!app} onChange={(v) => void set(v)} />;
 }
 
-/** Colour themes as small previews: page, card, and the lime button every theme keeps. */
+/** Colour themes as small previews: page, card, and the theme's button colour (lime, or orange for Aurora). */
 function ThemePicker({ value, onChange }: { value: PaletteId; onChange: (p: PaletteId) => void }) {
   return (
     <View className="flex-row flex-wrap gap-3">
@@ -420,7 +420,7 @@ function ThemePicker({ value, onChange }: { value: PaletteId; onChange: (p: Pale
                   <View className="size-4 rounded-full" style={{ backgroundColor: second }} />
                   <View className="h-2 flex-1 rounded-full" style={{ backgroundColor: second, opacity: 0.25 }} />
                 </View>
-                <View className="h-6 w-16 rounded-full bg-lime" />
+                <View className="h-6 w-16 rounded-full" style={{ backgroundColor: p.button }} />
               </View>
               <View className="flex-row items-center justify-between gap-2 px-2 pb-1 pt-3">
                 <View className="flex-1">

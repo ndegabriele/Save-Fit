@@ -33,8 +33,8 @@ export async function thumbnails(
 export const UNREADABLE_VIDEO = 'The phone couldn’t read the video just now (a network hiccup). Tap Save again.';
 
 /** Opens a video in a player of its own and waits until it can give frames. Release it when done. */
-export async function openVideo(uri: string, timeoutMs = 20_000): Promise<VideoPlayer> {
-  const player = createVideoPlayer({ uri });
+export async function openVideo(uri: string, timeoutMs = 20_000, headers?: Record<string, string>): Promise<VideoPlayer> {
+  const player = createVideoPlayer(headers ? { uri, headers } : { uri });
   player.muted = true;
   if (player.status === 'readyToPlay') return player;
   try {
@@ -63,7 +63,8 @@ export async function openVideo(uri: string, timeoutMs = 20_000): Promise<VideoP
 /** Where a still really landed in its video (the frame it shows). */
 const landed = (still: VideoThumbnail) => (Number.isFinite(still.actualTime) ? still.actualTime : still.requestedTime);
 
-export type ItemVideo = { item: number; uri: string };
+/** `headers`: what our player sends with its requests (a TikTok's visitor cookie). */
+export type ItemVideo = { item: number; uri: string; headers?: Record<string, string> };
 
 export type CarouselRead = {
   /** Stills and marks as JPEG files, with their times along the videos played one after another. */
@@ -74,6 +75,8 @@ export type CarouselRead = {
   /** Where the second, third… video starts along them. */
   starts: number[];
   total: number;
+  /** A bigger still of the first video, for the workout's cover, when asked for. */
+  cover: string | null;
 };
 
 /**
@@ -85,6 +88,7 @@ export async function readItemVideos(
   jpeg: (still: VideoThumbnail, compress: number) => Promise<string>,
   log: (line: string) => void,
   markBudgetMs: number,
+  { coverWidth = 0 }: { coverWidth?: number } = {},
 ): Promise<CarouselRead> {
   const open: { item: number; player: VideoPlayer; d: number; start: number }[] = [];
   const frames: CarouselRead['frames'] = [];
@@ -93,7 +97,7 @@ export async function readItemVideos(
     let total = 0;
     for (const v of videos) {
       try {
-        const player = await openVideo(v.uri);
+        const player = await openVideo(v.uri, undefined, v.headers);
         const d = player.duration;
         if (!(d > 0)) {
           player.release();
@@ -132,9 +136,19 @@ export async function readItemVideos(
         }
       }
     };
+    let cover: string | null = null;
     if (open.length) {
       await take(streamFrameTimes(total), 512, 0.7, frames, 1);
       await take(streamMarkTimes(total), 64, 0.5, marks, 3, Date.now() + markBudgetMs);
+      if (coverWidth) {
+        const first = open[0]!;
+        try {
+          const [big] = await thumbnails(first.player, [Math.min(1.5, first.d / 2)], { maxWidth: coverWidth });
+          if (big) cover = await jpeg(big, 0.8);
+        } catch (e) {
+          log(`No bigger still for the cover: ${(e as Error).message}`);
+        }
+      }
     }
     return {
       frames,
@@ -142,6 +156,7 @@ export async function readItemVideos(
       durations: new Map(open.map((o) => [o.item, o.d])),
       starts: open.slice(1).map((o) => Math.round(o.start * 1000) / 1000),
       total,
+      cover,
     };
   } finally {
     for (const o of open) o.player.release();

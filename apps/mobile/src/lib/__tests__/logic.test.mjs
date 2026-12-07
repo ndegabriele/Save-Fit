@@ -159,6 +159,8 @@ test('colour themes resolve to the right Uniwind theme', async () => {
   assert.deepEqual(resolveTheme('obsidian', 'system', 'dark'), { name: 'obsidian-dark', dark: true });
   assert.equal(playerTheme('default'), 'dark');
   assert.equal(playerTheme('bone'), 'bone-dark');
+  assert.deepEqual(resolveTheme('aurora', 'system', 'light'), { name: 'aurora-light', dark: false });
+  assert.equal(playerTheme('aurora'), 'aurora-dark');
 });
 
 test('distance exercises keep their metres, play as tap-to-finish steps and count towards duration', () => {

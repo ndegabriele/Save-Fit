@@ -3,6 +3,13 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
 import { CAPTURE_HOOK, commandScript, GENERIC_DRIVER, POST_READER, tiktokFrameScript, tiktokPage, WRAPPER_ORIGIN, youtubePage, type StreamCommand, type StreamMessage, type StreamSource } from '@/lib/stream';
 
+/**
+ * YouTube's player under a clip of ours asks as Safari on a Mac (as an iPad does by default): YouTube then
+ * serves its desktop player, which honours `controls: 0` and keeps no pause button over the clip. Its phone
+ * player shows that button, its title bar and logo all the while a muted clip loops.
+ */
+const DESKTOP_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
+
 export type StreamPlayerHandle = { send: (c: StreamCommand) => void };
 
 type WebViewRef = { injectJavaScript: (script: string) => void };
@@ -58,6 +65,7 @@ export function StreamPlayer({
       source={page}
       style={[{ flex: 1, backgroundColor: '#000' }, style]}
       originWhitelist={['*']}
+      userAgent={source.driver === 'youtube' && source.bare ? DESKTOP_SAFARI : undefined}
       javaScriptEnabled
       domStorageEnabled
       allowsInlineMediaPlayback
