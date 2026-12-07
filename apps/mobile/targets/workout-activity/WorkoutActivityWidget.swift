@@ -44,20 +44,21 @@ struct WorkoutLiveActivity: Widget {
       return DynamicIsland {
         // Top: the still on the left, the status ring on the right, nothing in the middle.
         DynamicIslandExpandedRegion(.leading) {
-          Thumb(state: s, size: 48, radius: 14)
+          Thumb(state: s, size: 40, radius: 12)
             .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          StatusRing(state: s, size: 48)
+          StatusRing(state: s, size: 40)
             .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(alignment: .leading, spacing: 10) {
-            Titles(state: s, fallback: "", titleSize: 16)
-            BottomBar(state: s, valueSize: 24, buttonSize: 36)
+          // The expanded island has a fixed maximum height (about 160 pt); anything taller is
+          // cut off at the bottom, so this stays compact: one tight title block, then the controls.
+          VStack(alignment: .leading, spacing: 6) {
+            Titles(state: s, fallback: "", titleSize: 15, detailSize: 12, spacing: 0)
+            BottomBar(state: s, valueSize: 22, buttonSize: 32)
           }
           .padding(.horizontal, 4)
-          .padding(.top, 2)
         }
       } compactLeading: {
         Thumb(state: s, size: 24, radius: 7)
@@ -98,9 +99,11 @@ private struct Titles: View {
   let state: State
   let fallback: String
   let titleSize: CGFloat
+  var detailSize: CGFloat = 13
+  var spacing: CGFloat = 2
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: spacing) {
       Text(state.title)
         .font(.system(size: titleSize, weight: .semibold))
         .foregroundStyle(.white)
@@ -108,7 +111,7 @@ private struct Titles: View {
       let line = state.subtitle(fallback)
       if !line.isEmpty {
         Text(line)
-          .font(.system(size: 13))
+          .font(.system(size: detailSize))
           .foregroundStyle(.white.opacity(0.6))
           .lineLimit(1)
       }
