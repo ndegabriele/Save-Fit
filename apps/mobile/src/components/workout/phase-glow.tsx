@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
+import { useBreath } from '@/components/workout/breath';
 import { toHex, useColor } from '@/lib/theme';
 import Animated, {
   cancelAnimation,
@@ -24,7 +25,9 @@ function withAlpha(hex: string, a: number) {
 /**
  * Very subtle ambient light rising from the bottom of the player.
  *  - work: a faint lime glow that softly pulses (swells and fades) every 2 s. No hard band, no sharp edge.
- *  - rest: a violet glow that slowly swells and settles, like deep breathing.
+ *  - rest: a violet glow that slowly grows taller and brighter, then deflates, like deep breathing
+ *    (Nick, 2026-12-07: bigger and brighter than work, so rest time is obvious). Same clock as the halo
+ *    round the rest timer (useBreath), so the two breathe together.
  * Never takes touches. Reduced motion keeps the glow and drops the movement.
  */
 export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paused: boolean }) {
@@ -33,13 +36,11 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
   const accent = toHex(useColor('accent'));
   const violet = toHex(useColor('violet'));
   const ripple = useSharedValue(0);
-  const breath = useSharedValue(0);
+  const breath = useBreath(tone === 'rest' && !paused);
 
   useEffect(() => {
     cancelAnimation(ripple);
-    cancelAnimation(breath);
     ripple.value = 0;
-    breath.value = 0;
     if (reduced || paused || !tone) return;
     if (tone === 'work') {
       // A slow, soft heartbeat: 1 s up, 1 s down on a sine curve so there's no sharp start or stop.
@@ -49,16 +50,8 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
         -1,
         false,
       );
-    } else {
-      // ~4 s in, ~4 s out.
-      const ease = Easing.inOut(Easing.sin);
-      breath.value = withRepeat(
-        withSequence(withTiming(1, { duration: 4000, easing: ease }), withTiming(0, { duration: 4000, easing: ease })),
-        -1,
-        false,
-      );
     }
-  }, [tone, paused, reduced, ripple, breath]);
+  }, [tone, paused, reduced, ripple]);
 
   // Pulse: the glow brightens and reaches a little higher, then settles back.
   const rippleStyle = useAnimatedStyle(() => ({
@@ -66,20 +59,20 @@ export function PhaseGlow({ tone, paused }: { tone: 'work' | 'rest' | null; paus
     transform: [{ scaleY: 0.9 + ripple.value * 0.15 }],
   }));
 
-  // Breathing: the whole glow grows taller and brighter, then settles back.
+  // Breathing: the whole glow grows much taller and brighter (from ~40 % to ~80 % of the screen), then deflates.
   const breathStyle = useAnimatedStyle(() => ({
-    opacity: 0.55 + breath.value * 0.45,
-    transform: [{ scaleY: 0.7 + breath.value * 0.6 }],
+    opacity: 0.5 + breath.value * 0.5,
+    transform: [{ scaleY: 0.66 + breath.value * 0.7 }],
   }));
 
   if (!tone) return null;
   const hex = tone === 'work' ? accent : violet;
-  const peak = tone === 'work' ? 0.12 : 0.16;
+  const peak = tone === 'work' ? 0.12 : 0.26;
 
   return (
     // Keyed by tone so work -> rest crossfades instead of popping.
     <Animated.View key={tone} entering={FadeIn.duration(600)} exiting={FadeOut.duration(400)} pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.glow, tone === 'rest' ? breathStyle : rippleStyle, { transformOrigin: 'bottom' }]}>
+      <Animated.View style={[styles.glow, tone === 'rest' ? [breathStyle, { height: '60%' }] : rippleStyle, { transformOrigin: 'bottom' }]}>
         {/* Many soft stops so the glow fades out with no visible edge. */}
         <LinearGradient
           colors={[withAlpha(hex, 0), withAlpha(hex, peak * 0.25), withAlpha(hex, peak * 0.6), withAlpha(hex, peak)]}
