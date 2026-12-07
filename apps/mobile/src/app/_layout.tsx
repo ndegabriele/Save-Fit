@@ -21,6 +21,7 @@ import { prepareAudioSession, preloadAudio } from '@/lib/feedback';
 import { AccountSync } from '@/lib/account-sync';
 import { ImportRunner } from '@/lib/import-runner';
 import { StreamResolver } from '@/components/workout/stream-resolver';
+import { StreamImportHost } from '@/components/import/stream-import-host';
 import { IS_EXPO_GO, ShareIntentHandler } from '@/lib/share-intent';
 import { resolveTheme } from '@/lib/palettes';
 import { useStore } from '@/lib/store';
@@ -108,6 +109,7 @@ export default function RootLayout() {
           <ShareIntentHandler />
           {/* Finds streamed posts' videos for our player; it sits under every screen. */}
           <StreamResolver />
+          <StreamImportHost />
           <StatusBar style={dark ? 'light' : 'dark'} />
           <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             <Stack.Screen name="(tabs)" />
