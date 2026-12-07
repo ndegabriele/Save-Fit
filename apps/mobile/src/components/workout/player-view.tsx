@@ -12,7 +12,6 @@ import { ProgressSquare } from '@/components/ui/progress-square';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { BreathHalo, Breathe, useBreath } from '@/components/workout/breath';
 import { DiscLabel } from '@/components/workout/disc-label';
 import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercise-tile';
 import { PhaseGlow } from '@/components/workout/phase-glow';
@@ -101,9 +100,6 @@ export function PlayerView({
   const isReps = step?.kind === 'work' && (step.mode === 'reps' || step.mode === 'distance');
   const big = step?.kind === 'work' ? discNumber(step) : { value: '', unit: '' };
   const isCountdown = p.phase === 'countdown';
-  // Rest breathes (Nick, 2026-12-07): the timer swells a little and a violet halo grows and brightens round it,
-  // ~4 s in and ~4 s out, in step with the glow at the bottom. Still while paused.
-  const breath = useBreath(isRest && !p.paused);
 
   const meta = step?.kind === 'work' ? [step.sets > 1 ? `Set ${step.set} of ${step.sets}` : null].filter(Boolean).join('  ·  ') : '';
 
@@ -119,8 +115,7 @@ export function PlayerView({
   // (Outside the pressable, which clips its overflow.)
   const timer = (size: number) => (
     <View style={{ width: size, height: size }}>
-      {isRest ? <BreathHalo size={size} breath={breath} square={small(size)} reach={small(size) ? 1.25 : 1.3} /> : null}
-      <Breathe breath={breath}>{timerBody(size)}</Breathe>
+      {timerBody(size)}
       {hasHowTo && !small(size) ? (
         // Same 56 pt height as the old pill; its right edge lines up with the elapsed-time pill in the header (20 pt from the edge).
         <View className="absolute top-0" style={{ right: -((paneW - size) / 2 - 20) }}>
