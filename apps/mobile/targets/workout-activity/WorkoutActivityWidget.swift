@@ -140,7 +140,7 @@ private struct BottomBar: View {
 
 // MARK: - Pieces
 
-/// The still from the coach's clip, or a dumbbell when there isn't one yet.
+/// The still from the coach's clip, or the Save Fit logo when there isn't one.
 private struct Thumb: View {
   let state: State
   let size: CGFloat
@@ -153,12 +153,10 @@ private struct Thumb: View {
           .resizable()
           .aspectRatio(contentMode: .fill)
       } else {
-        ZStack {
-          state.tint.opacity(0.18)
-          Image(systemName: state.phase == "rest" ? "pause.circle.fill" : "dumbbell.fill")
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(state.tint)
-        }
+        // No still yet (no clip, still loading, or dropped for size): the Save Fit logo tile.
+        Image("AppMark")
+          .resizable()
+          .aspectRatio(contentMode: .fill)
       }
     }
     .frame(width: size, height: size)
