@@ -25,6 +25,7 @@ import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { isStreamed } from '@/lib/stream';
 import { CATEGORY_BG } from '@/lib/theme';
 import type { Block, Workout } from '@/lib/types';
+import { useLayout } from '@/lib/layout';
 
 /**
  * The workout page's content (hero, numbers, equipment, each part with its moves, tips, history),
@@ -66,6 +67,10 @@ export function WorkoutPageContent({
   /** Tablet: side space either side of the centred column (useGutter). The carousels still run edge to edge. 0 on a phone. */
   gutter?: number;
 }) {
+  // Tablet upright (Nick, 2026-12-07): the coloured header runs the full width, its contents lined up with the column.
+  // Sideways it stays a card over the column. Phones never get here (gutter is 0).
+  const { landscape } = useLayout();
+  const heroFull = gutter > 0 && !landscape;
   const moves = exerciseCount(workout);
   const thumb = workoutThumbnail(workout);
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
@@ -74,7 +79,7 @@ export function WorkoutPageContent({
   return (
     <>
       {/* Hero */}
-      <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={gutter ? { paddingTop: top + 8, marginHorizontal: gutter } : { paddingTop: top + 8 }}>
+      <View className={cn('rounded-b-[36px] px-5 pb-6', CATEGORY_BG[workout.category])} style={gutter ? (heroFull ? { paddingTop: top + 8, paddingHorizontal: 20 + gutter } : { paddingTop: top + 8, marginHorizontal: gutter }) : { paddingTop: top + 8 }}>
         <View className="flex-row items-center justify-between">
           <RoundButton icon={ChevronLeft} label="Back" onPress={onBack} />
           <View className="flex-row gap-3">
