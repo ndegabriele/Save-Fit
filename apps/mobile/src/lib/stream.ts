@@ -888,7 +888,7 @@ const SEND = `var send = function (m) { try { window.ReactNativeWebView.postMess
 
 /** Our own page holding YouTube's official IFrame player, driven only through its documented API. */
 export function youtubePage(id: string, bare = false): string {
-  const vars = bare ? '{ playsinline: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, origin: location.origin }' : '{ playsinline: 1, mute: 1, controls: 1, rel: 0, origin: location.origin }';
+  const vars = bare ? '{ playsinline: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, cc_load_policy: 0, origin: location.origin }' : '{ playsinline: 1, mute: 1, controls: 1, rel: 0, origin: location.origin }';
   return `${PAGE_HEAD}<div id="p"></div><script>
 ${SEND}
 var player = null, clip = null, loop = false, last = 0;
@@ -897,8 +897,15 @@ window.onYouTubeIframeAPIReady = function () {
     videoId: ${JSON.stringify(id)}, width: '100%', height: '100%',
     playerVars: ${vars},
     events: {
-      onReady: function () { send({ type: 'ready', d: player.getDuration(), src: 'official' }); },
-      onStateChange: function (e) { send({ type: 'event', name: 'state ' + e.data, t: player.getCurrentTime(), d: player.getDuration() }); },
+      onReady: function () {
+        // A muted video on a phone turns YouTube's captions on by itself: a clip with no sound needs none.
+        if (${bare ? 'true' : 'false'}) { try { player.unloadModule('captions'); player.unloadModule('cc'); } catch (e) {} }
+        send({ type: 'ready', d: player.getDuration(), src: 'official' });
+      },
+      onStateChange: function (e) {
+        if (${bare ? 'true' : 'false'} && e.data === 1) { try { player.unloadModule('captions'); player.unloadModule('cc'); } catch (err) {} }
+        send({ type: 'event', name: 'state ' + e.data, t: player.getCurrentTime(), d: player.getDuration() });
+      },
       onError: function (e) { send({ type: 'error', message: 'YouTube error ' + e.data }); }
     }
   });
