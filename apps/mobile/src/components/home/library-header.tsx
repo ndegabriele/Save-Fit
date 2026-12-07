@@ -1,12 +1,11 @@
-import { ScrollView, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { ChoicePill } from '@/components/ui/choice';
-import { Icon } from '@/components/ui/icon';
-import { GridView, ListView, MoreHorizontal, Search, X } from '@/components/ui/icons';
+import { GridView, ListView, MoreHorizontal } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
+import { SearchField } from '@/components/ui/search-field';
 import { AppText } from '@/components/ui/text';
 import { InboxCard } from '@/components/workout/inbox-card';
 import { CATEGORY_LABEL } from '@/lib/format';
-import { useColor } from '@/lib/theme';
 import type { Category } from '@/lib/types';
 
 export type LibraryFilter = 'all' | 'favorites' | Category;
@@ -65,32 +64,6 @@ export function LibraryHeader({
         </ScrollView>
       ) : null}
       {inbox ? <InboxCard /> : null}
-    </View>
-  );
-}
-
-/** Search box above the filters: matches titles, coaches, types and exercise names. */
-function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const muted = useColor('muted');
-  const foreground = useColor('foreground');
-  return (
-    <View className="h-12 flex-row items-center gap-2 rounded-full bg-surface pl-4 pr-1 shadow-surface">
-      <View className="shrink-0">
-        <Icon icon={Search} size={20} color="muted" />
-      </View>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder="Search workouts"
-        placeholderTextColor={muted}
-        // outlineStyle: the web preview draws a focus box inside the pill otherwise.
-        style={{ flex: 1, minWidth: 0, color: foreground, fontSize: 16, height: 48, outlineStyle: 'none' } as object}
-        returnKeyType="search"
-        autoCorrect={false}
-        clearButtonMode="never"
-        accessibilityLabel="Search workouts"
-      />
-      {value ? <RoundButton icon={X} label="Clear search" tone="ghost" size={40} feedback="select" onPress={() => onChange('')} /> : null}
     </View>
   );
 }
