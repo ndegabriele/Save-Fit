@@ -321,10 +321,12 @@ export function PlayerView({
           <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1" front poster={exercise?.still ?? cover} />
         </View>
         <View style={{ width: paneW, paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
-          {glow}
           {header}
           <View className="flex-1 flex-row">{controlsPage}</View>
         </View>
+        {/* The rest/work glow spans the whole screen, over the bottom of the video too (Nick, 2026-12-07).
+              Last, so it sits on top of the opaque video; it never takes touches. */}
+        {glow}
       </View>
     );
   }
