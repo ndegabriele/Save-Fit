@@ -292,10 +292,9 @@ export function PlayerView({
     </View>
   );
 
-  return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
-      {/* The countdown before a timed move carries on in the rest colour, so rest → get ready reads as one stretch. */}
-      <PhaseGlow tone={isRest || isCountdown ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />
+  const glow = <PhaseGlow tone={isRest || isCountdown ? 'rest' : step?.kind === 'work' && p.phase === 'running' ? 'work' : null} paused={p.paused} />;
+  const header = (
+    <>
       {/* Top bar */}
       <View className="flex-row items-center justify-between px-5">
         <RoundButton icon={X} label="End workout" tone="ghost" size={48} onPress={onEnd} />
@@ -310,20 +309,37 @@ export function PlayerView({
 
       {/* Rounds of the current part: one segment per round, filling as you go. */}
       <RoundsBar steps={p.steps} index={p.index} />
+    </>
+  );
+
+  // Tablet in landscape with a video (Nick, 2026-12-07): the coach's clip fills the whole left side, edge to
+  // edge and top to bottom; the header, rounds and controls make up the column on the right.
+  if (wide && video) {
+    return (
+      <View className="flex-1 flex-row bg-background">
+        <View className="flex-1 overflow-hidden bg-black">
+          <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1" front poster={exercise?.still ?? cover} />
+        </View>
+        <View style={{ width: paneW, paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
+          {glow}
+          {header}
+          <View className="flex-1 flex-row">{controlsPage}</View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
+      {/* The countdown before a timed move carries on in the rest colour, so rest → get ready reads as one stretch. */}
+      {glow}
+      {header}
 
       {/* Two views of the same exercise, swipe between them. Controls work the same in both. */}
 
       {wide ? (
-        <View className={cn('flex-1 flex-row', !video && 'justify-center')}>
-          {video ? (
-            <View className="flex-1 py-3 pl-5">
-              <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
-              </View>
-            </View>
-          ) : null}
-          {controlsPage}
-        </View>
+        // Wide without a video (with one, see above): the controls as a centred column.
+        <View className="flex-1 flex-row justify-center">{controlsPage}</View>
       ) : (
         <ScrollView
           ref={pager}
