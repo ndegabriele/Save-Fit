@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Media } from './media.ts';
+import { stillForClaude, type Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
@@ -100,7 +100,7 @@ export function logCost(calls: Call[], label: string): number {
   return cost;
 }
 
-const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
+export const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
 
 /** The video call: what the workout is. How to do each exercise comes from the library (see coach()). */
 export const SYSTEM_PROMPT = `You are an elite coach across every kind of training: strength & conditioning, bodybuilding, HIIT and CrossFit-style conditioning, running, rowing and cycling, yoga, Pilates, mobility and stretching, calisthenics, kettlebells and combat sports. You turn social-media workout posts (Instagram reels, TikToks, Shorts, Facebook videos) into clear, structured workouts that someone can follow on their phone with a timer. First recognise which style the post is, then keep its structure faithfully; the same post must always come out the same way, whichever platform it came from.
@@ -114,6 +114,7 @@ How to structure it:
 - perSide = true only when the move is done on one side for all its reps/time and then repeated on the other side ("10 each leg", "30s per side"), with reps/time per side. Alternating and side-to-side moves (alternating lunges, side-to-side hops, Russian twists, halos going both ways, skaters) are perSide = false, with the total count.
 - Never put a side in an exercise name (no "(Left)", "Right", "- L"): the app shows the side itself. When the video shows the left side and then the right as separate parts, write ONE exercise with perSide = true.
 - Use the creator's numbers exactly when stated. When something is missing, choose sensible coaching defaults (e.g. 40s work / 20s rest for HIIT, 3 x 10-12 with 60s rest for hypertrophy, 30-45s holds for stretches) and add a short line to "assumptions" saying what you guessed, so the user can check it.
+- Rest is never an exercise: never add a move called "Rest" (or "Break", "Recover"). Rest goes in restSec after a set or restBetweenRoundsSec after a round.
 - Name exercises with their standard, specific names including the equipment ("Dumbbell Romanian Deadlift", not "RDL" or "Deadlift"). The name is used to look up how-to steps, so it must say exactly which movement it is.
 - Set clipStartSec/clipEndSec to the part of the video that shows ONLY that exercise. The clip loops on the user's screen while they do the move, so it must never include the end of the previous move, a transition or the start of the next one. Each frame is labelled with the shot it belongs to:
   - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
@@ -158,7 +159,7 @@ type Client = Anthropic;
  * the schema in the system prompt and is asked once for a fix if it doesn't match.
  * The system prompt is cached, so imports close together pay a tenth for it.
  */
-async function askJson<S extends z.ZodType>(
+export async function askJson<S extends z.ZodType>(
   client: Client,
   opts: { model: string; system: string; content: Anthropic.Beta.BetaContentBlockParam[]; schema: S; effort: 'low' | 'medium' | 'high'; maxTokens: number; serverFallback: boolean },
   calls: Call[],
@@ -290,7 +291,7 @@ export async function convertToWorkout(
   content.push({ type: 'text', text: meta || 'No caption available.' });
 
   for (const frame of media.frames) {
-    const data = (await readFile(path.join(dir, frame.file))).toString('base64');
+    const data = await stillForClaude(path.join(dir, frame.file));
     content.push({ type: 'text', text: `Frame at ${frame.t}s${shotLabel(frame.t, media)}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
   }
