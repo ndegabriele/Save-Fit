@@ -124,6 +124,33 @@ export function pickStills<F extends { t: number }>(frames: F[], cuts: number[],
 }
 
 /**
+ * Drops stills that show the same picture as the one Claude already gets: a coach doing 10 reps in one
+ * shot makes 10 near-identical stills a second apart. Keeps the first still of every shot, then a still
+ * only when the picture has changed by more than `threshold` since the last one kept (mean difference of
+ * tiny grey thumbnails, 0..1), or when `maxGap` seconds have passed without one, so a slow change is never
+ * missed. `sig` is that thumbnail's grey bytes (same size for every still).
+ * Being tested (Dec 8, scripts/stills-test.ts) before imports use it.
+ */
+export function dropRepeats<F extends { t: number; sig: Uint8Array }>(frames: F[], cuts: number[], threshold = 0.05, maxGap = 4): F[] {
+  const shotOf = (t: number) => cuts.filter((c) => c <= t).length;
+  const kept: F[] = [];
+  for (const f of [...frames].sort((a, b) => a.t - b.t)) {
+    const last = kept[kept.length - 1];
+    if (!last || shotOf(f.t) !== shotOf(last.t) || f.t - last.t >= maxGap || pictureChange(last.sig, f.sig) > threshold) kept.push(f);
+  }
+  return kept;
+}
+
+/** Mean absolute difference of two grey thumbnails, 0 (same) to 1. */
+export function pictureChange(a: Uint8Array, b: Uint8Array): number {
+  const n = Math.min(a.length, b.length);
+  if (!n) return 1;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.abs(a[i]! - b[i]!);
+  return sum / n / 255;
+}
+
+/**
  * `max` times for a video whose shots want more stills than that: the middle of every shot first, so each
  * shot is seen, then the rest spread evenly over the whole video. Shrinking every shot's share instead
  * (frameTimes) dropped a 40 s reel cut every 3 s to one still per shot, 14 of a budget of 24. More shots

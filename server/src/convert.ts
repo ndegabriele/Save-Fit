@@ -100,7 +100,7 @@ export function logCost(calls: Call[], label: string): number {
   return cost;
 }
 
-const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
+export const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
 
 /** The video call: what the workout is. How to do each exercise comes from the library (see coach()). */
 export const SYSTEM_PROMPT = `You are an elite coach across every kind of training: strength & conditioning, bodybuilding, HIIT and CrossFit-style conditioning, running, rowing and cycling, yoga, Pilates, mobility and stretching, calisthenics, kettlebells and combat sports. You turn social-media workout posts (Instagram reels, TikToks, Shorts, Facebook videos) into clear, structured workouts that someone can follow on their phone with a timer. First recognise which style the post is, then keep its structure faithfully; the same post must always come out the same way, whichever platform it came from.
@@ -158,7 +158,7 @@ type Client = Anthropic;
  * the schema in the system prompt and is asked once for a fix if it doesn't match.
  * The system prompt is cached, so imports close together pay a tenth for it.
  */
-async function askJson<S extends z.ZodType>(
+export async function askJson<S extends z.ZodType>(
   client: Client,
   opts: { model: string; system: string; content: Anthropic.Beta.BetaContentBlockParam[]; schema: S; effort: 'low' | 'medium' | 'high'; maxTokens: number; serverFallback: boolean },
   calls: Call[],
