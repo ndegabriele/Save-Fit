@@ -237,6 +237,35 @@ function run(cmd: string, args: string[], timeoutMs = 120_000): Promise<{ code: 
   });
 }
 
+/**
+ * Width of the video stills Claude sees. 448 px costs about a quarter fewer tokens than 512 and gave the
+ * same workouts in a side-by-side test of 15 reels (Dec 8, scripts/stills-test.ts); 384 px changed
+ * rounds on some. On-screen text is read (OCR) from the full-size still before this, so it loses nothing.
+ */
+const CLAUDE_STILL_WIDTH = Number(process.env.CLAUDE_STILL_WIDTH || 448);
+
+/** A video still as Claude gets it: at most CLAUDE_STILL_WIDTH wide, as base64 JPEG. Falls back to the file as is. */
+export async function stillForClaude(file: string): Promise<string> {
+  const original = () => readFile(file).then((b) => b.toString('base64'));
+  if (!(CLAUDE_STILL_WIDTH > 0)) return original();
+  return new Promise((resolve) => {
+    const child = spawn('ffmpeg', ['-loglevel', 'error', '-i', file, '-vf', `scale='min(iw,${CLAUDE_STILL_WIDTH})':-2`, '-q:v', '5', '-f', 'image2', '-c:v', 'mjpeg', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const out: Buffer[] = [];
+    const timer = setTimeout(() => child.kill('SIGKILL'), 15_000);
+    child.stdout.on('data', (d: Buffer) => out.push(d));
+    child.on('error', () => {
+      clearTimeout(timer);
+      void original().then(resolve);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const jpeg = Buffer.concat(out);
+      if (code === 0 && jpeg.length) resolve(jpeg.toString('base64'));
+      else void original().then(resolve);
+    });
+  });
+}
+
 /** Downloads the post with yt-dlp; falls back to Open Graph tags (caption + thumbnail) if that fails. */
 export async function fetchMedia(url: string, dir: string, onStage: (s: 'fetching' | 'watching') => void): Promise<Media> {
   await assertPublicUrl(url);

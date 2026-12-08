@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Media } from './media.ts';
+import { stillForClaude, type Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
@@ -291,7 +291,7 @@ export async function convertToWorkout(
   content.push({ type: 'text', text: meta || 'No caption available.' });
 
   for (const frame of media.frames) {
-    const data = (await readFile(path.join(dir, frame.file))).toString('base64');
+    const data = await stillForClaude(path.join(dir, frame.file));
     content.push({ type: 'text', text: `Frame at ${frame.t}s${shotLabel(frame.t, media)}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
   }
