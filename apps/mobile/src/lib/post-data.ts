@@ -12,6 +12,8 @@ export type PostItem = {
   image: string | null;
   /** A video's own address, a plain MP4 our player can stream, when the data names it. */
   video?: string | null;
+  /** Every address the data names for that video, the likeliest to play on a phone first (`video` is the first). */
+  videos?: string[];
   /** A video's length in seconds. */
   d?: number | null;
   w?: number | null;
@@ -152,15 +154,68 @@ function bestImage(c: Obj): string | null {
   return str(c.display_url) ?? str(resources[resources.length - 1]?.src) ?? str(c.thumbnail_src) ?? str(c.thumbnail_url);
 }
 
+/** base64url text → text, or null. No runtime imports here, so decoded by hand. */
+function fromBase64(b64: string): string | null {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const clean = b64.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const ch of clean) {
+    const v = abc.indexOf(ch);
+    if (v < 0) return null;
+    value = (value << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode((value >> bits) & 0xff);
+    }
+  }
+  return out;
+}
+
+/**
+ * How Instagram encoded a video, from its address's `efg` (base64 JSON with a "vencode_tag", e.g.
+ * "xpv_progressive.INSTAGRAM.CAROUSEL_ITEM.C3.720.dash_baseline_1_v1"), or null.
+ */
+export function videoTag(address: string): string | null {
+  const efg = /[?&]efg=([^&#]+)/.exec(address)?.[1];
+  if (!efg) return null;
+  let text: string | null = null;
+  try {
+    text = fromBase64(decodeURIComponent(efg));
+  } catch {
+    return null;
+  }
+  return text ? (/"vencode_tag"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? null) : null;
+}
+
+/** Lower plays on more phones: plain H.264 first, VP9 and AV1 (which many iPhones can't play) last. */
+export function videoRank(address: string): number {
+  const tag = (videoTag(address) ?? '').toLowerCase();
+  if (/vp9|av1/.test(tag)) return 3;
+  if (/baseline|progressive|h264|avc/.test(tag)) return 0;
+  return 1;
+}
+
+/** A video's addresses, deduplicated, the likeliest to play first. */
+function videoAddresses(c: Obj): string[] {
+  const all = [...list(c.video_versions).map((v) => str(obj(v)?.url)), str(c.video_url)].filter((u): u is string => !!u);
+  const unique = [...new Set(all)];
+  return unique.map((u, i) => ({ u, i, r: videoRank(u) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.u);
+}
+
 const isVideoMedia = (c: Obj) => c.media_type === 2 || c.is_video === true || list(c.video_versions).length > 0 || !!str(c.video_url);
 
 function itemOf(c: Obj): PostItem {
   const video = isVideoMedia(c);
   const size = obj(c.dimensions);
+  const addresses = video ? videoAddresses(c) : [];
   return {
     kind: video ? 'video' : 'photo',
     image: bestImage(c),
-    video: video ? (str(obj(list(c.video_versions)[0])?.url) ?? str(c.video_url)) : null,
+    video: addresses[0] ?? null,
+    ...(addresses.length > 1 ? { videos: addresses } : {}),
     d: num(c.video_duration),
     w: num(c.original_width) ?? num(size?.width),
     h: num(c.original_height) ?? num(size?.height),

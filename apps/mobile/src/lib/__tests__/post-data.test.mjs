@@ -299,3 +299,17 @@ test('a page’s storyboard spec is read with the rest of the video’s details'
   assert.equal(page.storyboard.height, 160);
   assert.equal(page.storyboard.url, 'https://i.ytimg.com/sb/x/storyboard3_L1/M$M.jpg?sqp=a&sigh=rs$B');
 });
+
+test('a carousel video’s addresses: plain H.264 before VP9/AV1, every one kept to try in turn', async () => {
+  const { videoTag, videoRank } = await import('../post-data.ts');
+  const efg = (tag) => Buffer.from(JSON.stringify({ vencode_tag: tag })).toString('base64url');
+  const vp9 = `https://scontent.cdninstagram.com/v/a.mp4?efg=${efg('xpv_progressive.INSTAGRAM.CAROUSEL_ITEM.C3.720.vp9_basic')}&oe=1`;
+  const h264 = `https://scontent.cdninstagram.com/v/b.mp4?efg=${efg('xpv_progressive.INSTAGRAM.CAROUSEL_ITEM.C3.720.dash_baseline_1_v1')}&oe=1`;
+  assert.equal(videoTag(h264), 'xpv_progressive.INSTAGRAM.CAROUSEL_ITEM.C3.720.dash_baseline_1_v1');
+  assert.equal(videoTag('https://x/no-tag.mp4'), null);
+  assert.ok(videoRank(h264) < videoRank(vp9));
+  const media = { code: 'ABC', carousel_media: [{ media_type: 2, video_versions: [{ url: vp9 }, { url: h264 }, { url: vp9 }], image_versions2: { candidates: [{ url: 'https://x/c.jpg', width: 640 }] } }] };
+  const post = postFromJson([media], 'ABC');
+  assert.equal(post.items[0].video, h264);
+  assert.deepEqual(post.items[0].videos, [h264, vp9]);
+});

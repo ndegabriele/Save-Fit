@@ -248,7 +248,7 @@ async function readInstagram(link: string): Promise<Read> {
 /** A carousel or photo post: its videos read one after another, its photos as photos. */
 async function readCarousel(url: string, data: PostData, caption: string | null, handle: string | null, avatar: string | null): Promise<Read> {
   const items = data.items ?? [];
-  let videos = items.flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video }] : []));
+  let videos: { item: number; uri: string; alts?: string[] }[] = items.flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video, alts: it.videos?.slice(1) }] : []));
   // A carousel whose data names no video addresses: the page in the background finds them.
   if (!videos.length && items.some((i) => i.kind === 'video')) {
     const found = await findAddress(url, true).catch(() => null);
@@ -261,7 +261,9 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
   const photos = await readPhotos(photoUrls);
   const first = items[0]?.image;
   const cover = first ? await keepPicture(first, 'covers', 720).catch(() => null) : null;
-  const addresses = items.map((it) => (it.kind === 'video' ? (it.video ?? null) : null));
+  // Each video plays from the address it opened from here.
+  const addresses = items.map((it, i) => (it.kind === 'video' ? (read?.opened.get(i) ?? it.video ?? null) : null));
+  const firstOpened = addresses.find((a): a is string => !!a);
   return {
     url,
     caption,
@@ -276,7 +278,7 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
     avatar,
     items: kinds,
     oneVideo: false,
-    found: videos[0] ? () => useStreamAddresses.getState().found(url, videos[0]!.uri, addresses) : undefined,
+    found: firstOpened ? () => useStreamAddresses.getState().found(url, firstOpened, addresses) : undefined,
   };
 }
 

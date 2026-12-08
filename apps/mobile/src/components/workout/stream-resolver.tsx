@@ -158,6 +158,8 @@ function Finder({ post, asking, carousel, tries }: { post: string; asking: boole
 
     if (m.type === 'ready' && m.src === 'url' && m.url) found(post, m.url);
     else if (m.type === 'ready' && m.src === 'blob') again(post, 'This site only plays the video inside its own page.');
+    // Instagram's embed page wouldn't start by itself: its post page, which usually does, before asking the person.
+    else if (m.type === 'needs-tap' && code && tries < 2 && !asking) again(post, 'Its embed page wouldn’t start the video by itself.');
     else if ((m.type === 'consent' && m.showing) || m.type === 'needs-tap') ask(post);
     else if (m.type === 'login' || (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url))) void fromEmbed();
   };

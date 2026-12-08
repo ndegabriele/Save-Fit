@@ -1,4 +1,6 @@
 import { createVideoPlayer, type VideoPlayer, type VideoThumbnail } from 'expo-video';
+import { videoTag } from './post-data';
+import { askVideo } from './post-info';
 import { streamFrameTimes, streamMarkTimes } from './stream';
 
 /**
@@ -64,7 +66,11 @@ export async function openVideo(uri: string, timeoutMs = 20_000, headers?: Recor
 const landed = (still: VideoThumbnail) => (Number.isFinite(still.actualTime) ? still.actualTime : still.requestedTime);
 
 /** `headers`: what our player sends with its requests (a TikTok's visitor cookie). */
-export type ItemVideo = { item: number; uri: string; headers?: Record<string, string> };
+/** `alts`: other addresses of the same video, tried in turn when `uri` won't open. */
+export type ItemVideo = { item: number; uri: string; alts?: string[]; headers?: Record<string, string> };
+
+/** Longest a carousel's video gets to open: they open side by side, so a bad one never holds up the rest for long. */
+const ITEM_OPEN_MS = 12_000;
 
 export type CarouselRead = {
   /** Stills and marks as JPEG files, with their times along the videos played one after another. */
@@ -77,6 +83,8 @@ export type CarouselRead = {
   total: number;
   /** A bigger still of the first video, for the workout's cover, when asked for. */
   cover: string | null;
+  /** The address each video opened from, by item (an alternative when the first wouldn't). */
+  opened: Map<number, string>;
 };
 
 /**
@@ -95,20 +103,36 @@ export async function readItemVideos(
   const marks: CarouselRead['marks'] = [];
   try {
     let total = 0;
-    for (const v of videos) {
-      try {
-        const player = await openVideo(v.uri, undefined, v.headers);
-        const d = player.duration;
-        if (!(d > 0)) {
-          player.release();
-          log(`Video ${v.item + 1} of the post has no length: left out`);
-          continue;
+    const opened = new Map<number, string>();
+    // Side by side: one video that won't open costs seconds, not seconds times the videos.
+    const tried = await Promise.all(
+      videos.map(async (v) => {
+        const single = videos.length === 1;
+        for (const uri of [v.uri, ...(v.alts ?? [])]) {
+          try {
+            const player = await openVideo(uri, single ? undefined : ITEM_OPEN_MS, v.headers);
+            if (!(player.duration > 0)) {
+              player.release();
+              log(`Video ${v.item + 1} of the post has no length: left out`);
+              return null;
+            }
+            if (uri !== v.uri) log(`Video ${v.item + 1} of the post opened from another of its addresses (${videoTag(uri) ?? 'no encoding named'})`);
+            return { v, uri, player };
+          } catch (e) {
+            const answer = await askVideo(uri, v.headers ?? {});
+            log(`Video ${v.item + 1} of the post didn’t open: ${(e as Error).message} (its address answers ${answer.line}; encoding ${videoTag(uri) ?? 'not named'})`);
+          }
         }
-        open.push({ item: v.item, player, d, start: total });
-        total += d;
-      } catch (e) {
-        log(`Video ${v.item + 1} of the post didn’t open: ${(e as Error).message}`);
-      }
+        return null;
+      }),
+    );
+    // In the post's order, as if they played one after another.
+    for (const t of tried) {
+      if (!t) continue;
+      const d = t.player.duration;
+      open.push({ item: t.v.item, player: t.player, d, start: total });
+      opened.set(t.v.item, t.uri);
+      total += d;
     }
     /** Which video a time along them is in, and the time in that video. */
     const place = (t: number) => {
@@ -157,6 +181,7 @@ export async function readItemVideos(
       starts: open.slice(1).map((o) => Math.round(o.start * 1000) / 1000),
       total,
       cover,
+      opened,
     };
   } finally {
     for (const o of open) o.player.release();

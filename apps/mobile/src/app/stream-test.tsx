@@ -325,7 +325,7 @@ export default function StreamTestScreen() {
     held.current = true;
     if (source?.driver === 'generic') page.current?.send({ type: 'hold' });
     setAsk(null);
-    add(tiktok ? 'A photo post: it’s imported from its caption and photos' : `This post is ${describePost(post).split(',')[0]}: it’s imported from its caption and photos`);
+    add(tiktok ? 'A photo post: it’s imported from its caption and photos' : `This post is ${describePost(post).replace(/, (no )?coach picture.*$/, '')}: Save as workout reads its videos one by one, and its photos`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoPost]);
 
@@ -1101,13 +1101,16 @@ export default function StreamTestScreen() {
       let kinds: SourceItem[] | null = !ofPictures ? null : tiktok ? shots.map(() => ({ kind: 'photo' })) : items;
       let itemStarts: number[] = [];
       let photoUrls = shots;
-      const videos = !tiktok && ofPictures ? (post?.items ?? []).flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video }] : [])) : [];
+      const videos = !tiktok && ofPictures ? (post?.items ?? []).flatMap((it, i) => (it.kind === 'video' && it.video ? [{ item: i, uri: it.video, alts: it.videos?.slice(1) }] : [])) : [];
+      /** Each carousel video's address that opened here, for the workout to play. */
+      let openedItems: Map<number, string> | null = null;
       if (ofPictures) {
         if (!shots.length) throw new Error('The post’s photos aren’t known yet: wait a moment and try again');
         if (videos.length && post?.items) {
           setSaving('Reading the carousel’s videos…');
           const began = Date.now();
           const read = await readItemVideos(videos, jpeg, add, MARK_BUDGET_MS);
+          openedItems = read.opened;
           frames.push(...read.frames);
           marks.push(...read.marks);
           itemStarts = read.starts;
@@ -1252,7 +1255,11 @@ export default function StreamTestScreen() {
       // A TikTok our player played: the same address and cookie, kept in memory only like any TikTok's.
       const tried = cookieTry.current;
       if (tiktok && !ofPictures && ownReady && tried && ownUrlRef.current === tried.address) useTikTokVideos.getState().found(postUrl, tried.address, tiktokVideoHeaders(tried.cookie));
-      if (videos[0] && post?.items) useStreamAddresses.getState().found(postUrl, videos[0].uri, post.items.map((it) => (it.kind === 'video' ? (it.video ?? null) : null)));
+      if (videos[0] && post?.items) {
+        const addresses = post.items.map((it, i) => (it.kind === 'video' ? (openedItems?.get(i) ?? it.video ?? null) : null));
+        const firstOpened = addresses.find((a): a is string => !!a);
+        if (firstOpened) useStreamAddresses.getState().found(postUrl, firstOpened, addresses);
+      }
       router.replace({ pathname: '/import', params: { workout: workoutId } });
     } catch (e) {
       dropFile(cover);
