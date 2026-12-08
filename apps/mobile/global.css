@@ -134,26 +134,26 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(87% 0.108 305);
-      --cat-strength-ink: oklch(55% 0.16 305);
-      --cat-hiit: oklch(86.5% 0.121 40);
-      --cat-hiit-ink: oklch(54% 0.17 40);
-      --cat-cardio: oklch(90.5% 0.13 95);
-      --cat-cardio-ink: oklch(57% 0.12 85);
-      --cat-mobility: oklch(88.5% 0.108 160);
-      --cat-mobility-ink: oklch(56% 0.12 160);
-      --cat-core: oklch(87.5% 0.095 235);
-      --cat-core-ink: oklch(56% 0.13 235);
-      --cat-mixed: oklch(88% 0.1 355);
-      --cat-mixed-ink: oklch(56% 0.17 355);
+      --cat-strength: oklch(82.8% 0.086 255);
+      --cat-strength-ink: oklch(54% 0.176 255);
+      --cat-hiit: oklch(82.8% 0.096 30);
+      --cat-hiit-ink: oklch(54% 0.21 30);
+      --cat-cardio: oklch(87.6% 0.148 88);
+      --cat-cardio-ink: oklch(54% 0.11 88);
+      --cat-mobility: oklch(90% 0.15 165);
+      --cat-mobility-ink: oklch(54% 0.112 165);
+      --cat-core: oklch(83.2% 0.136 215);
+      --cat-core-ink: oklch(54% 0.094 215);
+      --cat-mixed: oklch(82.8% 0.096 295);
+      --cat-mixed-ink: oklch(54% 0.21 295);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(87% 0.108 305);
-      --cat-hiit-glow: oklch(86.5% 0.121 40);
-      --cat-cardio-glow: oklch(90.5% 0.13 95);
-      --cat-mobility-glow: oklch(88.5% 0.108 160);
-      --cat-core-glow: oklch(87.5% 0.095 235);
-      --cat-mixed-glow: oklch(88% 0.1 355);
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 30);
+      --cat-cardio-glow: oklch(86% 0.168 88);
+      --cat-mobility-glow: oklch(86% 0.18 165);
+      --cat-core-glow: oklch(83.2% 0.136 215);
+      --cat-mixed-glow: oklch(72.7% 0.158 295);
     }
 
     @variant dark {
@@ -223,26 +223,26 @@
       --veil-soft: oklch(100% 0 0 / 10%);
       --chart-bar: oklch(92.5% 0.225 124);
 
-      --cat-strength: oklch(30% 0.095 305);
-      --cat-strength-ink: oklch(72% 0.14 305);
-      --cat-hiit: oklch(30% 0.095 40);
-      --cat-hiit-ink: oklch(74% 0.15 40);
-      --cat-cardio: oklch(31% 0.085 95);
-      --cat-cardio-ink: oklch(84% 0.15 95);
-      --cat-mobility: oklch(30% 0.075 160);
-      --cat-mobility-ink: oklch(78% 0.13 160);
-      --cat-core: oklch(30% 0.075 235);
-      --cat-core-ink: oklch(74% 0.12 235);
-      --cat-mixed: oklch(30% 0.095 355);
-      --cat-mixed-ink: oklch(80% 0.14 355);
+      --cat-strength: oklch(30% 0.098 255);
+      --cat-strength-ink: oklch(72% 0.148 255);
+      --cat-hiit: oklch(30% 0.12 30);
+      --cat-hiit-ink: oklch(72.7% 0.168 30);
+      --cat-cardio: oklch(30% 0.06 88);
+      --cat-cardio-ink: oklch(86% 0.168 88);
+      --cat-mobility: oklch(30% 0.062 165);
+      --cat-mobility-ink: oklch(86% 0.18 165);
+      --cat-core: oklch(30% 0.052 215);
+      --cat-core-ink: oklch(83.2% 0.136 215);
+      --cat-mixed: oklch(30% 0.13 295);
+      --cat-mixed-ink: oklch(72.7% 0.158 295);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(72% 0.14 305);
-      --cat-hiit-glow: oklch(74% 0.15 40);
-      --cat-cardio-glow: oklch(84% 0.15 95);
-      --cat-mobility-glow: oklch(78% 0.13 160);
-      --cat-core-glow: oklch(74% 0.12 235);
-      --cat-mixed-glow: oklch(80% 0.14 355);
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 30);
+      --cat-cardio-glow: oklch(86% 0.168 88);
+      --cat-mobility-glow: oklch(86% 0.18 165);
+      --cat-core-glow: oklch(83.2% 0.136 215);
+      --cat-mixed-glow: oklch(72.7% 0.158 295);
     }
 
     /* Bone: warm off-white paper, espresso ink, clay secondary. */
@@ -316,26 +316,26 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(87.5% 0.061 60);
-      --cat-strength-ink: oklch(52% 0.08 60);
-      --cat-hiit: oklch(87.5% 0.095 35);
-      --cat-hiit-ink: oklch(52% 0.13 35);
-      --cat-cardio: oklch(88% 0.095 85);
-      --cat-cardio-ink: oklch(52% 0.11 85);
-      --cat-mobility: oklch(88% 0.088 105);
-      --cat-mobility-ink: oklch(52% 0.1 105);
-      --cat-core: oklch(87.5% 0.068 235);
-      --cat-core-ink: oklch(52% 0.09 235);
-      --cat-mixed: oklch(87.5% 0.074 340);
-      --cat-mixed-ink: oklch(52% 0.1 340);
+      --cat-strength: oklch(82% 0.096 245);
+      --cat-strength-ink: oklch(54% 0.136 245);
+      --cat-hiit: oklch(82.8% 0.098 38);
+      --cat-hiit-ink: oklch(54% 0.176 38);
+      --cat-cardio: oklch(85.2% 0.15 82);
+      --cat-cardio-ink: oklch(54% 0.11 82);
+      --cat-mobility: oklch(90% 0.15 122);
+      --cat-mobility-ink: oklch(54% 0.13 122);
+      --cat-core: oklch(90% 0.15 195);
+      --cat-core-ink: oklch(54% 0.092 195);
+      --cat-mixed: oklch(82% 0.096 290);
+      --cat-mixed-ink: oklch(54% 0.21 290);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(87.5% 0.061 60);
-      --cat-hiit-glow: oklch(87.5% 0.095 35);
-      --cat-cardio-glow: oklch(88% 0.095 85);
-      --cat-mobility-glow: oklch(88% 0.088 105);
-      --cat-core-glow: oklch(87.5% 0.068 235);
-      --cat-mixed-glow: oklch(87.5% 0.074 340);
+      --cat-strength-glow: oklch(72% 0.156 245);
+      --cat-hiit-glow: oklch(72% 0.178 38);
+      --cat-cardio-glow: oklch(83.2% 0.17 82);
+      --cat-mobility-glow: oklch(86% 0.2 122);
+      --cat-core-glow: oklch(86% 0.146 195);
+      --cat-mixed-glow: oklch(72% 0.156 290);
     }
 
     /* Bone, dark: roasted brown-charcoal with bone text. */
@@ -406,26 +406,26 @@
       --veil-soft: oklch(100% 0 0 / 10%);
       --chart-bar: oklch(92.5% 0.225 124);
 
-      --cat-strength: oklch(28% 0.058 60);
-      --cat-strength-ink: oklch(74% 0.07 60);
-      --cat-hiit: oklch(28% 0.08 35);
-      --cat-hiit-ink: oklch(74% 0.12 35);
-      --cat-cardio: oklch(28% 0.08 85);
-      --cat-cardio-ink: oklch(74% 0.11 85);
-      --cat-mobility: oklch(28% 0.075 105);
-      --cat-mobility-ink: oklch(74% 0.09 105);
-      --cat-core: oklch(28% 0.064 235);
-      --cat-core-ink: oklch(74% 0.08 235);
-      --cat-mixed: oklch(28% 0.069 340);
-      --cat-mixed-ink: oklch(74% 0.09 340);
+      --cat-strength: oklch(30% 0.074 245);
+      --cat-strength-ink: oklch(72% 0.156 245);
+      --cat-hiit: oklch(30% 0.098 38);
+      --cat-hiit-ink: oklch(72% 0.178 38);
+      --cat-cardio: oklch(30% 0.062 82);
+      --cat-cardio-ink: oklch(83.2% 0.17 82);
+      --cat-mobility: oklch(30% 0.072 122);
+      --cat-mobility-ink: oklch(86% 0.2 122);
+      --cat-core: oklch(30% 0.05 195);
+      --cat-core-ink: oklch(86% 0.146 195);
+      --cat-mixed: oklch(30% 0.13 290);
+      --cat-mixed-ink: oklch(72% 0.156 290);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(74% 0.07 60);
-      --cat-hiit-glow: oklch(74% 0.12 35);
-      --cat-cardio-glow: oklch(74% 0.11 85);
-      --cat-mobility-glow: oklch(74% 0.09 105);
-      --cat-core-glow: oklch(74% 0.08 235);
-      --cat-mixed-glow: oklch(74% 0.09 340);
+      --cat-strength-glow: oklch(72% 0.156 245);
+      --cat-hiit-glow: oklch(72% 0.178 38);
+      --cat-cardio-glow: oklch(83.2% 0.17 82);
+      --cat-mobility-glow: oklch(86% 0.2 122);
+      --cat-core-glow: oklch(86% 0.146 195);
+      --cat-mixed-glow: oklch(72% 0.156 290);
     }
 
     /* Mouse: soft mouse grey with a clear blue. */
@@ -499,26 +499,26 @@
       --chart-bar: oklch(52% 0.15 124);
 
       /* Category pastels (card fills) and inks (big numbers / text on them). */
-      --cat-strength: oklch(86% 0.088 255);
-      --cat-strength-ink: oklch(52% 0.13 255);
-      --cat-hiit: oklch(86% 0.088 25);
-      --cat-hiit-ink: oklch(52% 0.13 25);
-      --cat-cardio: oklch(86% 0.088 210);
-      --cat-cardio-ink: oklch(52% 0.13 210);
-      --cat-mobility: oklch(86% 0.088 80);
-      --cat-mobility-ink: oklch(52% 0.13 80);
-      --cat-core: oklch(86% 0.088 290);
-      --cat-core-ink: oklch(52% 0.13 290);
-      --cat-mixed: oklch(86% 0.088 150);
-      --cat-mixed-ink: oklch(52% 0.13 150);
+      --cat-strength: oklch(82.8% 0.086 258);
+      --cat-strength-ink: oklch(54% 0.2 258);
+      --cat-hiit: oklch(82.4% 0.098 25);
+      --cat-hiit-ink: oklch(54% 0.21 25);
+      --cat-cardio: oklch(86% 0.146 205);
+      --cat-cardio-ink: oklch(54% 0.092 205);
+      --cat-mobility: oklch(86.4% 0.148 85);
+      --cat-mobility-ink: oklch(54% 0.11 85);
+      --cat-core: oklch(82% 0.098 292);
+      --cat-core-ink: oklch(54% 0.21 292);
+      --cat-mixed: oklch(90% 0.15 150);
+      --cat-mixed-ink: oklch(54% 0.148 150);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(86% 0.088 255);
-      --cat-hiit-glow: oklch(86% 0.088 25);
-      --cat-cardio-glow: oklch(86% 0.088 210);
-      --cat-mobility-glow: oklch(86% 0.088 80);
-      --cat-core-glow: oklch(86% 0.088 290);
-      --cat-mixed-glow: oklch(86% 0.088 150);
+      --cat-strength-glow: oklch(72% 0.146 258);
+      --cat-hiit-glow: oklch(72.7% 0.168 25);
+      --cat-cardio-glow: oklch(86% 0.146 205);
+      --cat-mobility-glow: oklch(84.6% 0.17 85);
+      --cat-core-glow: oklch(72% 0.158 292);
+      --cat-mixed-glow: oklch(86% 0.2 150);
     }
 
     /* Mouse, dark: blue-grey slate with a brighter blue. */
@@ -589,26 +589,26 @@
       --veil-soft: oklch(100% 0 0 / 10%);
       --chart-bar: oklch(92.5% 0.225 124);
 
-      --cat-strength: oklch(28% 0.07 255);
-      --cat-strength-ink: oklch(74% 0.11 255);
-      --cat-hiit: oklch(28% 0.07 25);
-      --cat-hiit-ink: oklch(74% 0.11 25);
-      --cat-cardio: oklch(28% 0.07 210);
-      --cat-cardio-ink: oklch(74% 0.11 210);
-      --cat-mobility: oklch(28% 0.07 80);
-      --cat-mobility-ink: oklch(74% 0.11 80);
-      --cat-core: oklch(28% 0.07 290);
-      --cat-core-ink: oklch(74% 0.11 290);
-      --cat-mixed: oklch(28% 0.07 150);
-      --cat-mixed-ink: oklch(74% 0.11 150);
+      --cat-strength: oklch(30% 0.11 258);
+      --cat-strength-ink: oklch(72% 0.146 258);
+      --cat-hiit: oklch(30% 0.122 25);
+      --cat-hiit-ink: oklch(72.7% 0.168 25);
+      --cat-cardio: oklch(30% 0.05 205);
+      --cat-cardio-ink: oklch(86% 0.146 205);
+      --cat-mobility: oklch(30% 0.06 85);
+      --cat-mobility-ink: oklch(84.6% 0.17 85);
+      --cat-core: oklch(30% 0.13 292);
+      --cat-core-ink: oklch(72% 0.158 292);
+      --cat-mixed: oklch(30% 0.082 150);
+      --cat-mixed-ink: oklch(86% 0.2 150);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(74% 0.11 255);
-      --cat-hiit-glow: oklch(74% 0.11 25);
-      --cat-cardio-glow: oklch(74% 0.11 210);
-      --cat-mobility-glow: oklch(74% 0.11 80);
-      --cat-core-glow: oklch(74% 0.11 290);
-      --cat-mixed-glow: oklch(74% 0.11 150);
+      --cat-strength-glow: oklch(72% 0.146 258);
+      --cat-hiit-glow: oklch(72.7% 0.168 25);
+      --cat-cardio-glow: oklch(86% 0.146 205);
+      --cat-mobility-glow: oklch(84.6% 0.17 85);
+      --cat-core-glow: oklch(72% 0.158 292);
+      --cat-mixed-glow: oklch(86% 0.2 150);
     }
 
     /* Obsidian (dim): smoky volcanic glass. Still dark, a little lifted. */
@@ -679,26 +679,26 @@
       --veil-soft: oklch(100% 0 0 / 10%);
       --chart-bar: oklch(92.5% 0.225 124);
 
-      --cat-strength: oklch(33% 0.095 12);
-      --cat-strength-ink: oklch(78% 0.14 12);
-      --cat-hiit: oklch(33% 0.095 70);
-      --cat-hiit-ink: oklch(78% 0.14 70);
-      --cat-cardio: oklch(33% 0.095 160);
-      --cat-cardio-ink: oklch(78% 0.14 160);
-      --cat-mobility: oklch(33% 0.095 255);
-      --cat-mobility-ink: oklch(78% 0.14 255);
-      --cat-core: oklch(33% 0.095 305);
-      --cat-core-ink: oklch(78% 0.14 305);
-      --cat-mixed: oklch(33% 0.095 195);
-      --cat-mixed-ink: oklch(78% 0.14 195);
+      --cat-strength: oklch(33% 0.13 262);
+      --cat-strength-ink: oklch(73.4% 0.136 262);
+      --cat-hiit: oklch(33% 0.13 27);
+      --cat-hiit-ink: oklch(72.7% 0.168 27);
+      --cat-cardio: oklch(33% 0.078 58);
+      --cat-cardio-ink: oklch(74.8% 0.178 58);
+      --cat-mobility: oklch(33% 0.104 145);
+      --cat-mobility-ink: oklch(86% 0.2 145);
+      --cat-core: oklch(33% 0.056 205);
+      --cat-core-ink: oklch(86% 0.146 205);
+      --cat-mixed: oklch(33% 0.068 100);
+      --cat-mixed-ink: oklch(86% 0.178 100);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(78% 0.14 12);
-      --cat-hiit-glow: oklch(78% 0.14 70);
-      --cat-cardio-glow: oklch(78% 0.14 160);
-      --cat-mobility-glow: oklch(78% 0.14 255);
-      --cat-core-glow: oklch(78% 0.14 305);
-      --cat-mixed-glow: oklch(78% 0.14 195);
+      --cat-strength-glow: oklch(73.4% 0.136 262);
+      --cat-hiit-glow: oklch(72.7% 0.168 27);
+      --cat-cardio-glow: oklch(74.8% 0.178 58);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(86% 0.178 100);
     }
 
     /* Obsidian, dark: near-black for OLED. */
@@ -769,26 +769,26 @@
       --veil-soft: oklch(100% 0 0 / 10%);
       --chart-bar: oklch(92.5% 0.225 124);
 
-      --cat-strength: oklch(21% 0.085 12);
-      --cat-strength-ink: oklch(74% 0.15 12);
-      --cat-hiit: oklch(21% 0.085 70);
-      --cat-hiit-ink: oklch(74% 0.15 70);
-      --cat-cardio: oklch(21% 0.085 160);
-      --cat-cardio-ink: oklch(74% 0.15 160);
-      --cat-mobility: oklch(21% 0.085 255);
-      --cat-mobility-ink: oklch(74% 0.15 255);
-      --cat-core: oklch(21% 0.085 305);
-      --cat-core-ink: oklch(74% 0.15 305);
-      --cat-mixed: oklch(21% 0.085 195);
-      --cat-mixed-ink: oklch(74% 0.15 195);
+      --cat-strength: oklch(22% 0.102 262);
+      --cat-strength-ink: oklch(73.4% 0.136 262);
+      --cat-hiit: oklch(22% 0.09 27);
+      --cat-hiit-ink: oklch(72.7% 0.168 27);
+      --cat-cardio: oklch(22% 0.052 58);
+      --cat-cardio-ink: oklch(74.8% 0.178 58);
+      --cat-mobility: oklch(22% 0.068 145);
+      --cat-mobility-ink: oklch(86% 0.2 145);
+      --cat-core: oklch(22% 0.036 205);
+      --cat-core-ink: oklch(86% 0.146 205);
+      --cat-mixed: oklch(22% 0.046 100);
+      --cat-mixed-ink: oklch(86% 0.178 100);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: oklch(74% 0.15 12);
-      --cat-hiit-glow: oklch(74% 0.15 70);
-      --cat-cardio-glow: oklch(74% 0.15 160);
-      --cat-mobility-glow: oklch(74% 0.15 255);
-      --cat-core-glow: oklch(74% 0.15 305);
-      --cat-mixed-glow: oklch(74% 0.15 195);
+      --cat-strength-glow: oklch(73.4% 0.136 262);
+      --cat-hiit-glow: oklch(72.7% 0.168 27);
+      --cat-cardio-glow: oklch(74.8% 0.178 58);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(86% 0.178 100);
     }
 
     /* Galactic, light: Cloud Dancer paper, Tetsu-Kon ink, Intergalactic blue, lime accent. */
@@ -860,26 +860,26 @@
       --chart-bar: #273287;
 
       /* Category cards from the palette: violet, blues, lime. */
-      --cat-strength: #D6B4FC;
-      --cat-strength-ink: #4A1F8C;
-      --cat-hiit: #BFC7F3;
-      --cat-hiit-ink: #273287;
-      --cat-cardio: oklch(92.5% 0.225 124);
-      --cat-cardio-ink: oklch(40% 0.12 124);
-      --cat-mobility: oklch(94% 0.1 124);
-      --cat-mobility-ink: oklch(45% 0.12 124);
-      --cat-core: #D3DDE7;
-      --cat-core-ink: #273287;
-      --cat-mixed: #EADCFD;
-      --cat-mixed-ink: #5A2E99;
+      --cat-strength: oklch(82% 0.106 300);
+      --cat-strength-ink: oklch(54% 0.21 300);
+      --cat-hiit: oklch(82.4% 0.116 350);
+      --cat-hiit-ink: oklch(54% 0.21 350);
+      --cat-cardio: oklch(90% 0.15 124);
+      --cat-cardio-ink: oklch(54% 0.134 124);
+      --cat-mobility: oklch(90% 0.15 168);
+      --cat-mobility-ink: oklch(54% 0.108 168);
+      --cat-core: oklch(82.4% 0.086 268);
+      --cat-core-ink: oklch(54% 0.21 268);
+      --cat-mixed: oklch(82.8% 0.146 322);
+      --cat-mixed-ink: oklch(54% 0.21 322);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: #D6B4FC;
-      --cat-hiit-glow: #BFC7F3;
-      --cat-cardio-glow: oklch(92.5% 0.225 124);
-      --cat-mobility-glow: oklch(94% 0.1 124);
-      --cat-core-glow: #D3DDE7;
-      --cat-mixed-glow: #EADCFD;
+      --cat-strength-glow: oklch(72.7% 0.166 300);
+      --cat-hiit-glow: oklch(72.7% 0.2 350);
+      --cat-cardio-glow: oklch(86% 0.2 124);
+      --cat-mobility-glow: oklch(86% 0.174 168);
+      --cat-core-glow: oklch(73.4% 0.136 268);
+      --cat-mixed-glow: oklch(76.9% 0.2 322);
     }
 
     /* Galactic, dark: Tetsu-Kon Blue page, Intergalactic cards, Light Violet and lime. */
@@ -951,26 +951,26 @@
       --chart-bar: oklch(92.5% 0.225 124);
 
       /* Category cards: deep violet, blue and olive with palette inks. */
-      --cat-strength: #2B1E64;
-      --cat-strength-ink: #D6B4FC;
-      --cat-hiit: #1C2470;
-      --cat-hiit-ink: #C4CCF5;
-      --cat-cardio: oklch(34% 0.09 124);
-      --cat-cardio-ink: oklch(92.5% 0.225 124);
-      --cat-mobility: #1D2638;
-      --cat-mobility-ink: #D3DDE7;
-      --cat-core: #18206A;
-      --cat-core-ink: #D3DDE7;
-      --cat-mixed: #341E60;
-      --cat-mixed-ink: #EADCFD;
+      --cat-strength: oklch(30% 0.13 300);
+      --cat-strength-ink: oklch(72.7% 0.166 300);
+      --cat-hiit: oklch(30% 0.124 350);
+      --cat-hiit-ink: oklch(72.7% 0.2 350);
+      --cat-cardio: oklch(30% 0.074 124);
+      --cat-cardio-ink: oklch(86% 0.2 124);
+      --cat-mobility: oklch(30% 0.06 168);
+      --cat-mobility-ink: oklch(86% 0.174 168);
+      --cat-core: oklch(30% 0.13 268);
+      --cat-core-ink: oklch(73.4% 0.136 268);
+      --cat-mixed: oklch(30% 0.13 322);
+      --cat-mixed-ink: oklch(76.9% 0.2 322);
 
       /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
-      --cat-strength-glow: #D6B4FC;
-      --cat-hiit-glow: #C4CCF5;
-      --cat-cardio-glow: oklch(92.5% 0.225 124);
-      --cat-mobility-glow: oklch(94% 0.1 124);
-      --cat-core-glow: #D3DDE7;
-      --cat-mixed-glow: #EADCFD;
+      --cat-strength-glow: oklch(72.7% 0.166 300);
+      --cat-hiit-glow: oklch(72.7% 0.2 350);
+      --cat-cardio-glow: oklch(86% 0.2 124);
+      --cat-mobility-glow: oklch(86% 0.174 168);
+      --cat-core-glow: oklch(73.4% 0.136 268);
+      --cat-mixed-glow: oklch(76.9% 0.2 322);
     }
   }
 }
