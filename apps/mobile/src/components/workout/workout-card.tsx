@@ -14,7 +14,7 @@ import { mediaUrl, STAGE_COPY, type ImportStage } from '@/lib/api';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
-import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK } from '@/lib/theme';
+import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK, CATEGORY_TINT, CATEGORY_TINT_INK } from '@/lib/theme';
 import { isStreamed } from '@/lib/stream';
 import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
@@ -79,11 +79,9 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
                 <Pill
                   label={CATEGORY_LABEL[workout.category]}
                   inverted={Boolean(media)}
-                  className={media ? 'bg-black/35' : undefined}
+                  className={media ? CATEGORY_TINT[workout.category] : CATEGORY_TINT_INK[workout.category]}
                   labelClassName={media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category]}
                 />
-                {/* Plays from the original post: nothing of the video is kept. */}
-                {isStreamed(workout) ? <Pill label="Stream" inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} /> : null}
               </View>
               <AppText variant="display" numberOfLines={3} className={cn(media && 'text-white')}>
                 {workout.title}

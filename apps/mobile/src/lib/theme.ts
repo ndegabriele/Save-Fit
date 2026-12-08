@@ -35,6 +35,26 @@ export const CATEGORY_GLOW: Record<Category, string> = {
   mixed: 'text-cat-mixed-glow',
 };
 
+/** Category tag fill on a video tile: a light wash of the tile's text colour over the dark scrim. */
+export const CATEGORY_TINT: Record<Category, string> = {
+  strength: 'bg-cat-strength-glow/20',
+  hiit: 'bg-cat-hiit-glow/20',
+  cardio: 'bg-cat-cardio-glow/20',
+  mobility: 'bg-cat-mobility-glow/20',
+  core: 'bg-cat-core-glow/20',
+  mixed: 'bg-cat-mixed-glow/20',
+};
+
+/** Category tag fill on a coloured tile (no picture). */
+export const CATEGORY_TINT_INK: Record<Category, string> = {
+  strength: 'bg-cat-strength-ink/15',
+  hiit: 'bg-cat-hiit-ink/15',
+  cardio: 'bg-cat-cardio-ink/15',
+  mobility: 'bg-cat-mobility-ink/15',
+  core: 'bg-cat-core-ink/15',
+  mixed: 'bg-cat-mixed-ink/15',
+};
+
 /** Strokes in a darker shade of the tile, matching its icons. */
 export const CATEGORY_BORDER: Record<Category, string> = {
   strength: 'border-cat-strength-ink',
