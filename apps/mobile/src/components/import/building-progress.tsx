@@ -11,11 +11,13 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { EquipmentIcon } from '@/components/ui/equipment-icon';
 import { Icon } from '@/components/ui/icon';
-import { Check, Info } from '@/components/ui/icons';
+import { Check } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage } from '@/lib/api';
-import { DURATION, EASE_IN_OUT, EASE_OUT } from '@/lib/motion';
+import { EQUIPMENT_ICONS } from '@/lib/equipment-icons';
+import { EASE_IN_OUT } from '@/lib/motion';
 
 /** How the workout comes in: a downloaded link, a streamed post (the phone sends stills) or the user's own video. */
 export type BuildKind = 'link' | 'stream' | 'own';
@@ -48,39 +50,82 @@ const PHRASES: Record<BuildKind, Partial<Record<ImportStage, string[]>>> = {
   },
 };
 
-/** A new line every so often: slow enough to read, quick enough to feel busy. */
-const LINE_EVERY = 1700;
-const LINE_H = 28;
-/** Lines on screen at once: the newest, and two older ones fading as they rise. */
-const VISIBLE = 3;
-const SLOT_OPACITY = [1, 0.42, 0.16] as const;
-
 /**
- * The import at work: a big "Building workout" title with a sheen sweeping through it, status
- * lines rolling in below, then the card. When it's ready only the title and the card stay.
- * Shared by the Save a workout screen and the intro, so both show exactly the same thing.
+ * The import at work, centred on the screen: a theme-coloured circle with the equipment icons
+ * sliding through it, "Preparing your workout" under it with a slow sheen, and status lines rolling
+ * in below. When it's ready the circle shows a tick, the lines fold away and only the circle and
+ * the title stay. Every movement eases in and out (Nick, Dec 8). Shared by the Save a workout
+ * screen and the intro, so both show exactly the same thing.
  */
 export function BuildingProgress({ stage, kind = 'link' }: { stage: ImportStage; kind?: BuildKind }) {
   const done = stage === 'done';
   return (
-    <View className="gap-6">
-      <View className="gap-3">
-        <SheenTitle text={done ? 'Workout ready' : 'Building workout'} active={!done} />
+    <View className="w-full items-center gap-8">
+      <EquipmentCircle done={done} />
+      <View className="w-full items-center gap-3">
+        <SheenTitle text={done ? 'Workout ready' : 'Preparing your workout'} active={!done} />
         <RollingLines stage={stage} kind={kind} />
       </View>
-      <BuildNote done={done} />
     </View>
   );
 }
 
-/** Under the title: it's safe to leave while it works; where it went once it's ready. */
-function BuildNote({ done }: { done: boolean }) {
+/* ------------------------------------------------------------------ */
+/* Circle of equipment                                                 */
+/* ------------------------------------------------------------------ */
+
+const CIRCLE = 136;
+const ICON = 64;
+/** Every drawn piece of equipment (not the generic one), in the app's own order. */
+const ICONS = Object.keys(EQUIPMENT_ICONS).filter((k) => k !== 'Other');
+const ICON_HOLD = 1400;
+const ICON_SLIDE = 800;
+
+function EquipmentCircle({ done }: { done: boolean }) {
+  const reduceMotion = useReducedMotion();
+  const [index, setIndex] = useState(0);
+  const x = useSharedValue(0);
+  const tick = useSharedValue(0);
+
+  // One icon at a time: it holds, then the strip slides on to the next.
+  useEffect(() => {
+    if (done) return;
+    const t = setInterval(() => setIndex((i) => i + 1), ICON_HOLD + ICON_SLIDE);
+    return () => clearInterval(t);
+  }, [done]);
+
+  useEffect(() => {
+    const at = index % ICONS.length;
+    if (reduceMotion) {
+      x.value = -at * CIRCLE;
+      return;
+    }
+    // The strip ends with the first icon again, so the loop jumps back to the start unseen.
+    const target = at === 0 && index > 0 ? ICONS.length : at;
+    x.value = withTiming(-target * CIRCLE, { duration: ICON_SLIDE, easing: EASE_IN_OUT }, (finished) => {
+      if (finished && target === ICONS.length) x.value = 0;
+    });
+  }, [index, reduceMotion, x]);
+
+  useEffect(() => {
+    tick.value = withTiming(done ? 1 : 0, { duration: 600, easing: EASE_IN_OUT });
+  }, [done, tick]);
+
+  const stripA = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], opacity: 1 - tick.value }));
+  const tickA = useAnimatedStyle(() => ({ opacity: tick.value, transform: [{ scale: 0.84 + tick.value * 0.16 }] }));
+
   return (
-    <View className="flex-row items-center gap-3 rounded-[22px] bg-surface px-4 py-4 shadow-surface">
-      <Icon icon={done ? Check : Info} size={20} color={done ? 'foreground' : 'muted'} />
-      <AppText variant="body" className="min-w-0 flex-1 text-muted">
-        {done ? 'It’s in your library too.' : 'You can close this. It’ll be in your library in about a minute.'}
-      </AppText>
+    <View className="items-center justify-center overflow-hidden rounded-full bg-violet" style={{ width: CIRCLE, height: CIRCLE }}>
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, height: CIRCLE, flexDirection: 'row' }, stripA]}>
+        {[...ICONS, ICONS[0]!].map((name, i) => (
+          <View key={`${name}-${i}`} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>
+            <EquipmentIcon name={name} size={ICON} color="violet-foreground" />
+          </View>
+        ))}
+      </Animated.View>
+      <Animated.View style={tickA} pointerEvents="none">
+        <Icon icon={Check} size={56} color="violet-foreground" />
+      </Animated.View>
     </View>
   );
 }
@@ -89,17 +134,17 @@ function BuildNote({ done }: { done: boolean }) {
 /* Title with a sheen                                                  */
 /* ------------------------------------------------------------------ */
 
-/** The sheen's bands, widest and faintest first, so the light has soft edges without a mask. */
-const WIDEST = 160;
+/** The sheen's bands, widest and faintest first, so the light has soft edges without a mask. Kept faint: a glint, not a flash. */
+const WIDEST = 200;
 const BANDS = [
-  { width: WIDEST, opacity: 0.18 },
-  { width: 120, opacity: 0.3 },
-  { width: 84, opacity: 0.45 },
-  { width: 52, opacity: 0.65 },
-  { width: 24, opacity: 1 },
+  { width: WIDEST, opacity: 0.12 },
+  { width: 152, opacity: 0.18 },
+  { width: 104, opacity: 0.24 },
+  { width: 60, opacity: 0.32 },
+  { width: 24, opacity: 0.4 },
 ];
-const SWEEP_MS = 1500;
-const SWEEP_PAUSE = 450;
+const SWEEP_MS = 3200;
+const SWEEP_PAUSE = 1800;
 
 function SheenTitle({ text, active }: { text: string; active: boolean }) {
   const reduceMotion = useReducedMotion();
@@ -112,12 +157,12 @@ function SheenTitle({ text, active }: { text: string; active: boolean }) {
       cancelAnimation(p);
       cancelAnimation(glow);
       p.value = 0;
-      glow.value = withTiming(1, { duration: DURATION.base, easing: EASE_OUT });
+      glow.value = withTiming(1, { duration: 400, easing: EASE_IN_OUT });
       return;
     }
     if (reduceMotion) {
       // No travel: the title breathes instead.
-      glow.value = withRepeat(withTiming(0.55, { duration: 1100, easing: EASE_IN_OUT }), -1, true);
+      glow.value = withRepeat(withTiming(0.7, { duration: 1600, easing: EASE_IN_OUT }), -1, true);
       return;
     }
     p.value = 0;
@@ -130,9 +175,11 @@ function SheenTitle({ text, active }: { text: string; active: boolean }) {
   const baseA = useAnimatedStyle(() => ({ opacity: glow.value }));
 
   return (
-    <View onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessibilityRole="header" accessibilityLabel={text}>
+    <View className="w-full" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessibilityRole="header" accessibilityLabel={text}>
       <Animated.View style={baseA}>
-        <AppText variant="hero">{text}</AppText>
+        <AppText variant="display" className="text-center">
+          {text}
+        </AppText>
       </Animated.View>
       {active && !reduceMotion && size.w > 0
         ? BANDS.map((b) => <SheenBand key={b.width} p={p} band={b.width} opacity={b.opacity} w={size.w} h={size.h} text={text} />)
@@ -141,7 +188,7 @@ function SheenTitle({ text, active }: { text: string; active: boolean }) {
   );
 }
 
-/** One window of the sheen: a strip that slides across, showing the title in the bright colour inside it. */
+/** One window of the sheen: a strip that slides across, showing the title in the theme colour inside it. */
 function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; band: number; opacity: number; w: number; h: number; text: string }) {
   // The window's left edge, from fully off the left to fully off the right.
   const left = (v: number) => {
@@ -153,7 +200,7 @@ function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; b
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, width: band, height: h, overflow: 'hidden', opacity }, windowA]}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: w }, textA]}>
-        <AppText variant="hero" className="text-violet" importantForAccessibility="no" accessibilityElementsHidden>
+        <AppText variant="display" className="text-center text-violet" importantForAccessibility="no" accessibilityElementsHidden>
           {text}
         </AppText>
       </Animated.View>
@@ -164,6 +211,14 @@ function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; b
 /* ------------------------------------------------------------------ */
 /* Rolling status lines                                                */
 /* ------------------------------------------------------------------ */
+
+/** A new line every so often: slow enough to read without hurry. */
+const LINE_EVERY = 2600;
+const LINE_MOVE = 900;
+const LINE_H = 28;
+/** Lines on screen at once: the newest, and the one before it fading as it rises. */
+const VISIBLE = 2;
+const SLOT_OPACITY = [1, 0.35] as const;
 
 type Line = { id: number; text: string };
 
@@ -189,17 +244,17 @@ function RollingLines({ stage, kind }: { stage: ImportStage; kind: BuildKind }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, kind, done]);
 
-  // The box grows a line at a time (no empty gap under the title at the start), and folds away
-  // when it's ready, leaving the title and the card.
-  const rows = done ? 0 : Math.min(lines.length, VISIBLE);
-  const height = useSharedValue(0);
+  // Always two rows tall while it works, so the centred stack never shifts; folds away when it's ready.
+  const height = useSharedValue(VISIBLE * LINE_H);
+  const fade = useSharedValue(1);
   useEffect(() => {
-    height.value = withTiming(rows * LINE_H, { duration: done ? DURATION.slow : 520, easing: EASE_OUT });
-  }, [rows, done, height]);
-  const boxA = useAnimatedStyle(() => ({ height: height.value, opacity: done ? withTiming(0, { duration: DURATION.slow }) : 1 }));
+    height.value = withTiming(done ? 0 : VISIBLE * LINE_H, { duration: 600, easing: EASE_IN_OUT });
+    fade.value = withTiming(done ? 0 : 1, { duration: 400, easing: EASE_IN_OUT });
+  }, [done, height, fade]);
+  const boxA = useAnimatedStyle(() => ({ height: height.value, opacity: fade.value }));
 
   return (
-    <Animated.View style={[{ overflow: 'hidden' }, boxA]} accessibilityLiveRegion="polite">
+    <Animated.View style={[{ overflow: 'hidden', alignSelf: 'stretch' }, boxA]} accessibilityLiveRegion="polite">
       {lines.map((l, i) => (
         <RollingLine key={l.id} text={l.text} slot={lines.length - 1 - i} />
       ))}
@@ -207,24 +262,24 @@ function RollingLines({ stage, kind }: { stage: ImportStage; kind: BuildKind }) 
   );
 }
 
-/** One status line. Slot 0 is the newest, at the bottom; older ones rise and fade, the fourth leaves. */
+/** One status line. Slot 0 is the newest, at the bottom; the one before rises and fades, the next leaves. */
 function RollingLine({ text, slot }: { text: string; slot: number }) {
   const reduceMotion = useReducedMotion();
   // Arrives from one line below the bottom slot.
   const pos = useSharedValue(reduceMotion ? slot : -1);
   useEffect(() => {
     // Reduced motion: lines swap places without travelling, the fade still shows the change.
-    pos.value = reduceMotion ? slot : withTiming(slot, { duration: 520, easing: EASE_OUT });
+    pos.value = reduceMotion ? slot : withTiming(slot, { duration: LINE_MOVE, easing: EASE_IN_OUT });
   }, [slot, pos, reduceMotion]);
   const a = useAnimatedStyle(() => {
     // Anchored to the bottom of the box: slot 0 sits on it, a new line starts one row below.
     const y = -pos.value * LINE_H;
-    const opacity = interpolate(pos.value, [-1, 0, 1, 2, 3], [0, SLOT_OPACITY[0], SLOT_OPACITY[1], SLOT_OPACITY[2], 0], 'clamp');
+    const opacity = interpolate(pos.value, [-1, 0, 1, 2], [0, SLOT_OPACITY[0], SLOT_OPACITY[1], 0], 'clamp');
     return { opacity, transform: [{ translateY: y }] };
   });
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: LINE_H, justifyContent: 'center' }, a]}>
-      <AppText variant="body" className={slot === 0 ? 'text-foreground' : 'text-muted'} numberOfLines={1}>
+      <AppText variant="body" className="text-center text-muted" numberOfLines={1}>
         {text}
         {slot === 0 ? '…' : ''}
       </AppText>

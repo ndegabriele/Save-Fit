@@ -350,7 +350,7 @@ export function SaveSlide({ active, w, h, demo }: SlideProps) {
                   onTips={noop}
                 />
               </Animated.View>
-              <Animated.View className="absolute inset-0 gap-6 px-5 pt-3" style={progA}>
+              <Animated.View className="absolute inset-0 justify-center px-5 pb-24" style={progA}>
                 {reached > 0 ? <BuildingProgress stage={doneCount >= STAGES.length ? 'done' : (STAGES[reached - 1] ?? 'queued')} /> : null}
               </Animated.View>
             </View>

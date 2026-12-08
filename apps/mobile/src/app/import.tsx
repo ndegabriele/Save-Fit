@@ -131,10 +131,17 @@ export default function ImportScreen() {
 
   return (
     <Screen top={false} className="pt-8">
-      <ModalHeader
-        title="Save a workout"
-        action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />}
-      />
+      {workoutId ? (
+        // While it prepares: no title up top, the centre of the screen says it all.
+        <View className="flex-row justify-end px-5 pb-3">
+          <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
+        </View>
+      ) : (
+        <ModalHeader
+          title="Save a workout"
+          action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />}
+        />
+      )}
 
       {workoutId ? (
         <Progress
@@ -230,25 +237,35 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
   // Ready: the lines fold away, "Workout ready" sits for a beat, then the review screen opens.
   useEffect(() => {
     if (stage !== 'done') return;
-    const t = setTimeout(onDone, 1300);
+    const t = setTimeout(onDone, 1800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
 
   return (
-    // Scrolls rather than squeezing, so the title keeps its space when the buttons appear.
-    <ScrollView contentContainerClassName="grow gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
-      {stage === 'failed' ? (
-        <View className="gap-2">
-          <AppText variant="display">That didn’t work</AppText>
-          <AppText variant="body" className="text-muted">
-            {workout?.error ?? 'Something went wrong.'}
+    // Scrolls rather than squeezing; the stack sits in the middle of the space above the buttons.
+    <ScrollView contentContainerClassName="grow px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
+      <View className="flex-1 justify-center py-6">
+        {stage === 'failed' ? (
+          <View className="items-center gap-2">
+            <AppText variant="display" className="text-center">
+              That didn’t work
+            </AppText>
+            <AppText variant="body" className="text-center text-muted">
+              {workout?.error ?? 'Something went wrong.'}
+            </AppText>
+          </View>
+        ) : (
+          <BuildingProgress stage={stage} kind={kind} />
+        )}
+      </View>
+      <View className="gap-3 pt-4">
+        {/* Small and plain, like the allowance line over Save workout. */}
+        {stage === 'failed' ? null : (
+          <AppText variant="label" className="text-center text-muted">
+            {stage === 'done' ? 'It’s in your library too.' : 'You can close this while your workout saves.'}
           </AppText>
-        </View>
-      ) : (
-        <BuildingProgress stage={stage} kind={kind} />
-      )}
-      <View className="mt-auto gap-3 pt-4">
+        )}
         {stage === 'done' ? <ActionButton label="Open workout" onPress={onDone} /> : null}
         <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
       </View>
