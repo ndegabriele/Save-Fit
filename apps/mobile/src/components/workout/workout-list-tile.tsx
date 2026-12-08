@@ -7,7 +7,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
 import { workoutMinutes } from '@/lib/sequence';
-import { isStreamed } from '@/lib/stream';
+import { CATEGORY_INK, CATEGORY_TINT_INK } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { Thumb, workoutThumbnail } from './thumb';
@@ -29,7 +29,7 @@ export interface WorkoutListTileProps {
 }
 
 /**
- * One workout in a list: 64 px picture, title on up to two lines, then type · minutes · coach,
+ * One workout in a list: 64 px picture, title on up to two lines, then the category tag and minutes · coach,
  * and a 44 px control on the right. Home's list view and Merge use this same tile.
  */
 export function WorkoutListTile({
@@ -44,7 +44,7 @@ export function WorkoutListTile({
   accessibilityState,
 }: WorkoutListTileProps) {
   const coach = workout.creators.length ? creatorLine(workout.creators) : null;
-  const meta = [CATEGORY_LABEL[workout.category], `${workoutMinutes(workout)} min`, coach].filter(Boolean).join(' · ');
+  const meta = [`${workoutMinutes(workout)} min`, coach].filter(Boolean).join(' · ');
 
   return (
     // The control sits beside the tappable area, not inside it (a button can't hold another button).
@@ -65,7 +65,12 @@ export function WorkoutListTile({
             </AppText>
             <View className="flex-row items-center gap-1">
               {showFavorite && workout.favorite ? <Icon icon={Heart} size={16} color="danger" /> : null}
-              {isStreamed(workout) ? <Pill label="Stream" className="py-0" /> : null}
+              {/* The category as a coloured tag, like the big tiles (no Stream tag here either). */}
+              <Pill
+                label={CATEGORY_LABEL[workout.category]}
+                className={cn('py-0', CATEGORY_TINT_INK[workout.category])}
+                labelClassName={CATEGORY_INK[workout.category]}
+              />
               <AppText variant="caption" className="shrink text-foreground/75" numberOfLines={1}>
                 {meta}
               </AppText>
