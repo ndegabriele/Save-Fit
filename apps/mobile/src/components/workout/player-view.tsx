@@ -312,21 +312,24 @@ export function PlayerView({
     </>
   );
 
-  // Tablet in landscape with a video (Nick, 2026-12-07): the coach's clip fills the whole left side, edge to
-  // edge and top to bottom; the header, rounds and controls make up the column on the right.
+  // Tablet in landscape with a video (Nick, 2026-12-07/08): the coach's clip fills the left side, top to bottom
+  // in a rounded container; the header, rounds and controls make up the column on the right.
   if (wide && video) {
     return (
       <View className="flex-1 flex-row bg-background">
-        <View className="flex-1 overflow-hidden bg-black">
-          <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1" front poster={exercise?.still ?? cover} />
+        {/* The rest/work glow and its breathing run across the whole screen, behind the video and the
+              workout alike (Nick, 2026-12-08): first, so everything else sits on top of it. */}
+        {glow}
+        {/* The video in its own rounded container, inset a little from the screen's edges so it reads as one. */}
+        <View className="flex-1 pl-5" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
+          <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
+            <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
+          </View>
         </View>
         <View style={{ width: paneW, paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
           {header}
           <View className="flex-1 flex-row">{controlsPage}</View>
         </View>
-        {/* The rest/work glow spans the whole screen, over the bottom of the video too (Nick, 2026-12-07).
-              Last, so it sits on top of the opaque video; it never takes touches. */}
-        {glow}
       </View>
     );
   }
