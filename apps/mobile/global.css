@@ -819,22 +819,22 @@
       --radius-md: 8px;
       --radius-xl: 20px;
 
-      --background: #17184B;
+      --background: #0A0B2C;
       --foreground: #F0EEE9;
 
-      --surface: #1F2163;
+      --surface: #12144A;
       --surface-foreground: var(--foreground);
-      --surface-secondary: #273287;
+      --surface-secondary: #191D5E;
       --surface-secondary-foreground: var(--foreground);
-      --surface-tertiary: #303C96;
+      --surface-tertiary: #212770;
       --surface-tertiary-foreground: var(--foreground);
 
-      --overlay: #1F2163;
+      --overlay: #12144A;
       --overlay-foreground: var(--foreground);
 
       --muted: #B6BCDB;
 
-      --default: #273287;
+      --default: #191D5E;
       --default-foreground: var(--foreground);
 
       --accent: oklch(92.5% 0.225 124);
@@ -843,27 +843,27 @@
       --lime: oklch(92.5% 0.225 124);
       --lime-foreground: oklch(19% 0.04 124);
       --violet: #D6B4FC;
-      --violet-foreground: #17184B;
-      --violet-soft: #3C2F7C;
+      --violet-foreground: #0A0B2C;
+      --violet-soft: #2B2163;
 
       --success: oklch(78% 0.19 155);
-      --success-foreground: #17184B;
+      --success-foreground: #0A0B2C;
       --warning: oklch(84% 0.15 80);
-      --warning-foreground: #17184B;
+      --warning-foreground: #0A0B2C;
       --danger: oklch(65% 0.22 22);
       --danger-foreground: oklch(99% 0 0);
 
-      --segment: #34419C;
+      --segment: #262D7A;
       --segment-foreground: var(--foreground);
-      --border: #2A2D70;
-      --separator: #363A88;
+      --border: #1B1E55;
+      --separator: #272B6B;
       --focus: var(--violet);
       --link: var(--violet);
       /* Form fields: filled, with a visible stroke and a readable placeholder. */
-      --field-background: #273287;
+      --field-background: #191D5E;
       --field-foreground: var(--foreground);
       --field-placeholder: var(--muted);
-      --field-border: #5F69B2;
+      --field-border: #4A529C;
       --backdrop: rgba(8, 9, 30, 0.55);
       --surface-shadow: 0 0 0 0 transparent inset;
       --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
@@ -873,17 +873,17 @@
       --chart-bar: oklch(92.5% 0.225 124);
 
       /* Category cards: deep violet, blue and olive with palette inks. */
-      --cat-strength: #3D2C80;
+      --cat-strength: #2B1E64;
       --cat-strength-ink: #D6B4FC;
-      --cat-hiit: #2C3894;
+      --cat-hiit: #1C2470;
       --cat-hiit-ink: #C4CCF5;
       --cat-cardio: oklch(34% 0.09 124);
       --cat-cardio-ink: oklch(92.5% 0.225 124);
-      --cat-mobility: #2F3A4C;
+      --cat-mobility: #1D2638;
       --cat-mobility-ink: #D3DDE7;
-      --cat-core: #273287;
+      --cat-core: #18206A;
       --cat-core-ink: #D3DDE7;
-      --cat-mixed: #4A2E7E;
+      --cat-mixed: #341E60;
       --cat-mixed-ink: #EADCFD;
     }
   }
