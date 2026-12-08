@@ -54,6 +54,12 @@
   --color-cat-core-ink: var(--cat-core-ink);
   --color-cat-mixed: var(--cat-mixed);
   --color-cat-mixed-ink: var(--cat-mixed-ink);
+  --color-cat-strength-glow: var(--cat-strength-glow);
+  --color-cat-hiit-glow: var(--cat-hiit-glow);
+  --color-cat-cardio-glow: var(--cat-cardio-glow);
+  --color-cat-mobility-glow: var(--cat-mobility-glow);
+  --color-cat-core-glow: var(--cat-core-glow);
+  --color-cat-mixed-glow: var(--cat-mixed-glow);
 }
 
 @layer theme {
@@ -140,6 +146,14 @@
       --cat-core-ink: oklch(56% 0.13 235);
       --cat-mixed: oklch(88% 0.1 355);
       --cat-mixed-ink: oklch(56% 0.17 355);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(87% 0.108 305);
+      --cat-hiit-glow: oklch(86.5% 0.121 40);
+      --cat-cardio-glow: oklch(90.5% 0.13 95);
+      --cat-mobility-glow: oklch(88.5% 0.108 160);
+      --cat-core-glow: oklch(87.5% 0.095 235);
+      --cat-mixed-glow: oklch(88% 0.1 355);
     }
 
     @variant dark {
@@ -221,6 +235,14 @@
       --cat-core-ink: oklch(74% 0.12 235);
       --cat-mixed: oklch(30% 0.095 355);
       --cat-mixed-ink: oklch(80% 0.14 355);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.14 305);
+      --cat-hiit-glow: oklch(74% 0.15 40);
+      --cat-cardio-glow: oklch(84% 0.15 95);
+      --cat-mobility-glow: oklch(78% 0.13 160);
+      --cat-core-glow: oklch(74% 0.12 235);
+      --cat-mixed-glow: oklch(80% 0.14 355);
     }
 
     /* Bone: warm off-white paper, espresso ink, clay secondary. */
@@ -306,6 +328,14 @@
       --cat-core-ink: oklch(52% 0.09 235);
       --cat-mixed: oklch(87.5% 0.074 340);
       --cat-mixed-ink: oklch(52% 0.1 340);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(87.5% 0.061 60);
+      --cat-hiit-glow: oklch(87.5% 0.095 35);
+      --cat-cardio-glow: oklch(88% 0.095 85);
+      --cat-mobility-glow: oklch(88% 0.088 105);
+      --cat-core-glow: oklch(87.5% 0.068 235);
+      --cat-mixed-glow: oklch(87.5% 0.074 340);
     }
 
     /* Bone, dark: roasted brown-charcoal with bone text. */
@@ -388,6 +418,14 @@
       --cat-core-ink: oklch(74% 0.08 235);
       --cat-mixed: oklch(28% 0.069 340);
       --cat-mixed-ink: oklch(74% 0.09 340);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(74% 0.07 60);
+      --cat-hiit-glow: oklch(74% 0.12 35);
+      --cat-cardio-glow: oklch(74% 0.11 85);
+      --cat-mobility-glow: oklch(74% 0.09 105);
+      --cat-core-glow: oklch(74% 0.08 235);
+      --cat-mixed-glow: oklch(74% 0.09 340);
     }
 
     /* Mouse: soft mouse grey with a clear blue. */
@@ -473,6 +511,14 @@
       --cat-core-ink: oklch(52% 0.13 290);
       --cat-mixed: oklch(86% 0.088 150);
       --cat-mixed-ink: oklch(52% 0.13 150);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(86% 0.088 255);
+      --cat-hiit-glow: oklch(86% 0.088 25);
+      --cat-cardio-glow: oklch(86% 0.088 210);
+      --cat-mobility-glow: oklch(86% 0.088 80);
+      --cat-core-glow: oklch(86% 0.088 290);
+      --cat-mixed-glow: oklch(86% 0.088 150);
     }
 
     /* Mouse, dark: blue-grey slate with a brighter blue. */
@@ -555,6 +601,14 @@
       --cat-core-ink: oklch(74% 0.11 290);
       --cat-mixed: oklch(28% 0.07 150);
       --cat-mixed-ink: oklch(74% 0.11 150);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(74% 0.11 255);
+      --cat-hiit-glow: oklch(74% 0.11 25);
+      --cat-cardio-glow: oklch(74% 0.11 210);
+      --cat-mobility-glow: oklch(74% 0.11 80);
+      --cat-core-glow: oklch(74% 0.11 290);
+      --cat-mixed-glow: oklch(74% 0.11 150);
     }
 
     /* Obsidian (dim): smoky volcanic glass. Still dark, a little lifted. */
@@ -637,6 +691,14 @@
       --cat-core-ink: oklch(78% 0.14 305);
       --cat-mixed: oklch(33% 0.095 195);
       --cat-mixed-ink: oklch(78% 0.14 195);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(78% 0.14 12);
+      --cat-hiit-glow: oklch(78% 0.14 70);
+      --cat-cardio-glow: oklch(78% 0.14 160);
+      --cat-mobility-glow: oklch(78% 0.14 255);
+      --cat-core-glow: oklch(78% 0.14 305);
+      --cat-mixed-glow: oklch(78% 0.14 195);
     }
 
     /* Obsidian, dark: near-black for OLED. */
@@ -719,6 +781,14 @@
       --cat-core-ink: oklch(74% 0.15 305);
       --cat-mixed: oklch(21% 0.085 195);
       --cat-mixed-ink: oklch(74% 0.15 195);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(74% 0.15 12);
+      --cat-hiit-glow: oklch(74% 0.15 70);
+      --cat-cardio-glow: oklch(74% 0.15 160);
+      --cat-mobility-glow: oklch(74% 0.15 255);
+      --cat-core-glow: oklch(74% 0.15 305);
+      --cat-mixed-glow: oklch(74% 0.15 195);
     }
 
     /* Galactic, light: Cloud Dancer paper, Tetsu-Kon ink, Intergalactic blue, lime accent. */
@@ -802,6 +872,14 @@
       --cat-core-ink: #273287;
       --cat-mixed: #EADCFD;
       --cat-mixed-ink: #5A2E99;
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: #D6B4FC;
+      --cat-hiit-glow: #BFC7F3;
+      --cat-cardio-glow: oklch(92.5% 0.225 124);
+      --cat-mobility-glow: oklch(94% 0.1 124);
+      --cat-core-glow: #D3DDE7;
+      --cat-mixed-glow: #EADCFD;
     }
 
     /* Galactic, dark: Tetsu-Kon Blue page, Intergalactic cards, Light Violet and lime. */
@@ -885,6 +963,14 @@
       --cat-core-ink: #D3DDE7;
       --cat-mixed: #341E60;
       --cat-mixed-ink: #EADCFD;
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: #D6B4FC;
+      --cat-hiit-glow: #C4CCF5;
+      --cat-cardio-glow: oklch(92.5% 0.225 124);
+      --cat-mobility-glow: oklch(94% 0.1 124);
+      --cat-core-glow: #D3DDE7;
+      --cat-mixed-glow: #EADCFD;
     }
   }
 }
