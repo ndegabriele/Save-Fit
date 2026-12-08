@@ -12,8 +12,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { EquipmentIcon } from '@/components/ui/equipment-icon';
-import { Icon } from '@/components/ui/icon';
-import { Check } from '@/components/ui/icons';
+import { BoldCheck } from '@/components/ui/bold-check';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage } from '@/lib/api';
 import { EQUIPMENT_ICONS } from '@/lib/equipment-icons';
@@ -74,12 +73,14 @@ export function BuildingProgress({ stage, kind = 'link' }: { stage: ImportStage;
 /* Circle of equipment                                                 */
 /* ------------------------------------------------------------------ */
 
-const CIRCLE = 136;
-const ICON = 64;
+const CIRCLE = 112;
+const ICON = 52;
+/** The workout player's Done tick, the same size as on the finish screen's disc relative to it. */
+const TICK = 52;
 /** Every drawn piece of equipment (not the generic one), in the app's own order. */
 const ICONS = Object.keys(EQUIPMENT_ICONS).filter((k) => k !== 'Other');
-const ICON_HOLD = 1400;
-const ICON_SLIDE = 800;
+const ICON_HOLD = 850;
+const ICON_SLIDE = 550;
 
 function EquipmentCircle({ done }: { done: boolean }) {
   const reduceMotion = useReducedMotion();
@@ -107,25 +108,42 @@ function EquipmentCircle({ done }: { done: boolean }) {
     });
   }, [index, reduceMotion, x]);
 
+  // Ready: the icons fade out and the player's Done tick is drawn on, left to right, as the done
+  // chime plays (the import runner plays it the moment the workout arrives, which is this render),
+  // while one soft ring breathes out behind the circle, as on the finish screen.
+  const ring = useSharedValue(0);
   useEffect(() => {
-    tick.value = withTiming(done ? 1 : 0, { duration: 600, easing: EASE_IN_OUT });
-  }, [done, tick]);
+    if (!done) return;
+    if (reduceMotion) {
+      tick.value = withTiming(1, { duration: 300, easing: EASE_IN_OUT });
+      return;
+    }
+    tick.value = withTiming(1, { duration: 420, easing: EASE_IN_OUT });
+    ring.value = withTiming(1, { duration: 1000, easing: EASE_IN_OUT });
+  }, [done, reduceMotion, tick, ring]);
 
-  const stripA = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], opacity: 1 - tick.value }));
-  const tickA = useAnimatedStyle(() => ({ opacity: tick.value, transform: [{ scale: 0.84 + tick.value * 0.16 }] }));
+  const stripA = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], opacity: 1 - Math.min(1, tick.value * 2) }));
+  const wipeA = useAnimatedStyle(() => ({ width: TICK * (reduceMotion ? 1 : tick.value), opacity: reduceMotion ? tick.value : 1 }));
+  const settleA = useAnimatedStyle(() => ({ transform: [{ scale: 0.9 + 0.1 * tick.value }] }));
+  const haloA = useAnimatedStyle(() => ({ opacity: 0.35 * 4 * ring.value * (1 - ring.value), transform: [{ scale: 1 + 0.4 * ring.value }] }));
 
   return (
-    <View className="items-center justify-center overflow-hidden rounded-full bg-violet" style={{ width: CIRCLE, height: CIRCLE }}>
-      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, height: CIRCLE, flexDirection: 'row' }, stripA]}>
-        {[...ICONS, ICONS[0]!].map((name, i) => (
-          <View key={`${name}-${i}`} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>
-            <EquipmentIcon name={name} size={ICON} color="violet-foreground" />
-          </View>
-        ))}
-      </Animated.View>
-      <Animated.View style={tickA} pointerEvents="none">
-        <Icon icon={Check} size={56} color="violet-foreground" />
-      </Animated.View>
+    <View style={{ width: CIRCLE, height: CIRCLE }} className="items-center justify-center">
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2 }, haloA]} className="bg-violet" />
+      <View className="items-center justify-center overflow-hidden rounded-full bg-violet" style={{ width: CIRCLE, height: CIRCLE }}>
+        <Animated.View style={[{ position: 'absolute', left: 0, top: 0, height: CIRCLE, flexDirection: 'row' }, stripA]}>
+          {[...ICONS, ICONS[0]!].map((name, i) => (
+            <View key={`${name}-${i}`} style={{ width: CIRCLE, height: CIRCLE, alignItems: 'center', justifyContent: 'center' }}>
+              <EquipmentIcon name={name} size={ICON} color="violet-foreground" />
+            </View>
+          ))}
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[{ width: TICK, height: TICK }, settleA]}>
+          <Animated.View style={[{ height: TICK, overflow: 'hidden' }, wipeA]}>
+            <BoldCheck size={TICK} color="violet-foreground" />
+          </Animated.View>
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -134,15 +152,12 @@ function EquipmentCircle({ done }: { done: boolean }) {
 /* Title with a sheen                                                  */
 /* ------------------------------------------------------------------ */
 
-/** The sheen's bands, widest and faintest first, so the light has soft edges without a mask. Kept faint: a glint, not a flash. */
-const WIDEST = 200;
-const BANDS = [
-  { width: WIDEST, opacity: 0.12 },
-  { width: 152, opacity: 0.18 },
-  { width: 104, opacity: 0.24 },
-  { width: 60, opacity: 0.32 },
-  { width: 24, opacity: 0.4 },
-];
+/**
+ * The sheen: many wide, very faint bands stacked, widest first. Each adds a little colour, so the
+ * light builds up softly towards its middle and has no visible edge (a blur, without a mask).
+ */
+const WIDEST = 320;
+const BANDS = [320, 270, 220, 175, 135, 100, 70, 44].map((width) => ({ width, opacity: 0.06 }));
 const SWEEP_MS = 3200;
 const SWEEP_PAUSE = 1800;
 
