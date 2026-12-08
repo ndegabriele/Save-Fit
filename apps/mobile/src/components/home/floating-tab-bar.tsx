@@ -1,4 +1,3 @@
-import { cn } from 'heroui-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,9 +20,10 @@ export function FloatingTabBar({ current, onTab, onSave }: { current: string | u
   const tab = (name: TabName, icon: typeof House, label: string) => {
     const active = current === name;
     return (
-      <Tappable onPress={() => onTab(name)} feedback="select" accessibilityLabel={label}>
-        <View className={cn('size-14 items-center justify-center rounded-full', active ? 'bg-foreground' : 'bg-surface shadow-surface')}>
-          <Icon icon={icon} size={24} color={active ? 'background' : 'foreground'} />
+      // Both round buttons are always inverted (light on dark, dark on light), so they pair as one set.
+      <Tappable onPress={() => onTab(name)} feedback="select" accessibilityLabel={label} accessibilityState={{ selected: active }}>
+        <View className="size-14 items-center justify-center rounded-full bg-foreground">
+          <Icon icon={icon} size={24} color="background" />
         </View>
       </Tappable>
     );
