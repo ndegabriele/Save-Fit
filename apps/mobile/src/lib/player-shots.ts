@@ -23,7 +23,7 @@ export const MAX_MARKS = 240;
  * helper inside it plays its video faster (iOS; elsewhere it stays at normal speed, and says so).
  */
 export const SHOTS_RATE: Record<'tiktok' | 'youtube', number> = { tiktok: 4, youtube: 2 };
-/** The speeds the Streaming test offers for TikTok's stills, to compare. */
+/** The speeds Dev save workout offers for TikTok's stills, to compare. */
 export const TIKTOK_RATES = [1, 2, 4, 8] as const;
 /** Never snapshot more often than this, whatever the speed: each one holds up the phone's screen a moment. */
 export const MIN_SNAP_MS = 100;

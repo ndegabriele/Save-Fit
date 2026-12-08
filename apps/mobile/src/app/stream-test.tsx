@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoThumbnail } from 'expo-video';
-import { Button, Input, TextField } from 'heroui-native';
+import { Button, Input, Tabs, TextField } from 'heroui-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
@@ -23,7 +23,7 @@ import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stre
 import { canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError } from '@/lib/api';
 import { uid } from '@/lib/id';
-import { beginStreamImport } from '@/lib/import-runner';
+import { beginImport, beginStreamImport } from '@/lib/import-runner';
 import { holdStills } from '@/lib/move-stills';
 import { readItemVideos, thumbnails, UNREADABLE_VIDEO } from '@/lib/item-videos';
 import { dropFile, keepFile } from '@/lib/local-files';
@@ -191,9 +191,9 @@ const NO_FACTS: Facts = {
  * Test bench for streaming a post instead of keeping a copy on our server (plan: "Stream, don't store").
  * The post's own page loads in the background and starts its video without a tap; its stream address then plays in
  * our own native player, with a film strip, clip loop and stills. The page only shows when the site asks
- * about cookies or the video needs a tap. Temporary: reached from Settings → Testing.
+ * about cookies or the video needs a tap. Temporary: the Streaming tab of Settings → Dev save workout.
  */
-export default function StreamTestScreen() {
+function StreamingTab() {
   const router = useRouter();
   const page = useRef<StreamPlayerHandle>(null);
   const [text, setText] = useState('');
@@ -1353,8 +1353,7 @@ export default function StreamTestScreen() {
   const coverText = !status.ready ? 'Getting the video from the post…' : status.how === 'url' && !ownReady ? 'Found the video. Opening it in our own player…' : 'The post’s page is loaded. Show it with the button above.';
 
   return (
-    <Screen top={false} className="pt-8">
-      <ModalHeader title="Streaming test" caption="Streams the post. Nothing is downloaded or kept." action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />} />
+    <>
       <ScrollView contentContainerClassName="gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
         <View className="gap-3">
           <TextField>
@@ -1746,7 +1745,7 @@ export default function StreamTestScreen() {
       </ScrollView>
       {readUrl ? <PageReader key={readUrl} url={readUrl} onMessage={onReader} /> : null}
       {stills.element}
-    </Screen>
+    </>
   );
 }
 
@@ -1848,4 +1847,94 @@ function dropPreview(p: Preview | null | undefined) {
       // In the cache anyway.
     }
   }
+}
+
+type DevTab = 'streaming' | 'downloads';
+
+/**
+ * Dev save workout (Settings → Developer): the streaming test bench and the old downloading import side by
+ * side, for comparing while streaming beds in. The normal Save workout streams and shows none of this.
+ * Temporary: comes out once streaming runs smoothly.
+ */
+export default function DevSaveWorkoutScreen() {
+  const router = useRouter();
+  const [tab, setTab] = useState<DevTab>('streaming');
+  return (
+    <Screen top={false} className="pt-8">
+      <ModalHeader
+        title="Dev save workout"
+        caption={tab === 'streaming' ? 'Streams the post. Nothing is downloaded or kept.' : 'Our server downloads the video, the old way.'}
+        action={<RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />}
+      />
+      <View className="px-5 pb-3">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as DevTab)}>
+          <Tabs.List className="w-full">
+            <Tabs.Indicator />
+            {(['streaming', 'downloads'] as const).map((t) => (
+              <Tabs.Trigger key={t} value={t} className="flex-1">
+                <Tabs.Label className="capitalize">{t}</Tabs.Label>
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs>
+      </View>
+      {tab === 'streaming' ? <StreamingTab /> : <DownloadsTab />}
+    </Screen>
+  );
+}
+
+/** The downloading import as it was: the server fetches the link's video itself, then shows Preparing your workout. */
+function DownloadsTab() {
+  const router = useRouter();
+  const account = useAccount((s) => s.account);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
+
+  const save = async () => {
+    const url = link.match(/https?:\/\/\S+/)?.[0] ?? null;
+    if (busy) return;
+    if (!url) return setError('Paste a link first.');
+    if (!canImport(account)) return getMore(account);
+    setBusy(true);
+    setError(null);
+    try {
+      const workoutId = await beginImport({ url });
+      router.replace({ pathname: '/import', params: { workout: workoutId } });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'allowance') {
+        if (e.body.account) setAccount(e.body.account as Account);
+        setError(e.message);
+        return getMore((e.body.account as Account | undefined) ?? account);
+      }
+      setError(e instanceof Error ? e.message : 'Could not start the import.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerClassName="gap-6 px-5 pt-3" contentContainerStyle={{ paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <Section title="Link">
+        <TextField isInvalid={!!error}>
+          <Input value={link} onChangeText={setLink} placeholder="Paste any video link" autoCapitalize="none" autoCorrect={false} keyboardType="url" onSubmitEditing={() => void save()} />
+        </TextField>
+        <View className="flex-row gap-2">
+          <Button className="flex-1" variant="secondary" onPress={async () => setLink(await Clipboard.getStringAsync())}>
+            <Button.Label>Paste</Button.Label>
+          </Button>
+          <Button className="flex-1" onPress={() => void save()} isDisabled={busy || !link.trim()}>
+            <Button.Label>{busy ? 'Sending…' : 'Save workout'}</Button.Label>
+          </Button>
+        </View>
+        {error ? (
+          <AppText variant="label" className="text-danger">
+            {error}
+          </AppText>
+        ) : null}
+        <AppText variant="caption">Any link our server can open, Instagram, TikTok, YouTube and Facebook included. The server keeps a copy of the video, so this stays in Dev only.</AppText>
+      </Section>
+    </ScrollView>
+  );
 }

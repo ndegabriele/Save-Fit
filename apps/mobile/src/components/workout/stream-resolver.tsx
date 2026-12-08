@@ -148,7 +148,7 @@ function Finder({ post, asking, carousel, tries }: { post: string; asking: boole
       }
       if (m.type === 'needs-tap') return;
     }
-    // What the page did, for the log on the Streaming test screen.
+    // What the page did, for the log on the Dev save workout screen.
     if (m.type === 'log' || m.type === 'error') streamLog(`${shortPost(post)}: ${m.message}`);
     else if (m.type === 'page') streamLog(`${shortPost(post)}: the page went to ${shortPost(m.url).slice(0, 80)}`);
     else if (m.type === 'login') streamLog(`${shortPost(post)}: the page shows a login form`);

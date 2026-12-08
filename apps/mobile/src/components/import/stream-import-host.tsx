@@ -8,7 +8,8 @@ import { setOfficialTake } from '@/lib/stream-import';
  * once at the root, so it works whichever screen the person is on.
  */
 export function StreamImportHost() {
-  const stills = usePlayerStills();
+  // The plain look: a normal Save workout shows no player names, clocks or counts.
+  const stills = usePlayerStills({ look: 'app' });
   const { take } = stills;
   useEffect(() => {
     setOfficialTake(take);

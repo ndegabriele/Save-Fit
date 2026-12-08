@@ -43,7 +43,7 @@ const TIPS: { title: string; items: string[] }[] = [
 
 export default function ImportScreen() {
   const router = useRouter();
-  // `workout`: an import already started elsewhere (Settings → Streaming test), shown from its progress.
+  // `workout`: an import already started elsewhere (Settings → Dev save workout), shown from its progress.
   const params = useLocalSearchParams<{ url?: string; text?: string; auto?: string; workout?: string }>();
   const [url, setUrl] = useState(params.url ?? extractUrl(params.text) ?? '');
   const [notes, setNotes] = useState(params.text && params.text !== params.url ? params.text : '');
@@ -71,14 +71,21 @@ export default function ImportScreen() {
       setLinkError(true);
       return setError('Paste a link, add a video or write the workout in the notes.');
     }
+    // Links are streamed from the post, never downloaded: only the four platforms read that way.
+    // (The server's downloading import lives on in Settings → Dev save workout → Downloads.)
+    if (link && !video && !streamsOnPhone(link)) {
+      setLinkError(true);
+      return setError('Save Fit works with links from Instagram, TikTok, YouTube and Facebook.');
+    }
     if (!canImport(account)) return getMore(account);
     setBusy(true);
     setError(null);
     setLinkError(false);
     try {
       // Your own video wins over a link; the notes go with either.
-      // A post from Instagram, TikTok, YouTube or Facebook is read on this phone and streamed, never downloaded.
-      const id = video ? await beginImport({ video, text }) : link && streamsOnPhone(link) ? await beginStreamLinkImport({ url: link, text }) : await beginImport({ url: link, text });
+      // A post from Instagram, TikTok, YouTube or Facebook is read on this phone and streamed, never downloaded;
+      // notes on their own go to the server as text.
+      const id = video ? await beginImport({ video, text }) : link ? await beginStreamLinkImport({ url: link, text }) : await beginImport({ text });
       haptic.success();
       setVideo(null);
       setWorkoutId(id);

@@ -144,7 +144,7 @@ export default function SettingsScreen() {
           <TextField>
             <Label>Server address</Label>
             <Input value={server} onChangeText={setServer} placeholder="http://192.168.1.20:8787" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-            <Description>The Save Fit server downloads the video and asks Claude to structure it.</Description>
+            <Description>The Save Fit server turns what the phone reads from the post into a workout.</Description>
           </TextField>
           <Button variant="secondary" onPress={testServer} isDisabled={testing || !server.trim()}>
             <Icon icon={Server} size={20} />
@@ -171,12 +171,12 @@ export default function SettingsScreen() {
           </Button>
         </Section>
 
-        <Section title="Testing">
+        <Section title="Developer">
           <Button variant="tertiary" onPress={() => router.push('/stream-test')}>
             <Icon icon={Video} size={20} />
-            <Button.Label>Streaming test</Button.Label>
+            <Button.Label>Dev save workout</Button.Label>
           </Button>
-          <AppText variant="caption">Plays a post from its own page instead of our server. Temporary.</AppText>
+          <AppText variant="caption">Streaming and downloading imports side by side, with every step shown. Temporary.</AppText>
         </Section>
 
         <AppText variant="caption" className="text-center">

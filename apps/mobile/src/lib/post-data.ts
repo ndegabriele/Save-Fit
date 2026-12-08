@@ -390,7 +390,7 @@ function tiktokRoots(html: string): unknown[] {
 /**
  * The addresses TikTok's page gives its own web player for the post's video, made for the visitor the
  * page was made for: the main one first, then each quality's, then the download one. TikTok's video
- * server only answers them with that visitor's cookie (tt_chain_token): the Streaming test tries them in
+ * server only answers them with that visitor's cookie (tt_chain_token): Dev save workout tries them in
  * our own player with it (see readTikTokVideo in lib/post-info).
  */
 export function tiktokPlayAddresses(html: string): string[] {

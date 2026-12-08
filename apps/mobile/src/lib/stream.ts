@@ -804,7 +804,7 @@ export function tiktokFrameScript(read = false): string {
   var read = ${read ? 'true' : 'false'};
   // To our page, which holds this player.
   var up = function (m) { m['x-savefit'] = true; try { window.parent.postMessage(m, '*'); } catch (e) {} };
-  // Straight to the app (only the Streaming test asks for it).
+  // Straight to the app (only Dev save workout asks for it).
   var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ReactNativeWebView;
   var toApp = function (m) { try { if (handler) { handler.postMessage(JSON.stringify(m)); } } catch (e) {} };
   // The speed our page asked for (0: TikTok's own), and how often TikTok's player has set it back.

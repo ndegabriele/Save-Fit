@@ -53,7 +53,7 @@ export function SaveWorkoutForm({
             <View className="gap-2">
               <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
               <AppText variant="body" className="text-foreground/80">
-                Instagram, Facebook, TikTok, YouTube and most video links work.
+                Instagram, TikTok, YouTube and Facebook links work.
               </AppText>
             </View>
             <TextField isInvalid={linkError}>

@@ -56,7 +56,7 @@ export function mayTakeSlot(slot: { holder: string | null; idle: boolean; front:
   return !slot.holder || slot.idle || (front && !slot.front);
 }
 
-/** What happened while finding videos, newest first: shown (and copied) on the Streaming test screen. */
+/** What happened while finding videos, newest first: shown (and copied) on the Dev save workout screen. */
 export const useStreamLog = create<{ lines: string[]; add: (line: string) => void; clear: () => void }>()((set, get) => ({
   lines: [],
   add: (line) => set({ lines: [`${new Date().toLocaleTimeString([], { hour12: false })}  ${line}`, ...get().lines].slice(0, 150) }),
@@ -97,7 +97,7 @@ type StreamAddresses = {
   again: (post: string, error: string) => void;
   fail: (post: string, error: string) => void;
   retry: (post: string) => void;
-  /** Forgets every address found (the Streaming test screen, to try finding again). */
+  /** Forgets every address found (the Dev save workout screen, to try finding again). */
   forget: () => void;
 };
 
@@ -139,7 +139,7 @@ export const useTikTokVideos = create<{
   videos: Record<string, TikTokFinding>;
   /** Read this TikTok's page for our player, unless its video is known and still works, or it failed a moment ago. */
   want: (post: string) => void;
-  /** Its address and what to send with it, found by this phone (the Streaming test hands over what it found). */
+  /** Its address and what to send with it, found by this phone (Dev save workout hands over what it found). */
   found: (post: string, address: string, headers: Record<string, string>) => void;
   /** Our player couldn't play this address: TikTok's own player plays it instead, for a while. */
   refused: (address: string, why: string) => void;

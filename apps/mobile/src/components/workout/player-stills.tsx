@@ -72,7 +72,7 @@ const clockText = (t: number) => {
  * to 2×; TikTok's through our helper inside it, iOS only), and snapshots what it shows (see
  * lib/player-shots). Render `element` on the screen that takes them.
  */
-export function usePlayerStills() {
+export function usePlayerStills({ look = 'test' }: { look?: StillsLook } = {}) {
   const [job, setJob] = useState<Job | null>(null);
   const take = useCallback(
     (video: OfficialVideo, { upright, rate = 1, onProgress }: { upright: boolean; rate?: number; onProgress?: (t: number, d: number) => void }) =>
@@ -94,10 +94,16 @@ export function usePlayerStills() {
       }),
     [],
   );
-  return { take, taking: !!job, element: job ? <Snapshots job={job} /> : null };
+  return { take, taking: !!job, element: job ? <Snapshots job={job} look={look} /> : null };
 }
 
-function Snapshots({ job }: { job: Job }) {
+/**
+ * How the take looks: `test` (Dev save workout) shows the player's name, the clock, the speed and the stills
+ * counted; `app` (a normal Save workout) shows only what a person needs: what's happening and how far along.
+ */
+export type StillsLook = 'test' | 'app';
+
+function Snapshots({ job, look }: { job: Job; look: StillsLook }) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const box = useRef<HostInstance>(null);
   const player = useRef<StreamPlayerHandle>(null);
@@ -264,34 +270,63 @@ function Snapshots({ job }: { job: Job }) {
       }}
       statusBarTranslucent
     >
-      <View className="flex-1 items-center justify-center gap-6 bg-black px-6">
-        <View className="items-center gap-2">
-          <AppText variant="headline" className="text-center text-white">
-            Taking stills from {name}’s player
-          </AppText>
-          <AppText variant="caption" className="text-center text-white/60">
-            {job.rate > 1 ? 'It plays the video once, muted and sped up, and keeps a still about every second of it.' : 'It plays the video once, muted, and keeps a still about every second.'}
-          </AppText>
+      {look === 'app' ? (
+        <View className="flex-1 items-center justify-center gap-6 bg-black px-6">
+          <View className="items-center gap-2">
+            <AppText variant="headline" className="text-center text-white">
+              Preparing your workout
+            </AppText>
+            <AppText variant="caption" className="text-center text-white/60">
+              Watching the video once, muted, to spot each move.
+            </AppText>
+          </View>
+          {/* What's snapshot: only the player, nothing of ours over it. */}
+          <View ref={box} collapsable={false} pointerEvents="none" style={{ width: boxW, height: boxH, backgroundColor: '#000' }}>
+            {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame /> : null}
+          </View>
+          {/* How far along, as a thin lime bar: no clock, speed or counts here. */}
+          <View className="h-1 overflow-hidden rounded-full bg-white/15" style={{ width: boxW }}>
+            <View className="h-1 rounded-full bg-accent" style={{ width: shown.d ? Math.min(boxW, Math.round((boxW * shown.t) / shown.d)) : 0 }} />
+          </View>
+          <Button
+            variant="tertiary"
+            onPress={() => {
+              stop.current = true;
+            }}
+          >
+            <Button.Label className="text-white">Finish now</Button.Label>
+          </Button>
         </View>
-        {/* What's snapshot: only the player, nothing of ours over it. */}
-        <View ref={box} collapsable={false} pointerEvents="none" style={{ width: boxW, height: boxH, backgroundColor: '#000' }}>
-          {/* TikTok's player gets our helper inside it, which plays its video faster than TikTok's own controls allow. */}
-          {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame /> : null}
+      ) : (
+        <View className="flex-1 items-center justify-center gap-6 bg-black px-6">
+          <View className="items-center gap-2">
+            <AppText variant="headline" className="text-center text-white">
+              Taking stills from {name}’s player
+            </AppText>
+            <AppText variant="caption" className="text-center text-white/60">
+              {job.rate > 1 ? 'It plays the video once, muted and sped up, and keeps a still about every second of it.' : 'It plays the video once, muted, and keeps a still about every second.'}
+            </AppText>
+          </View>
+          {/* What's snapshot: only the player, nothing of ours over it. */}
+          <View ref={box} collapsable={false} pointerEvents="none" style={{ width: boxW, height: boxH, backgroundColor: '#000' }}>
+            {/* TikTok's player gets our helper inside it, which plays its video faster than TikTok's own controls allow. */}
+            {live ? <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame /> : null}
+          </View>
+          <AppText variant="label" className="text-white/80" style={{ fontVariant: ['tabular-nums'] }}>
+            {shown.d
+              ? `${clockText(shown.t)} of ${clockText(shown.d)}${shown.r > 1.01 ? ` at ${Math.round(shown.r * 100) / 100}×` : ''} · ${shown.stills} ${shown.stills === 1 ? 'still' : 'stills'}`
+              : `Starting ${name}’s player…`}
+          </AppText>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              stop.current = true;
+            }}
+          >
+            <Button.Label>Stop here</Button.Label>
+          </Button>
         </View>
-        <AppText variant="label" className="text-white/80" style={{ fontVariant: ['tabular-nums'] }}>
-          {shown.d
-            ? `${clockText(shown.t)} of ${clockText(shown.d)}${shown.r > 1.01 ? ` at ${Math.round(shown.r * 100) / 100}×` : ''} · ${shown.stills} ${shown.stills === 1 ? 'still' : 'stills'}`
-            : `Starting ${name}’s player…`}
-        </AppText>
-        <Button
-          variant="secondary"
-          onPress={() => {
-            stop.current = true;
-          }}
-        >
-          <Button.Label>Stop here</Button.Label>
-        </Button>
-      </View>
+      )}
     </Modal>
   );
 }
