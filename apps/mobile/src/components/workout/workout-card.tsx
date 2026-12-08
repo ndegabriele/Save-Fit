@@ -14,7 +14,7 @@ import { mediaUrl, STAGE_COPY, type ImportStage } from '@/lib/api';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
-import { CATEGORY_BG, CATEGORY_INK } from '@/lib/theme';
+import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK } from '@/lib/theme';
 import { isStreamed } from '@/lib/stream';
 import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
@@ -75,7 +75,13 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
           <View className="flex-row gap-4">
             <View className="flex-1 gap-2">
               <View className="flex-row flex-wrap gap-2">
-                <Pill label={CATEGORY_LABEL[workout.category]} inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} />
+                {/* Time and tag carry the category colour, so a long list of video tiles doesn't read as all the same. */}
+                <Pill
+                  label={CATEGORY_LABEL[workout.category]}
+                  inverted={Boolean(media)}
+                  className={media ? 'bg-black/35' : undefined}
+                  labelClassName={media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category]}
+                />
                 {/* Plays from the original post: nothing of the video is kept. */}
                 {isStreamed(workout) ? <Pill label="Stream" inverted={Boolean(media)} className={media ? 'bg-black/35' : undefined} /> : null}
               </View>
@@ -90,7 +96,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
             <View>
               <AppText
                 variant="number"
-                className={cn('text-[68px] leading-[68px]', media ? 'text-accent' : CATEGORY_INK[workout.category])}
+                className={cn('text-[68px] leading-[68px]', media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category])}
                 accessibilityLabel={`${minutes} minutes`}
                
               >

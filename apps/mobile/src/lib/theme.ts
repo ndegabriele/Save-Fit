@@ -25,6 +25,16 @@ export const CATEGORY_INK: Record<Category, string> = {
   mixed: 'text-cat-mixed-ink',
 };
 
+/** Text on a video tile, which always sits under a dark scrim: the brighter colour of the theme's pair. */
+export const CATEGORY_GLOW: Record<Category, string> = {
+  strength: 'text-cat-strength-glow',
+  hiit: 'text-cat-hiit-glow',
+  cardio: 'text-cat-cardio-glow',
+  mobility: 'text-cat-mobility-glow',
+  core: 'text-cat-core-glow',
+  mixed: 'text-cat-mixed-glow',
+};
+
 /** Strokes in a darker shade of the tile, matching its icons. */
 export const CATEGORY_BORDER: Record<Category, string> = {
   strength: 'border-cat-strength-ink',
