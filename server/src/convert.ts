@@ -138,6 +138,13 @@ How to structure it:
   - Running, rowing, cycling and swimming: intervals in mode "distance" or "time" as stated, with the easy/recovery parts as their own rest, warm-up and cool-down as their own blocks; category "cardio".
   - Boxing, kickboxing and other combat drills: rounds of mode "time" (3 min with 60 s rest when not stated), named by the combination or drill ("Jab-Cross-Hook Combo").
   - Calisthenics skills: holds (L-sit, handstand, plank) in mode "time", dynamic moves in mode "reps".
+- Category: always exactly one of the six, chosen by what most of the workout is:
+  - "strength": lifting for sets of reps (barbell, dumbbell, machines, bodybuilding splits, kettlebell strength work like heavy swings for sets, weighted or bodyweight calisthenics strength like pull-ups, dips, push-ups for sets).
+  - "hiit": conditioning against the clock: CrossFit-style WODs, EMOMs, AMRAPs, Tabata, circuits, kettlebell flows done for time, boxing, kickboxing and other combat rounds, jump-rope intervals.
+  - "cardio": steady or interval running, rowing, cycling, swimming, walking, stair climbing.
+  - "mobility": yoga, stretching, mobility drills, foam rolling, Pilates that is mostly full-body flow.
+  - "core": mainly abs and core (ab circuits, plank series, core-focused Pilates).
+  - "mixed": only when no single style is clearly the main part (for example half strength sets, half a run).
 - If the post isn't a workout at all, set isWorkout = false, explain briefly in notWorkoutReason, and return empty blocks.`;
 
 /** The library call: generic how-to for named exercises. Text only, short answers. */
