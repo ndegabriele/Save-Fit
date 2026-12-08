@@ -7,6 +7,7 @@
  *   npm run stills-test                 # 15 posts, about $2 of Claude usage
  *   npm run stills-test -- --dry        # no Claude at all: only how many stills each setting keeps
  *   npm run stills-test -- --limit 8 --threshold 0.04 --gap 4
+ *   npm run stills-test -- --width 384  # keep every still, but smaller (instead of dropping repeats)
  *
  * Uses the imports downloaded on this Mac (data/jobs/<id>/video.mp4) that have a saved example in
  * data/dataset (bulk imports do). Needs ANTHROPIC_API_KEY in server/.env and ffmpeg.
@@ -33,6 +34,8 @@ const { values } = parseArgs({
     limit: { type: 'string', default: '15' },
     threshold: { type: 'string', default: '0.05' },
     gap: { type: 'string', default: '4' },
+    // Instead of dropping repeats, send every still at this width (px) in the "fewer" run.
+    width: { type: 'string' },
     dry: { type: 'boolean', default: false },
     // Skip the second run with today's stills (cheaper, but no measure of normal variation).
     'no-repeat': { type: 'boolean', default: false },
@@ -42,6 +45,7 @@ const dataDir = path.resolve(values.data!);
 const limit = Number(values.limit) || 15;
 const threshold = Number(values.threshold);
 const gap = Number(values.gap);
+const width = values.width ? Number(values.width) : null;
 const SIG_W = 32;
 const SIG_H = 32;
 
@@ -69,6 +73,18 @@ async function stillsEverySecond(video: string, dir: string): Promise<{ file: st
   if (r.code !== 0) throw new Error(`ffmpeg couldn't read the video: ${r.stderr.slice(-200)}`);
   const files = (await readdir(dir)).filter((f) => /^s_\d+\.jpg$/.test(f)).sort();
   return files.map((file, i) => ({ file, t: i }));
+}
+
+/** Smaller copies of the stills (same times), for the --width run. */
+async function shrink(frames: { file: string; t: number }[], dir: string, w: number): Promise<{ file: string; t: number }[]> {
+  return Promise.all(
+    frames.map(async (f) => {
+      const file = `w${w}_${f.file}`;
+      const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(dir, f.file), '-vf', `scale=${w}:-2`, '-q:v', '5', path.join(dir, file)]);
+      if (r.code !== 0) throw new Error(`couldn't shrink ${f.file}`);
+      return { file, t: f.t };
+    }),
+  );
 }
 
 /** A tiny grey copy of a still, to tell whether the picture changed. */
@@ -177,7 +193,11 @@ const picked: { ex: Example; video: string }[] = [];
 while (picked.length < limit && [...byCoach.values()].some((l) => l.length)) for (const l of byCoach.values()) if (l.length && picked.length < limit) picked.push(l.shift()!);
 
 console.log(`${found.length} downloaded imports have a saved example; testing ${picked.length} from ${new Set(picked.map((p) => creatorOf(p.ex.input))).size} coaches.`);
-console.log(`Fewer stills = first still of every shot, then only when the picture changes by over ${threshold} (or every ${gap} s at least).\n`);
+console.log(
+  width
+    ? `"Fewer" run = every still of today, but ${width} px wide instead of 512.\n`
+    : `Fewer stills = first still of every shot, then only when the picture changes by over ${threshold} (or every ${gap} s at least).\n`,
+);
 
 const client = values.dry ? null : claudeClient();
 const rows: Record<string, unknown>[] = [];
@@ -201,11 +221,11 @@ for (const [i, { ex, video }] of picked.entries()) {
     const all = await stillsEverySecond(video, dir);
     const now = pickStills(all, cuts, d, 24, 1);
     const signed = await Promise.all(now.map(async (f) => ({ ...f, sig: await signature(path.join(dir, f.file)) })));
-    const fewer = dropRepeats(signed, cuts, threshold, gap).map(({ sig: _sig, ...f }) => f);
+    const fewer = width ? await shrink(now, dir, width) : dropRepeats(signed, cuts, threshold, gap).map(({ sig: _sig, ...f }) => f);
     sweep.forEach((t, k) => sweepKept[k]!.push(dropRepeats(signed, cuts, t, gap).length));
     stillsNow.push(now.length);
     stillsFewer.push(fewer.length);
-    console.log(`${label}\n  ${d ? Math.round(d) : '?'} s, ${cuts.length + 1} shots: ${now.length} stills today, ${fewer.length} with repeats dropped`);
+    console.log(`${label}\n  ${d ? Math.round(d) : '?'} s, ${cuts.length + 1} shots: ${now.length} stills today, ${fewer.length} ${width ? `at ${width} px` : 'with repeats dropped'}`);
     if (!client) {
       rows.push({ id: ex.id, sourceUrl: ex.sourceUrl, stillsNow: now.length, stillsFewer: fewer.length, keptTimes: fewer.map((f) => f.t) });
       continue;
@@ -263,8 +283,8 @@ console.log(`Stills per post: ${avg(stillsNow).toFixed(1)} today → ${avg(still
 console.log(`Other settings (stills kept on average): ${sweep.map((t, k) => `${t} → ${avg(sweepKept[k]!).toFixed(1)}`).join(', ')}`);
 if (scoresFewer.length) {
   const f = averageScores(scoresFewer);
-  console.log(`Cost per import: ${usd(avg(costNow))} today → ${usd(avg(costFewer))} with fewer stills`);
-  console.log(`Fewer stills vs today:   overall ${pct(f.overall)}, names ${pct(f.names)}, amounts ${pct(f.amount)}, sets ${pct(f.sets)}, rounds ${pct(f.rounds)}, clip edges moved ${avg(driftFewer).toFixed(1)} s`);
+  console.log(`Cost per import: ${usd(avg(costNow))} today → ${usd(avg(costFewer))} ${width ? `at ${width} px` : "with fewer stills"}`);
+  console.log(`${width ? `${width} px` : "Fewer"} vs today:        overall ${pct(f.overall)}, names ${pct(f.names)}, amounts ${pct(f.amount)}, sets ${pct(f.sets)}, rounds ${pct(f.rounds)}, clip edges moved ${avg(driftFewer).toFixed(1)} s`);
   if (scoresAgain.length) {
     const a = averageScores(scoresAgain);
     console.log(`Today's stills, twice:   overall ${pct(a.overall)}, names ${pct(a.names)}, amounts ${pct(a.amount)}, sets ${pct(a.sets)}, rounds ${pct(a.rounds)}, clip edges moved ${avg(driftAgain).toFixed(1)} s`);
