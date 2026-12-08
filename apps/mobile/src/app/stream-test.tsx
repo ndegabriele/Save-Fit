@@ -197,7 +197,7 @@ export default function StreamTestScreen() {
   const router = useRouter();
   const page = useRef<StreamPlayerHandle>(null);
   const [text, setText] = useState('');
-  const [igPage, setIgPage] = useState<InstagramPage>('post');
+  const [igPage, setIgPage] = useState<InstagramPage>('embed');
   // Our own player with TikTok's cookie, as workouts play a TikTok (Nick, Dec 5); the others are there to compare.
   const [ttMode, setTtMode] = useState<TikTokMode>('cookie');
   const [pageShown, setPageShown] = useState(false);

@@ -1,5 +1,5 @@
 import { Button } from 'heroui-native';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from '@/components/ui/icons';
@@ -8,7 +8,7 @@ import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { postFromTexts } from '@/lib/post-data';
 import { readInstagramEmbed } from '@/lib/post-info';
-import { instagramCode, streamSource, type StreamMessage } from '@/lib/stream';
+import { instagramCode, instagramPageUrl, streamSource, type StreamMessage } from '@/lib/stream';
 import { shortPost, streamLog, useResolverHost, useStreamAddresses, useStreamFinding } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 
@@ -42,12 +42,28 @@ export function StreamResolver({ host = 'root' }: { host?: string }) {
   if (!current) return null;
   const [post, finding] = current;
   // A new key for each try loads the page afresh.
-  return <Finder key={`${post}#${finding.tries ?? 1}${finding.carousel ? '#carousel' : ''}`} post={post} asking={finding.state === 'ask'} carousel={!!finding.carousel} />;
+  return <Finder key={`${post}#${finding.tries ?? 1}${finding.carousel ? '#carousel' : ''}`} post={post} asking={finding.state === 'ask'} carousel={!!finding.carousel} tries={finding.tries ?? 1} />;
 }
 
-function Finder({ post, asking, carousel }: { post: string; asking: boolean; carousel: boolean }) {
+/**
+ * An Instagram post is found the way Instagram lets other sites show it, before its own page is ever
+ * loaded: its public embed page, read by the phone (no page at all), then that embed page in the
+ * background, and only on the last try the post's own page, which shows a login form to people who
+ * aren't signed in once Instagram has seen many views from their connection.
+ */
+function Finder({ post, asking, carousel, tries }: { post: string; asking: boolean; carousel: boolean; tries: number }) {
   const insets = useSafeAreaInsets();
-  const source = useMemo(() => streamSource(post), [post]);
+  const code = instagramCode(post);
+  const embedFirst = !!code && tries === 1 && !asking;
+  /** The phone's read of the embed page came back with no video: now a page loads. */
+  const [loadPage, setLoadPage] = useState(!embedFirst);
+  const source = useMemo(() => {
+    const s = streamSource(post);
+    // Before the last try, Instagram's embed page plays the video: no "Continue on web", no login form.
+    // A carousel's videos are read from the post's own page data, which the embed page doesn't carry.
+    if (code && s?.platform === 'instagram' && tries < 2 && !carousel) return { ...s, url: instagramPageUrl(code, 'embed') };
+    return s;
+  }, [post, code, tries, carousel]);
   const page = useRef<StreamPlayerHandle>(null);
   /** A carousel's first video, should its page play one before its data comes. */
   const first = useRef<string | null>(null);
@@ -66,7 +82,12 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
    * name the video, or a carousel's videos. Only when it doesn't is the person asked.
    */
   const fromEmbed = async () => {
-    if (triedEmbed.current) return;
+    // Already read before any page loaded: a login form on the embed page means the post's page is next.
+    if (triedEmbed.current) {
+      if (tries < 2) useStreamAddresses.getState().again(post, 'Instagram showed a login form.');
+      else useStreamAddresses.getState().ask(post);
+      return;
+    }
     triedEmbed.current = true;
     const code = instagramCode(post)?.code;
     const { data, line } = code ? await readInstagramEmbed(code) : { data: null, line: 'not an Instagram post' };
@@ -80,7 +101,21 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
   };
 
   useEffect(() => {
-    if (asking) return;
+    if (!embedFirst) return;
+    triedEmbed.current = true;
+    void readInstagramEmbed(code!.code).then(({ data, line }) => {
+      if (!live.current) return;
+      streamLog(`${shortPost(post)}: its embed page, read by the phone before loading any page: ${line}`);
+      const items = data?.items?.map((i) => (i.kind === 'video' ? (i.video ?? null) : null));
+      const video = items ? items.find((a): a is string => !!a) : data?.video;
+      if (video) return useStreamAddresses.getState().found(post, video, items);
+      setLoadPage(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (asking || !loadPage) return;
     const timer = setTimeout(() => {
       const { found, again } = useStreamAddresses.getState();
       // A carousel whose data never came still plays its first video.
@@ -90,7 +125,7 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
       } else again(post, 'The post’s page didn’t show its video in time.');
     }, GIVE_UP_MS);
     return () => clearTimeout(timer);
-  }, [post, asking, carousel]);
+  }, [post, asking, carousel, loadPage]);
 
   useEffect(() => {
     if (!source || source.driver !== 'generic') useStreamAddresses.getState().fail(post, 'This link has no page to stream from.');
@@ -127,7 +162,7 @@ function Finder({ post, asking, carousel }: { post: string; asking: boolean; car
     else if (m.type === 'login' || (m.type === 'page' && /\/(accounts\/login|challenge)/.test(m.url))) void fromEmbed();
   };
 
-  if (!source || source.driver !== 'generic') return null;
+  if (!source || source.driver !== 'generic' || !loadPage) return null;
   const player = <StreamPlayer ref={page} source={source} onMessage={onMessage} read={carousel} />;
 
   if (asking) {
