@@ -154,7 +154,8 @@ export function isTikTokShort(link: string): boolean {
  */
 export async function resolveTikTokShort(link: string, get: typeof fetch = fetch): Promise<{ kind: 'video' | 'photo'; id: string; url: string } | null> {
   try {
-    const res = await get(link, { headers: { Accept: 'text/html' } });
+    // As Safari on an iPhone, sending none of the app's cookies: Instagram answers a share link with the post.
+    const res = await get(link, { headers: { Accept: 'text/html', 'User-Agent': SHARE_AGENT }, credentials: 'omit' });
     const direct = res.url ? tiktokPost(res.url) : null;
     if (direct) return { ...direct, url: res.url.split(/[?#]/)[0] ?? res.url };
     const html = (await res.text()).replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
@@ -378,9 +379,12 @@ export function addressLine(address: string): string {
  * Follows the redirect, or failing that reads the post's address from the page. `line` says what
  * Instagram answered, for the Streaming test.
  */
+const SHARE_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+
 export async function readInstagramShare(link: string, get: typeof fetch = fetch): Promise<{ post: { kind: 'p' | 'reel'; code: string } | null; line: string }> {
   try {
-    const res = await get(link, { headers: { Accept: 'text/html' } });
+    // As Safari on an iPhone, sending none of the app's cookies: Instagram answers a share link with the post.
+    const res = await get(link, { headers: { Accept: 'text/html', 'User-Agent': SHARE_AGENT }, credentials: 'omit' });
     const answer = `${res.status ?? 'no status'}, ended at ${res.url ? addressLine(res.url) : 'an address it didn’t say'}`;
     const direct = res.url ? instagramPostIn(res.url) : null;
     if (direct) return { post: direct, line: answer };
