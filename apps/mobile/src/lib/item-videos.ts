@@ -96,7 +96,7 @@ export async function readItemVideos(
   jpeg: (still: VideoThumbnail, compress: number) => Promise<string>,
   log: (line: string) => void,
   markBudgetMs: number,
-  { coverWidth = 0 }: { coverWidth?: number } = {},
+  { coverWidth = 0, oneByOne = false }: { coverWidth?: number; oneByOne?: boolean } = {},
 ): Promise<CarouselRead> {
   const open: { item: number; player: VideoPlayer; d: number; start: number }[] = [];
   const frames: CarouselRead['frames'] = [];
@@ -104,28 +104,30 @@ export async function readItemVideos(
   try {
     let total = 0;
     const opened = new Map<number, string>();
-    // Side by side: one video that won't open costs seconds, not seconds times the videos.
-    const tried = await Promise.all(
-      videos.map(async (v) => {
-        const single = videos.length === 1;
-        for (const uri of [v.uri, ...(v.alts ?? [])]) {
-          try {
-            const player = await openVideo(uri, single ? undefined : ITEM_OPEN_MS, v.headers);
-            if (!(player.duration > 0)) {
-              player.release();
-              log(`Video ${v.item + 1} of the post has no length: left out`);
-              return null;
-            }
-            if (uri !== v.uri) log(`Video ${v.item + 1} of the post opened from another of its addresses (${videoTag(uri) ?? 'no encoding named'})`);
-            return { v, uri, player };
-          } catch (e) {
-            const answer = await askVideo(uri, v.headers ?? {});
-            log(`Video ${v.item + 1} of the post didn’t open: ${(e as Error).message} (its address answers ${answer.line}; encoding ${videoTag(uri) ?? 'not named'})`);
+    // Side by side: one video that won't open costs seconds, not seconds times the videos. One by one
+    // (a second try), each gets the time a single video gets, with the network to itself.
+    const tryOne = async (v: ItemVideo) => {
+      const single = videos.length === 1 || oneByOne;
+      for (const uri of [v.uri, ...(v.alts ?? [])]) {
+        try {
+          const player = await openVideo(uri, single ? undefined : ITEM_OPEN_MS, v.headers);
+          if (!(player.duration > 0)) {
+            player.release();
+            log(`Video ${v.item + 1} of the post has no length: left out`);
+            return null;
           }
+          if (uri !== v.uri) log(`Video ${v.item + 1} of the post opened from another of its addresses (${videoTag(uri) ?? 'no encoding named'})`);
+          return { v, uri, player };
+        } catch (e) {
+          const answer = await askVideo(uri, v.headers ?? {});
+          log(`Video ${v.item + 1} of the post didn’t open: ${(e as Error).message} (its address answers ${answer.line}; encoding ${videoTag(uri) ?? 'not named'})`);
         }
-        return null;
-      }),
-    );
+      }
+      return null;
+    };
+    const tried: Awaited<ReturnType<typeof tryOne>>[] = [];
+    if (oneByOne) for (const v of videos) tried.push(await tryOne(v));
+    else tried.push(...(await Promise.all(videos.map(tryOne))));
     // In the post's order, as if they played one after another.
     for (const t of tried) {
       if (!t) continue;
