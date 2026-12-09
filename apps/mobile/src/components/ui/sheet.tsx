@@ -30,6 +30,7 @@ export function Sheet({
   footer,
   heightRatio = 0.75,
   showClose = true,
+  scroll = true,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -40,6 +41,8 @@ export function Sheet({
   heightRatio?: number;
   /** Hide the X (and centre the title) when the sheet's own buttons already say how to leave (e.g. the player's end-workout choice). */
   showClose?: boolean;
+  /** false: the content fills the sheet edge to edge and scrolls itself (e.g. a day timeline), instead of the sheet's padded scroll view. */
+  scroll?: boolean;
 }) {
   const { height, width } = useWindowDimensions();
   const sheetW = useSheetWidth();
@@ -114,6 +117,7 @@ export function Sheet({
               </View>
             </View>
           </GestureDetector>
+          {scroll ? (
           <ScrollView
             contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: footer ? 16 : insets.bottom + 24 }}
             showsVerticalScrollIndicator={false}
@@ -122,6 +126,9 @@ export function Sheet({
           >
             {children}
           </ScrollView>
+          ) : (
+            <View className="flex-1">{children}</View>
+          )}
           {footer ? (
             <View className="border-t border-border px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
               {footer}

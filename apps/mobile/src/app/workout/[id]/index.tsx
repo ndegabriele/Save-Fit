@@ -18,6 +18,8 @@ import { clipVideo } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
 import { useGutter } from '@/lib/layout';
+import { ScheduleSheet } from '@/components/plan/schedule-sheet';
+import { formatTime } from '@/lib/plan';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -30,6 +32,7 @@ export default function WorkoutDetail() {
   const { toast } = useToast();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [tray, setTray] = useState<'tips' | 'check' | null>(null);
   // Carousel: which clip plays, which how-to card is open, which clip is being trimmed.
   const [playing, setPlaying] = useState<string | null>(null);
@@ -68,6 +71,7 @@ export default function WorkoutDetail() {
         workout={workout}
         onEdit={() => router.push({ pathname: '/workout/[id]/edit', params: { id: workout.id } })}
         onStart={() => router.push({ pathname: '/workout/[id]/play', params: { id: workout.id } })}
+        onSchedule={() => setScheduleOpen(true)}
         gutter={gutter}
       />
 
@@ -107,6 +111,16 @@ export default function WorkoutDetail() {
               />
             </View>
       </Sheet>
+
+      <ScheduleSheet
+        workout={workout}
+        isOpen={scheduleOpen}
+        onClose={() => setScheduleOpen(false)}
+        onAdded={(day, minutes) => {
+          setScheduleOpen(false);
+          toast.show({ variant: 'success', label: 'Added to your calendar', description: `${day} at ${formatTime(minutes)}` });
+        }}
+      />
 
       <ExerciseInfoSheet workout={workout} openKey={infoKey} onClose={() => setInfoKey(null)} />
 

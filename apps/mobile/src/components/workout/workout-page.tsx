@@ -7,11 +7,12 @@ import { ActionButton } from '@/components/ui/action-button';
 import { CreatorAvatar, CreatorRow, SiteMark } from '@/components/ui/avatar';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
-import { AlertTriangle, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
+import { AlertTriangle, CalendarPlus, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
-import { postLink } from '@/components/ui/platform';
+import { creatorProfile, openProfile, postLink } from '@/components/ui/platform';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stat } from '@/components/ui/stat';
+import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
 import { EquipmentTags } from '@/components/workout/equipment-tag';
@@ -75,6 +76,8 @@ export function WorkoutPageContent({
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
   // The post it came from, one tap away: credit to the coach and the app it's on.
   const post = postLink(workout.source?.url);
+  // Their name opens their profile, in the platform's app when the phone has it (one coach only).
+  const profile = workout.creators.length === 1 ? creatorProfile(workout.creators[0], workout.source?.url) : null;
   return (
     <>
       {/* Hero */}
@@ -95,7 +98,13 @@ export function WorkoutPageContent({
               <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
             </View>
             <AppText variant="hero">{workout.title}</AppText>
-            <CreatorRow creators={workout.creators} size={36} className="mt-1" site={post} />
+            <CreatorRow
+              creators={workout.creators}
+              size={36}
+              className="mt-1"
+              site={post}
+              onPress={profile ? () => void openProfile(profile) : undefined}
+            />
           </View>
           {/* Only a real thumbnail earns this spot; the category glyph said nothing the pills don't. */}
           {thumb ? <Thumb uri={thumb} category={workout.category} size={84} /> : null}
@@ -164,12 +173,50 @@ export function WorkoutPageContent({
 }
 
 /** The page's pinned Edit and Start workout. */
-export function WorkoutPageBar({ workout, onEdit, onStart, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; gutter?: number }) {
+/**
+ * The workout page's pinned actions, in the home nav bar's format: two round inverted buttons (Edit, Add to
+ * calendar) either side of the lime "Start workout" pill, same sizes as Home / Save workout / Settings.
+ */
+export function WorkoutPageBar({ workout, onEdit, onStart, onSchedule, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; onSchedule?: () => void; gutter?: number }) {
+  const canStart = workout.status === 'ready' && exerciseCount(workout) > 0;
   return (
-    <BottomBar className="flex-row items-center" gutter={gutter}>
-      <RoundButton icon={Pencil} label="Edit workout" size={64} onPress={onEdit} />
-      <ActionButton icon={Play} label="Start workout" className="flex-1" isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0} onPress={onStart} />
+    <BottomBar className="flex-row items-center justify-between gap-3" gutter={gutter}>
+      <RoundButton icon={Pencil} label="Edit workout" tone="inverse" size={56} feedback="select" onPress={onEdit} />
+      <Tappable onPress={onStart} disabled={!canStart} feedback="firm" accessibilityLabel="Start workout" className="shrink">
+        <View className={cn('h-14 flex-row items-center gap-2 rounded-full bg-accent px-6 shadow-overlay', !canStart && 'opacity-40')}>
+          <Icon icon={Play} size={24} color="accent-foreground" />
+          <AppText variant="headline" className="text-accent-foreground" numberOfLines={1}>
+            Start workout
+          </AppText>
+        </View>
+      </Tappable>
+      <RoundButton icon={CalendarPlus} label="Add to calendar" tone="inverse" size={56} feedback="select" disabled={workout.status !== 'ready'} onPress={onSchedule} />
     </BottomBar>
+  );
+}
+
+/** Who a merged workout's part is from; it opens their profile like the coach row up top. */
+function PartSource({ source }: { source: NonNullable<Block['source']> }) {
+  const creator = source.creator!;
+  const site = postLink(source.url);
+  const profile = creatorProfile(creator, source.url);
+  const row = (
+    <View className="mt-1 flex-row items-center gap-2">
+      <CreatorAvatar creator={creator} size={24} className="border-0" />
+      <View className={cn(profile ? 'shrink' : 'flex-1', 'flex-row items-center gap-1')}>
+        <AppText variant="caption" className="shrink" numberOfLines={1}>
+          from {creator.name}
+          {source.workoutTitle ? ` · ${source.workoutTitle}` : ''}
+        </AppText>
+        <SiteMark site={site} />
+      </View>
+    </View>
+  );
+  if (!profile) return row;
+  return (
+    <Tappable onPress={() => void openProfile(profile)} className="max-w-full self-start" accessibilityLabel={`From ${creator.name}. Opens their profile${site?.name ? ` on ${site.name}` : ''}`} hitSlop={6}>
+      {row}
+    </Tappable>
   );
 }
 
@@ -180,18 +227,7 @@ function BlockHeader({ block, showSource }: { block: Block; showSource: boolean 
         {/* Skip the overline when the title already says it ("CIRCUIT / Circuit"). */}
         {block.title.trim().toLowerCase() !== BLOCK_LABEL[block.kind].toLowerCase() ? <AppText variant="overline">{BLOCK_LABEL[block.kind]}</AppText> : null}
         <AppText variant="title">{block.title}</AppText>
-        {showSource && block.source?.creator ? (
-          <View className="mt-1 flex-row items-center gap-2">
-            <CreatorAvatar creator={block.source.creator} size={24} className="border-0" />
-            <View className="flex-1 flex-row items-center gap-1">
-              <AppText variant="caption" className="shrink" numberOfLines={1}>
-                from {block.source.creator.name}
-                {block.source.workoutTitle ? ` · ${block.source.workoutTitle}` : ''}
-              </AppText>
-              <SiteMark site={postLink(block.source.url)} />
-            </View>
-          </View>
-        ) : null}
+        {showSource && block.source?.creator ? <PartSource source={block.source} /> : null}
       </View>
       {block.rounds > 1 ? (
         <View className="flex-row items-center gap-2 rounded-full bg-foreground px-3 py-2">
