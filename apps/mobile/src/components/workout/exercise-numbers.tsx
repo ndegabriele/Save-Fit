@@ -21,9 +21,28 @@ const CLIP_H = 212; // 9:16, the shape of a reel
  * cards, and the Exercise screen): Timed / Reps / Distance, the clip (with its trim button)
  * beside the work, sets and rest steppers, and "Pick clip" when the move has none yet.
  */
-export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: string | null; onChange: (p: Partial<Exercise>) => void }) {
+export function ExerciseNumbers({
+  ex,
+  video,
+  slides = [],
+  onChange,
+}: {
+  ex: Exercise;
+  video: string | null;
+  /** A carousel's videos: picking a clip starts by picking which slide it comes from. */
+  slides?: { item: number; uri: string }[];
+  onChange: (p: Partial<Exercise>) => void;
+}) {
   const [trimming, setTrimming] = useState(false);
+  // The slide being trimmed, when it isn't the one the clip already comes from.
+  const [slide, setSlide] = useState<number | null>(null);
   const official = officialOf(video);
+  const carousel = slides.length > 1;
+  const trimUri = slide != null ? (slides.find((v) => v.item === slide)?.uri ?? video) : video;
+  const pickSlide = (item: number) => {
+    setSlide(item);
+    setTrimming(true);
+  };
   return (
     <View className="gap-3">
       <Tabs value={ex.mode} onValueChange={(v) => onChange({ mode: v as Exercise['mode'] })}>
@@ -44,7 +63,15 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
         {video && ex.clip ? (
           <View>
             <VideoClip uri={video} clip={ex.clip} paused={trimming} width={CLIP_W} height={CLIP_H} className="rounded-[20px]" poster={ex.still} />
-            <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Trim the clip for ${ex.name}`} className="absolute bottom-2 right-2" hitSlop={4}>
+            <Tappable
+              onPress={() => {
+                setSlide(null);
+                setTrimming(true);
+              }}
+              accessibilityLabel={`Trim the clip for ${ex.name}`}
+              className="absolute bottom-2 right-2"
+              hitSlop={4}
+            >
               <View className="size-9 items-center justify-center rounded-full bg-black/55">
                 <Icon icon={Scissors} size={16} color="#FFFFFF" />
               </View>
@@ -62,7 +89,7 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
           <AppText variant="caption" className="flex-1">
             {official ? `Clip not available. Pick one in ${officialName(official)}’s player.` : 'Clip not available.'}
           </AppText>
-          {video ? (
+          {video && !carousel ? (
             <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Pick a clip for ${ex.name} from the video`}>
               <View className="h-9 flex-row items-center gap-2 rounded-full bg-surface-secondary px-3">
                 <Icon icon={Scissors} size={16} color="foreground" />
@@ -72,15 +99,35 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
           ) : null}
         </View>
       ) : null}
-      {video ? (
+      {carousel ? (
+        <View className="gap-2">
+          <AppText variant="caption">{ex.clip ? 'Pick another slide' : 'Pick the slide that shows it'}</AppText>
+          <View className="flex-row flex-wrap gap-2">
+            {slides.map((v) => (
+              <Tappable key={v.item} onPress={() => pickSlide(v.item)} accessibilityLabel={`Pick a clip for ${ex.name} from slide ${v.item + 1}`}>
+                <View className={`h-9 flex-row items-center rounded-full px-4 ${ex.clip?.item === v.item ? 'bg-accent' : 'bg-surface-secondary'}`}>
+                  <AppText variant="label" className={ex.clip?.item === v.item ? 'text-accent-foreground' : undefined}>{`Slide ${v.item + 1}`}</AppText>
+                </View>
+              </Tappable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {trimUri ? (
         <ClipTrimmer
-          uri={video}
-          clip={ex.clip}
+          uri={trimUri}
+          clip={slide != null && slide !== ex.clip?.item ? null : ex.clip}
           visible={trimming}
-          onClose={() => setTrimming(false)}
-          onSave={(clip) => {
-            onChange({ clip });
+          onClose={() => {
             setTrimming(false);
+            setSlide(null);
+          }}
+          onSave={(clip) => {
+            // A carousel's clip remembers its slide: the one picked, else the one it came from.
+            const item = slide ?? ex.clip?.item;
+            onChange({ clip: item != null && carousel ? { ...clip, item } : clip });
+            setTrimming(false);
+            setSlide(null);
           }}
         />
       ) : null}

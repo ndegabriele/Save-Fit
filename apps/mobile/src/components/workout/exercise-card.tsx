@@ -10,7 +10,7 @@ import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
 import { SideToggle } from '@/components/workout/side-toggle';
 import { shortDuration, workLabel } from '@/lib/format';
 import { DURATION, EASE_OUT, enterItem } from '@/lib/motion';
-import { clipVideo } from '@/lib/stream';
+import { clipVideo, slideVideos } from '@/lib/stream';
 import type { Block, Exercise, Workout } from '@/lib/types';
 
 const expand = FadeIn.duration(DURATION.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
@@ -72,7 +72,7 @@ export function ExerciseCard({
 
         {open ? (
           <Animated.View entering={expand} className="gap-3 px-4 pb-4">
-            <ExerciseNumbers ex={ex} video={video} onChange={onChange} />
+            <ExerciseNumbers ex={ex} video={video} slides={slideVideos(block.source ?? workout.source)} onChange={onChange} />
             <View className="flex-row items-center gap-2">
               <Tappable onPress={onMore} accessibilityLabel="More settings: name, equipment, steps" className="flex-1">
                 <View className="h-12 flex-row items-center justify-between rounded-2xl bg-surface-secondary px-4">

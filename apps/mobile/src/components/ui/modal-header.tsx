@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { AppText } from './text';
 
 /**
- * Top of every sheet-style screen (Save a workout, Merge, Check before saving, Exercise):
+ * Top of every sheet-style screen (Save a workout, Merge, Preview, Exercise):
  * the title on the left, its one button (close or done) on the right.
  */
 export function ModalHeader({ title, overline, caption, action }: { title: string; overline?: string; caption?: string | null; action: ReactNode }) {

@@ -28,6 +28,8 @@ export interface Media {
   streamed?: boolean;
   /** Pictures in the post that aren't part of any video (a photo post, a carousel's photos), in order. */
   photos?: { file: string }[];
+  /** A carousel with several videos played one after another: where the second, third… video start. */
+  itemStarts?: number[];
   /** Text printed on those pictures, read by OCR. */
   photoText?: string | null;
 }
@@ -195,6 +197,7 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     onScreenText,
     streamed: true,
     photos,
+    itemStarts: post.itemStarts?.length ? post.itemStarts : undefined,
     photoText,
   };
 }

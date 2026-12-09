@@ -120,7 +120,8 @@ How to structure it:
   - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
   - When one shot holds several moves (filmed in one take), start at the first frame that clearly shows this move and end at the last frame that clearly shows it. When unsure, keep the tighter range: a slightly shorter clip is fine, a clip with part of another move is not.
   - Leave both null if no frame shows the move on its own.
-  - Some posts are carousels: pictures labelled "Photo N of the post", and/or several videos played one after another (each video's start is a scene cut). A photo often names one exercise and its numbers, so use it, but clips only ever come from video frames: a move shown only in a photo has null clip times.
+  - Some posts are carousels: pictures labelled "Photo N of the post", and/or several videos (slides) played one after another, each frame labelled with its video. A photo often names one exercise and its numbers, so use it, but clips only ever come from video frames: a move shown only in a photo has null clip times.
+  - In a carousel with several videos, set clipVideo for every exercise to the video that shows it (1 for the first video, 2 for the second…). Coaches usually give each exercise its own video: then the clip is that whole video, so leave clipStartSec and clipEndSec null. Only when one video shows several moves, also give clipStartSec/clipEndSec for this move, using the "Frame at" times. Leave clipVideo null for a move no video shows.
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
 - Credit the creator (creatorName, creatorHandle) from the metadata or what the video shows.
 - Every workout has the same shape, so the app can show them all the same way. Always fill every field; never leave one null or empty when it can be reasoned out:
@@ -252,6 +253,7 @@ export function describePost(media: Media, extraText: string | null, sourceUrl: 
     media.uploader ? `Creator: ${media.uploader}${media.handle ? ` (@${media.handle.replace(/^@/, '')})` : ''}` : null,
     media.title ? `Title: ${media.title}` : null,
     media.duration ? `Video length: ${Math.round(media.duration)}s` : null,
+    media.itemStarts?.length ? `A carousel of ${media.itemStarts.length + 1} videos played one after another: ${slideSpans(media).map((v, i) => `video ${i + 1} from ${v.start}s to ${v.end}s`).join(', ')}` : null,
     media.cuts.length ? `Scene cuts at (s): ${media.cuts.join(', ')}` : null,
     media.photos?.length ? `Photos in the post: ${media.photos.length}${media.frames.length ? ', besides the video' : ', and no video'}` : null,
     media.caption ? `Caption:\n${media.caption}` : null,
@@ -264,8 +266,46 @@ export function describePost(media: Media, extraText: string | null, sourceUrl: 
     .join('\n\n');
 }
 
+/** Where each of a carousel's videos runs along the stills' one timeline. Empty for any other post. */
+export function slideSpans(media: Pick<Media, 'itemStarts' | 'duration'>): { start: number; end: number }[] {
+  const starts = media.itemStarts ?? [];
+  if (!starts.length) return [];
+  const edges = [0, ...starts, media.duration ?? starts.at(-1)! + 60];
+  return edges.slice(1).map((end, i) => ({ start: Math.round(edges[i]! * 100) / 100, end: Math.round(end * 100) / 100 }));
+}
+
+/**
+ * A carousel's clips from the video Claude named for each move: the whole video when it gave no times
+ * (or times outside that video), else its times. Times are along the videos played one after another,
+ * which the phone turns into times in each video.
+ */
+export function slideClips<P extends { blocks: { exercises: { clipVideo?: number | null; clipStartSec?: number | null; clipEndSec?: number | null }[] }[] }>(plan: P, media: Pick<Media, 'itemStarts' | 'duration'>): P {
+  const spans = slideSpans(media);
+  if (!spans.length) return plan;
+  const EDGE = 0.05;
+  return {
+    ...plan,
+    blocks: plan.blocks.map((b) => ({
+      ...b,
+      exercises: b.exercises.map((e) => {
+        const span = e.clipVideo != null && Number.isInteger(e.clipVideo) ? spans[e.clipVideo - 1] : undefined;
+        if (!span) return e;
+        const inside = e.clipStartSec != null && e.clipEndSec != null && e.clipStartSec >= span.start - 0.5 && e.clipEndSec <= span.end + 0.5 && e.clipEndSec - e.clipStartSec >= 0.8;
+        if (inside) return { ...e, clipStartSec: Math.max(span.start + EDGE, e.clipStartSec!), clipEndSec: Math.min(span.end - EDGE, e.clipEndSec!) };
+        return { ...e, clipStartSec: Math.round((span.start + EDGE) * 100) / 100, clipEndSec: Math.round((span.end - EDGE) * 100) / 100 };
+      }),
+    })),
+  };
+}
+
 /** " (shot 3: 8.2s to 14.6s)": which shot a frame is in, so clip edges can follow the cuts. */
-export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration'>): string {
+export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'itemStarts'>): string {
+  const spans = slideSpans(media);
+  if (spans.length) {
+    const found = spans.findIndex((v) => t < v.end);
+    const k = found < 0 ? spans.length - 1 : found;
+    return ` (video ${k + 1} of the post, ${Math.round((t - spans[k]!.start) * 10) / 10}s into it)`;
+  }
   if (!media.cuts.length) return '';
   const edges = [0, ...media.cuts, media.duration ?? Infinity];
   const i = edges.findIndex((e, k) => k > 0 && t < e) - 1;
@@ -307,7 +347,8 @@ export async function convertToWorkout(
   const label = sourceUrl ? sourceUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').slice(0, 60) : 'text import';
   try {
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
-    const plan = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
+    // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
+    const plan = slideClips(refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media), media);
     // Only shared imports of public posts: never the user's own video, and never their notes.
     if (share && sourceUrl && !media.ownVideo) {
       const link = cleanSourceUrl(sourceUrl);
