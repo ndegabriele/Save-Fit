@@ -256,7 +256,7 @@ function StreamingTab() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const previewRef = useRef<Preview | null>(null);
   /** Where a YouTube video's stills come from: its preview pictures (at once), or snapshots of its player playing it. */
-  const [ytStillsFrom, setYtStillsFrom] = useState<'preview' | 'player'>('preview');
+  const [ytStillsFrom, setYtStillsFrom] = useState<'preview' | 'player'>('player');
   /** The box the post's page shows in: a still from the page is a snapshot of it. */
   const pageBox = useRef<HostInstance>(null);
   const stills = usePlayerStills();

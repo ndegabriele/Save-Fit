@@ -43,6 +43,9 @@ import type { SourceItem } from './types';
 const MARK_BUDGET_MS = 12_000;
 /** Most pictures of a post the server reads. */
 const MAX_PHOTOS = 20;
+/** YouTube videos up to this long get full-size stills from its player (at 2×, half as long); longer ones its preview pictures. */
+const PLAYER_STILLS_MAX_S = 180;
+
 /** Longest wait for a post's page to give up its video, in the background. */
 const FIND_MS = 45_000;
 
@@ -389,17 +392,11 @@ async function readYouTubePost(link: string): Promise<Read> {
   let frames: { uri: string; t: number }[] = [];
   let marks: { uri: string; t: number }[] = [];
   let duration = yt?.duration ?? null;
-  // Its preview pictures, at once; its player plays it for stills only when there are none.
-  if (yt?.storyboard) {
-    try {
-      const got = await youtubeStoryboardStills(yt.storyboard, yt.duration, { upright: short });
-      streamLog(`${shortPost(url)}: stills from YouTube’s preview pictures: ${got.line}`);
-      frames = got.frames;
-    } catch (e) {
-      streamLog(`${shortPost(url)}: YouTube’s preview pictures didn’t load: ${(e as Error).message}`);
-    }
-  }
-  if (!frames.length) {
+  // Full-size stills, like every other platform's: YouTube's player plays it once, muted, at 2×, while the
+  // phone snapshots it (a Short of 30 s takes about 15 s). Its preview pictures (about 100×180 for a Short)
+  // only for a long video, or when the player gives none.
+  const fromPlayer = short || (duration ?? Infinity) <= PLAYER_STILLS_MAX_S;
+  if (fromPlayer) {
     const shots = await officialStills({ platform: 'youtube', id }, { upright: short, rate: SHOTS_RATE.youtube }).catch((e: Error) => {
       streamLog(`${shortPost(url)}: no stills from YouTube’s player: ${e.message}`);
       return null;
@@ -407,6 +404,15 @@ async function readYouTubePost(link: string): Promise<Read> {
     frames = shots?.frames ?? [];
     marks = shots?.marks ?? [];
     duration = shots?.duration || duration;
+  }
+  if (!frames.length && yt?.storyboard) {
+    try {
+      const got = await youtubeStoryboardStills(yt.storyboard, yt.duration, { upright: short });
+      streamLog(`${shortPost(url)}: stills from YouTube’s preview pictures${fromPlayer ? ' instead' : ''}: ${got.line}`);
+      frames = got.frames;
+    } catch (e) {
+      streamLog(`${shortPost(url)}: YouTube’s preview pictures didn’t load: ${(e as Error).message}`);
+    }
   }
   return { url, caption, handle, title: yt?.title ?? null, duration, frames, marks, photos: [], cover, avatar, items: null, oneVideo: true };
 }
