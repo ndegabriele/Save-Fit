@@ -10,7 +10,8 @@ import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { mediaUrl, STAGE_COPY, type ImportStage } from '@/lib/api';
+import { mediaUrl } from '@/lib/api';
+import { useFitnessWord } from '@/lib/fitness-words';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
@@ -138,7 +139,8 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
     );
   }, [pulse]);
   const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
-  const stage = (workout.jobStage ?? 'queued') as ImportStage;
+  // Fun fitness words rolling by, the same as on the Preparing screen, never the step it's on.
+  const word = useFitnessWord();
 
   return (
     <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }} accessible accessibilityLabel="Workout being processed">
@@ -149,7 +151,7 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
           <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
         </View>
         <AppText variant="title" className="mt-3">
-          {STAGE_COPY[stage] ?? 'Working on it'}…
+          {word}…
         </AppText>
         <AppText variant="caption" numberOfLines={1} className="mt-1">
           {workout.source?.url ?? 'Shared text'}

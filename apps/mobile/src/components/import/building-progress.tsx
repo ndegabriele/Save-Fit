@@ -14,54 +14,28 @@ import Animated, {
 import { EquipmentReel } from '@/components/ui/equipment-reel';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage } from '@/lib/api';
+import { fitnessWords, WORD_EVERY } from '@/lib/fitness-words';
 import { EASE_IN_OUT } from '@/lib/motion';
 
 /** How the workout comes in: a downloaded link, a streamed post (the phone sends stills) or the user's own video. */
 export type BuildKind = 'link' | 'stream' | 'own';
 
 /**
- * What rolls in under the title, step by step. Each list belongs to the import step the server is
- * really on, so the words follow the work; within a step they take turns.
- */
-const PHRASES: Record<BuildKind, Partial<Record<ImportStage, string[]>>> = {
-  link: {
-    queued: ['Lining things up', 'Getting ready'],
-    fetching: ['Finding the post', 'Grabbing the video', 'Loading'],
-    reading: ['Reading the caption', 'Spotting exercise names', 'Noting reps and sets'],
-    watching: ['Watching the moves', 'Reading stills', 'Matching moves to the video'],
-    structuring: ['Thinking', 'Timing each move', 'Adding rest breaks', 'Writing your workout', 'Almost there'],
-  },
-  stream: {
-    queued: ['Lining things up', 'Getting ready'],
-    fetching: ['Opening the post', 'Getting the stills', 'Loading'],
-    reading: ['Reading the caption', 'Spotting exercise names', 'Noting reps and sets'],
-    watching: ['Reading stills', 'Spotting each move', 'Matching moves to stills'],
-    structuring: ['Thinking', 'Timing each move', 'Adding rest breaks', 'Writing your workout', 'Almost there'],
-  },
-  own: {
-    queued: ['Lining things up', 'Getting ready'],
-    fetching: ['Preparing your video', 'Uploading', 'Loading'],
-    reading: ['Listening to what you say', 'Picking up the details', 'Noting reps and sets'],
-    watching: ['Watching the moves', 'Reading stills', 'Spotting each move'],
-    structuring: ['Thinking', 'Timing each move', 'Adding rest breaks', 'Writing your workout', 'Almost there'],
-  },
-};
-
-/**
  * The import at work, centred on the screen: a theme-coloured circle with the equipment icons
- * sliding through it, "Preparing your workout" under it with a slow sheen, and status lines rolling
- * in below. When it's ready the circle shows a tick, the lines fold away and only the circle and
+ * sliding through it, "Preparing your workout" under it with a slow sheen, and fun fitness words
+ * rolling in below (never what the app is really doing, Nick Dec 9). When it's ready the circle shows a tick, the lines fold away and only the circle and
  * the title stay. Every movement eases in and out (Nick, Dec 8). Shared by the Save a workout
  * screen and the intro, so both show exactly the same thing.
  */
-export function BuildingProgress({ stage, kind = 'link' }: { stage: ImportStage; kind?: BuildKind }) {
+// `kind` is still passed by the Save a workout screen; the words are the same for every kind now.
+export function BuildingProgress({ stage }: { stage: ImportStage; kind?: BuildKind }) {
   const done = stage === 'done';
   return (
     <View className="w-full items-center gap-8">
       <EquipmentCircle done={done} />
       <View className="w-full items-center gap-3">
         <SheenTitle text={done ? 'Workout ready' : 'Preparing your workout'} active={!done} />
-        <RollingLines stage={stage} kind={kind} />
+        <RollingLines stage={stage} />
       </View>
     </View>
   );
@@ -154,11 +128,9 @@ function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; b
 }
 
 /* ------------------------------------------------------------------ */
-/* Rolling status lines                                                */
+/* Rolling fitness words                                                */
 /* ------------------------------------------------------------------ */
 
-/** A new line every so often: slow enough to read without hurry. */
-const LINE_EVERY = 2600;
 const LINE_MOVE = 900;
 const LINE_H = 28;
 /** Lines on screen at once: the newest, and the one before it fading as it rises. */
@@ -167,27 +139,23 @@ const SLOT_OPACITY = [1, 0.35] as const;
 
 type Line = { id: number; text: string };
 
-function RollingLines({ stage, kind }: { stage: ImportStage; kind: BuildKind }) {
+function RollingLines({ stage }: { stage: ImportStage }) {
   const done = stage === 'done' || stage === 'failed';
   const [lines, setLines] = useState<Line[]>([]);
   const nextId = useRef(0);
-  const turn = useRef(0);
-  const list = PHRASES[kind][stage] ?? PHRASES[kind].queued!;
+  // One shuffled supply for the whole import, so no word comes back while it works, whatever step it's on.
+  const [nextWord] = useState(fitnessWords);
 
-  // A new step starts with its own first line, right away.
   useEffect(() => {
     if (done) return;
-    turn.current = 0;
     const push = () => {
-      const text = list[turn.current % list.length] ?? '';
-      turn.current += 1;
-      setLines((ls) => (ls[ls.length - 1]?.text === text ? ls : [...ls, { id: nextId.current++, text }].slice(-(VISIBLE + 1))));
+      const text = nextWord();
+      setLines((ls) => [...ls, { id: nextId.current++, text }].slice(-(VISIBLE + 1)));
     };
-    push();
-    const t = setInterval(push, LINE_EVERY);
+    if (nextId.current === 0) push();
+    const t = setInterval(push, WORD_EVERY);
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, kind, done]);
+  }, [done, nextWord]);
 
   // Always two rows tall while it works, so the centred stack never shifts; folds away when it's ready.
   const height = useSharedValue(VISIBLE * LINE_H);
@@ -207,7 +175,7 @@ function RollingLines({ stage, kind }: { stage: ImportStage; kind: BuildKind }) 
   );
 }
 
-/** One status line. Slot 0 is the newest, at the bottom; the one before rises and fades, the next leaves. */
+/** One word line. Slot 0 is the newest, at the bottom; the one before rises and fades, the next leaves. */
 function RollingLine({ text, slot }: { text: string; slot: number }) {
   const reduceMotion = useReducedMotion();
   // Arrives from one line below the bottom slot.

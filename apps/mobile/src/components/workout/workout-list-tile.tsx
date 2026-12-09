@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/icon';
 import { Heart } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { STAGE_COPY, type ImportStage } from '@/lib/api';
+import { useFitnessWord } from '@/lib/fitness-words';
 import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
 import { workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_INK, CATEGORY_TINT_INK } from '@/lib/theme';
@@ -62,8 +62,10 @@ export function WorkoutListTile({
   const state = workoutState(workout);
   const preparing = state === 'preparing';
   const coach = workout.creators.length ? creatorLine(workout.creators) : null;
-  // While it's being prepared the title is the step it's on, and the meta line is where it came from.
-  const title = preparing ? `${STAGE_COPY[(workout.jobStage ?? 'queued') as ImportStage] ?? 'Working on it'}…` : workout.title;
+  // While it's being prepared the title is a fun fitness word rolling by (as on the Preparing screen),
+  // and the meta line is where it came from.
+  const word = useFitnessWord(preparing);
+  const title = preparing ? `${word}…` : workout.title;
   const meta = preparing ? sourceLine(workout) : [`${workoutMinutes(workout)} min`, coach].filter(Boolean).join(' · ');
 
   const body = (
