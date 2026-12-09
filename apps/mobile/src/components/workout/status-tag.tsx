@@ -1,8 +1,7 @@
-import { cn } from 'heroui-native';
 import { View } from 'react-native';
 import { EquipmentReel } from '@/components/ui/equipment-reel';
-import { AppText } from '@/components/ui/text';
 import type { Workout } from '@/lib/types';
+import { Pill } from './category-pill';
 
 export type WorkoutState = 'preparing' | 'ready';
 
@@ -16,30 +15,21 @@ export function workoutState(w: Pick<Workout, 'status' | 'needsReview'>): Workou
 const LABEL: Record<WorkoutState, string> = { preparing: 'Preparing', ready: 'Ready' };
 const SPOKEN: Record<WorkoutState, string> = { preparing: 'Preparing your workout', ready: 'Ready to look over and save' };
 
+/** The category tag's line height: the circle is as tall as its word, so both tags are one size. */
+const LINE = 20;
+
 /**
  * The tag beside the category tag on Home for a workout that isn't saved yet: the small circle from
- * "Preparing your workout" (equipment icons sliding through, then the Done tick) and the word, on the
- * same pill as the category tag. `iconOnly` (the list view) shows just the circle. `inverted` sits on
- * a tile's video, like the category tag there.
+ * "Preparing your workout" (equipment icons sliding through, then the Done tick) and the word. It is
+ * the category tag itself (`Pill`) with the circle in front, so the two are always the same height
+ * and line up. `iconOnly` (the list view, where the category tag has no padding) is just the circle,
+ * at that tag's height. `inverted` sits on a tile's video, like the category tag there.
  */
 export function StatusTag({ state, iconOnly, inverted }: { state: WorkoutState; iconOnly?: boolean; inverted?: boolean }) {
-  const done = state === 'ready';
-  if (iconOnly)
-    return (
-      <View accessible accessibilityLabel={SPOKEN[state]}>
-        <EquipmentReel size={24} iconSize={12} done={done} settled />
-      </View>
-    );
+  const circle = <EquipmentReel size={LINE} iconSize={12} done={state === 'ready'} settled />;
   return (
-    <View
-      className={cn('h-7 flex-row items-center gap-1 self-start rounded-full pl-1 pr-3', inverted ? 'bg-white/15' : 'bg-violet-soft')}
-      accessible
-      accessibilityLabel={SPOKEN[state]}
-    >
-      <EquipmentReel size={20} iconSize={12} done={done} settled />
-      <AppText variant="label" className={cn('text-[12px]', inverted ? 'text-white' : 'text-foreground/80')}>
-        {LABEL[state]}
-      </AppText>
+    <View accessible accessibilityLabel={SPOKEN[state]}>
+      {iconOnly ? circle : <Pill label={LABEL[state]} icon={circle} inverted={inverted} className={inverted ? undefined : 'bg-violet-soft'} />}
     </View>
   );
 }
