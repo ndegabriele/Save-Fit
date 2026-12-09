@@ -290,9 +290,12 @@ export function slideClips<P extends { blocks: { exercises: { clipVideo?: number
       exercises: b.exercises.map((e) => {
         const span = e.clipVideo != null && Number.isInteger(e.clipVideo) ? spans[e.clipVideo - 1] : undefined;
         if (!span) return e;
-        const inside = e.clipStartSec != null && e.clipEndSec != null && e.clipStartSec >= span.start - 0.5 && e.clipEndSec <= span.end + 0.5 && e.clipEndSec - e.clipStartSec >= 0.8;
-        if (inside) return { ...e, clipStartSec: Math.max(span.start + EDGE, e.clipStartSec!), clipEndSec: Math.min(span.end - EDGE, e.clipEndSec!) };
-        return { ...e, clipStartSec: Math.round((span.start + EDGE) * 100) / 100, clipEndSec: Math.round((span.end - EDGE) * 100) / 100 };
+        const whole = { ...e, clipStartSec: Math.round((span.start + EDGE) * 100) / 100, clipEndSec: Math.round((span.end - EDGE) * 100) / 100 };
+        if (e.clipStartSec == null || e.clipEndSec == null) return whole;
+        // Times in that video (a part of it, as tidied against the other moves): kept, never widened.
+        if (e.clipEndSec > span.start && e.clipStartSec < span.end) return { ...e, clipStartSec: Math.max(span.start + EDGE, e.clipStartSec), clipEndSec: Math.min(span.end - EDGE, e.clipEndSec) };
+        // Times in another video than the one named: the named video wins.
+        return whole;
       }),
     })),
   };

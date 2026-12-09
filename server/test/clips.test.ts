@@ -65,6 +65,9 @@ test('a carousel: each move plays the whole video Claude named for it', async ()
   assert.deepEqual([press!.clipStartSec, press!.clipEndSec], [18, 22]);
   assert.equal(plank!.clipStartSec, null);
   assert.equal(lunge!.clipStartSec, null);
+  // A short part of a video, as tidied against another move in it, is never widened to the whole video.
+  const short = slideClips({ blocks: [{ exercises: [{ name: 'Curl', clipVideo: 1, clipStartSec: 2, clipEndSec: 2.78 }] }] }, media).blocks[0]!.exercises[0]!;
+  assert.deepEqual([short.clipStartSec, short.clipEndSec], [2, 2.78]);
   // Not a carousel: nothing changes.
   assert.equal(slideClips(plan, { duration: 25 }), plan);
 });
