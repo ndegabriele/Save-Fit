@@ -60,7 +60,7 @@ export function ExerciseNumbers({ ex, video, onChange }: { ex: Exercise; video: 
       {!ex.clip ? (
         <View className="flex-row items-center gap-3">
           <AppText variant="caption" className="flex-1">
-            {official ? `No clip for this one yet: pick it in ${officialName(official)}’s player.` : 'No clip for this one: the video didn’t show it on its own.'}
+            {official ? `Clip not available. Pick one in ${officialName(official)}’s player.` : 'Clip not available.'}
           </AppText>
           {video ? (
             <Tappable onPress={() => setTrimming(true)} accessibilityLabel={`Pick a clip for ${ex.name} from the video`}>
