@@ -179,6 +179,8 @@ export default function Library() {
           workouts={workouts}
           onAddAt={(minutes) => setDraft({ mode: 'new', date: view, minutes })}
           onOpenPlan={(plan) => setDraft({ mode: 'edit', plan })}
+          // Long press and drag a planned workout: the card opens again at the new time, to confirm with Save changes.
+          onPlanMove={(plan, minutes) => setDraft({ mode: 'edit', plan: { ...plan, minutes } })}
         />
         </Column>
         </View>
@@ -305,6 +307,7 @@ function DayView({
   workouts,
   onAddAt,
   onOpenPlan,
+  onPlanMove,
 }: {
   dayKey: string;
   today: Date;
@@ -312,6 +315,7 @@ function DayView({
   workouts: Workout[];
   onAddAt: (minutes: number) => void;
   onOpenPlan: (plan: Plan) => void;
+  onPlanMove: (plan: Plan, minutes: number) => void;
 }) {
   const { title, date } = dayTitle(dayKey, today);
   const isToday = dayKey === dateKey(today);
@@ -331,9 +335,10 @@ function DayView({
             {date} · {plans.length ? `${plans.length === 1 ? '1 workout' : `${plans.length} workouts`}, ${total} min` : 'Tap a time to plan a workout'}
           </AppText>
         </View>
-        <RoundButton icon={Plus} label="Plan a workout" tone="accent" size={52} onPress={() => onAddAt(next)} />
+        {/* Ink, not lime: lime on the light category colours had too little contrast (Nick, 2026-12-09). */}
+        <RoundButton icon={Plus} label="Plan a workout" tone="inverse" size={52} onPress={() => onAddAt(next)} />
       </View>
-      <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} bottomInset={144} />
+      <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} onPlanMove={onPlanMove} bottomInset={144} />
     </View>
   );
 }
