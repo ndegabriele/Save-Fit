@@ -9,7 +9,6 @@ import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
 import { AlertTriangle, CalendarPlus, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
-import { Tappable } from '@/components/ui/tappable';
 import { creatorProfile, openProfile, postLink } from '@/components/ui/platform';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stat } from '@/components/ui/stat';
