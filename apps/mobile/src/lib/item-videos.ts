@@ -45,15 +45,21 @@ export async function openVideo(uri: string, timeoutMs = 20_000, headers?: Recor
         if (status === 'readyToPlay') done();
         else if (status === 'error') done(new Error(error?.message ?? 'the video didn’t open'));
       });
+      // Opened, but nothing buffered yet: a paused player in no view may never buffer some videos (an
+      // Instagram carousel's slides stay "loading" for good), and its frames don't need it. Its length is known.
+      const loaded = player.addListener('sourceLoad', ({ duration }) => {
+        if (duration > 0) done();
+      });
       const timer = setTimeout(() => done(new Error('the video didn’t open in time')), timeoutMs);
       function done(e?: Error) {
         clearTimeout(timer);
         sub.remove();
+        loaded.remove();
         if (e) reject(e);
         else resolve();
       }
       // It may have opened between creating it and listening.
-      if (player.status === 'readyToPlay') done();
+      if (player.status === 'readyToPlay' || player.duration > 0) done();
     });
   } catch (e) {
     player.release();
