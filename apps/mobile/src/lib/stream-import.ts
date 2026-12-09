@@ -9,7 +9,7 @@ import { dropFile, keepFile } from './local-files';
 import { dropHeldStills, holdStills } from './move-stills';
 import { SHOTS_RATE } from './player-shots';
 import type { PostData } from './post-data';
-import { fetchPage, jpegFromWeb, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, tiktokVideoHeaders, youtubeStoryboardStills } from './post-info';
+import { fetchPage, jpegFromWeb, OLD_SAFARI, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, tiktokVideoHeaders, youtubeStoryboardStills } from './post-info';
 import {
   captionFromHtml,
   firstLink,
@@ -257,7 +257,30 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
     const found = await findAddress(url, true).catch(() => null);
     videos = (found?.items ?? []).flatMap((a, i) => (a && items[i]?.kind === 'video' ? [{ item: i, uri: a }] : []));
   }
-  const read = videos.length ? await readItemVideos(videos, jpeg, (l) => streamLog(l), MARK_BUDGET_MS) : null;
+  let read = videos.length ? await readItemVideos(videos, jpeg, (l) => streamLog(l), MARK_BUDGET_MS) : null;
+  // Some videos wouldn't open: Instagram may have named them only as VP9. Asked as an older iPhone, it names
+  // H.264 ones, which the phone's player opens. Read again with those, if more of them open.
+  const code = instagramCode(url)?.code;
+  if (read && read.durations.size < videos.length && code) {
+    const { data: older, line } = await readInstagramEmbed(code, OLD_SAFARI);
+    streamLog(`${shortPost(url)}: ${videos.length - read.durations.size} of its videos didn’t open; its embed page asked as an older iPhone: ${line}`);
+    const again = videos.map((v) => {
+      const it = older?.items?.[v.item];
+      const fresh = it?.kind === 'video' ? [it.video, ...(it.videos ?? [])].filter((u): u is string => !!u) : [];
+      const tried = [v.uri, ...(v.alts ?? [])];
+      const add = fresh.filter((u) => !tried.includes(u));
+      return add.length ? { item: v.item, uri: add[0]!, alts: [...add.slice(1), ...tried] } : v;
+    });
+    if (again.some((v, i) => v !== videos[i])) {
+      const second = await readItemVideos(again, jpeg, (l) => streamLog(l), MARK_BUDGET_MS);
+      if (second.durations.size > read.durations.size) {
+        for (const f of [...read.frames, ...read.marks]) remove(f.uri);
+        remove(read.cover);
+        read = second;
+        videos = again;
+      } else for (const f of [...second.frames, ...second.marks]) remove(f.uri);
+    }
+  }
   const videoCount = items.filter((i) => i.kind === 'video').length;
   streamLog(`${shortPost(url)}: a carousel of ${items.length} with ${videoCount} ${videoCount === 1 ? 'video' : 'videos'}: ${videos.length} named an address, ${read?.durations.size ?? 0} opened on the phone${read?.durations.size ? '' : ' (no clips can come from it: its videos go as their cover pictures)'}`);
   const kinds: SourceItem[] = items.map((it, i) => (read?.durations.has(i) ? { kind: 'video', d: Math.round(read.durations.get(i)! * 1000) / 1000 } : { kind: it.kind === 'video' && !read ? 'video' : 'photo' }));
