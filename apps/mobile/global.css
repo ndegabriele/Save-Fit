@@ -1,0 +1,997 @@
+/*
+ * Save Fit design tokens.
+ * HeroUI Native supplies the component styles; this file only re-skins its
+ * semantic tokens (background, surface, accent ...) and adds the few tokens
+ * Save Fit needs on top (display font, category pastels, player palette).
+ * Anything custom we build must use these tokens so it reads as HeroUI.
+ */
+@import 'tailwindcss';
+@import 'uniwind';
+@import 'heroui-native/styles';
+
+@source './node_modules/heroui-native/lib';
+@source './src';
+
+@theme {
+  /* Fields get a 1px stroke (HeroUI default is none); colour is --field-border per theme. */
+  --field-border-width: 1px;
+  --font-display: 'Bricolage-ExtraBold';
+  --font-display-semibold: 'Bricolage-SemiBold';
+}
+
+@theme inline static {
+  --color-lime: var(--lime);
+  --color-lime-foreground: var(--lime-foreground);
+  --color-violet: var(--violet);
+  --color-violet-foreground: var(--violet-foreground);
+  --color-violet-soft: var(--violet-soft);
+  /* HeroUI's field colours use var(a, var(b)) fallbacks, which Uniwind can't resolve on device
+     (placeholders fell back to the system grey). Every theme defines --field-*, so point at them directly. */
+  --color-field: var(--field-background);
+  --color-field-foreground: var(--field-foreground);
+  --color-field-placeholder: var(--field-placeholder);
+  --color-field-border: var(--field-border);
+  --color-field-hover: color-mix(in oklab, var(--field-background) 90%, var(--field-foreground) 2%);
+  --color-field-focus: var(--field-background);
+  --color-field-border-hover: color-mix(in oklab, var(--field-border) 88%, var(--field-foreground) 10%);
+  --color-field-border-focus: color-mix(in oklab, var(--field-border) 74%, var(--field-foreground) 22%);
+  --radius-field: var(--field-radius);
+  --border-width-field-width: 1px;
+  /* Translucent fills on tinted cards (avatars, thumbs, category pills). */
+  --color-veil: var(--veil);
+  --color-veil-soft: var(--veil-soft);
+  --color-chart-bar: var(--chart-bar);
+
+  --color-cat-strength: var(--cat-strength);
+  --color-cat-strength-ink: var(--cat-strength-ink);
+  --color-cat-hiit: var(--cat-hiit);
+  --color-cat-hiit-ink: var(--cat-hiit-ink);
+  --color-cat-cardio: var(--cat-cardio);
+  --color-cat-cardio-ink: var(--cat-cardio-ink);
+  --color-cat-mobility: var(--cat-mobility);
+  --color-cat-mobility-ink: var(--cat-mobility-ink);
+  --color-cat-core: var(--cat-core);
+  --color-cat-core-ink: var(--cat-core-ink);
+  --color-cat-mixed: var(--cat-mixed);
+  --color-cat-mixed-ink: var(--cat-mixed-ink);
+  --color-cat-strength-glow: var(--cat-strength-glow);
+  --color-cat-hiit-glow: var(--cat-hiit-glow);
+  --color-cat-cardio-glow: var(--cat-cardio-glow);
+  --color-cat-mobility-glow: var(--cat-mobility-glow);
+  --color-cat-core-glow: var(--cat-core-glow);
+  --color-cat-mixed-glow: var(--cat-mixed-glow);
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      /* Rounder than stock HeroUI: friendlier, more "playful premium". */
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(97.4% 0.004 286);
+      --foreground: oklch(19% 0.008 286);
+
+      --surface: oklch(100% 0 0);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(95.6% 0.004 286);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(93% 0.005 286);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(100% 0 0);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(52% 0.014 286);
+
+      --default: oklch(94% 0.004 286);
+      --default-foreground: var(--foreground);
+
+      /* Accent = electric lime with ink text, as in the reference shots. */
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(62% 0.2 292);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(93% 0.05 292);
+
+      --success: oklch(72% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(80% 0.16 75);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(64% 0.22 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(100% 0 0);
+      --segment-foreground: var(--foreground);
+      --border: oklch(91% 0.005 286);
+      --separator: oklch(86% 0.005 286);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(100% 0 0);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(77% 0.005 286);
+      --backdrop: oklch(0% 0 0 / 20%);
+      --surface-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.06), 0 0 1px 0 rgba(0, 0, 0, 0.06);
+      --overlay-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.02), 0 -6px 12px 0 rgba(0, 0, 0, 0.01), 0 14px 28px 0 rgba(0, 0, 0, 0.03);
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 60%);
+      --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
+
+      /* Category pastels (card fills) and inks (big numbers / text on them). */
+      --cat-strength: oklch(82.8% 0.086 255);
+      --cat-strength-ink: oklch(54% 0.176 255);
+      --cat-hiit: oklch(82.4% 0.098 20);
+      --cat-hiit-ink: oklch(54% 0.21 20);
+      --cat-cardio: oklch(86.4% 0.148 85);
+      --cat-cardio-ink: oklch(54% 0.11 85);
+      --cat-mobility: oklch(90% 0.15 145);
+      --cat-mobility-ink: oklch(54% 0.168 145);
+      --cat-core: oklch(86% 0.146 205);
+      --cat-core-ink: oklch(54% 0.092 205);
+      --cat-mixed: oklch(82% 0.146 320);
+      --cat-mixed-ink: oklch(54% 0.21 320);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(84.6% 0.17 85);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(76.2% 0.198 320);
+    }
+
+    @variant dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(14.5% 0.004 286);
+      --foreground: oklch(98.5% 0 0);
+
+      --surface: oklch(20% 0.005 286);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(24% 0.005 286);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(28% 0.005 286);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(21% 0.005 286);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(70% 0.012 286);
+
+      --default: oklch(26% 0.005 286);
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(70% 0.17 292);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(30% 0.08 292);
+
+      --success: oklch(74% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(82% 0.14 76);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(62% 0.2 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(34% 0.006 286);
+      --segment-foreground: var(--foreground);
+      --border: oklch(27% 0.005 286);
+      --separator: oklch(37% 0.005 286);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(24% 0.005 286);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(53% 0.005 286);
+      --backdrop: oklch(0% 0 0 / 50%);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      --cat-strength: oklch(30% 0.098 255);
+      --cat-strength-ink: oklch(72% 0.148 255);
+      --cat-hiit: oklch(30% 0.12 20);
+      --cat-hiit-ink: oklch(72.7% 0.168 20);
+      --cat-cardio: oklch(30% 0.06 85);
+      --cat-cardio-ink: oklch(84.6% 0.17 85);
+      --cat-mobility: oklch(30% 0.094 145);
+      --cat-mobility-ink: oklch(86% 0.2 145);
+      --cat-core: oklch(30% 0.05 205);
+      --cat-core-ink: oklch(86% 0.146 205);
+      --cat-mixed: oklch(30% 0.13 320);
+      --cat-mixed-ink: oklch(76.2% 0.198 320);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(84.6% 0.17 85);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(76.2% 0.198 320);
+    }
+
+    /* Bone: warm off-white paper, espresso ink, clay secondary. */
+    @variant bone-light {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      /* Rounder than stock HeroUI: friendlier, more "playful premium". */
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(95.5% 0.014 85);
+      --foreground: oklch(22% 0.02 60);
+
+      --surface: oklch(99% 0.006 85);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(93% 0.016 85);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(90% 0.018 85);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(99% 0.006 85);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(50% 0.03 65);
+
+      --default: oklch(92% 0.016 85);
+      --default-foreground: var(--foreground);
+
+      /* Accent = electric lime with ink text, as in the reference shots. */
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(60% 0.14 42);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(92% 0.04 50);
+
+      --success: oklch(72% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(80% 0.16 75);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(64% 0.22 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(99% 0.006 85);
+      --segment-foreground: var(--foreground);
+      --border: oklch(89% 0.018 85);
+      --separator: oklch(84% 0.02 85);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(99% 0.006 85);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(75% 0.02 85);
+      --backdrop: oklch(0% 0 0 / 20%);
+      --surface-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.06), 0 0 1px 0 rgba(0, 0, 0, 0.06);
+      --overlay-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.02), 0 -6px 12px 0 rgba(0, 0, 0, 0.01), 0 14px 28px 0 rgba(0, 0, 0, 0.03);
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 60%);
+      --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
+
+      /* Category pastels (card fills) and inks (big numbers / text on them). */
+      --cat-strength: oklch(83.2% 0.086 250);
+      --cat-strength-ink: oklch(54% 0.152 250);
+      --cat-hiit: oklch(83.2% 0.096 40);
+      --cat-hiit-ink: oklch(54% 0.168 40);
+      --cat-cardio: oklch(86.4% 0.148 85);
+      --cat-cardio-ink: oklch(54% 0.11 85);
+      --cat-mobility: oklch(90% 0.15 150);
+      --cat-mobility-ink: oklch(54% 0.148 150);
+      --cat-core: oklch(84.8% 0.138 210);
+      --cat-core-ink: oklch(54% 0.092 210);
+      --cat-mixed: oklch(82.8% 0.126 315);
+      --cat-mixed-ink: oklch(54% 0.21 315);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72.7% 0.146 250);
+      --cat-hiit-glow: oklch(72% 0.18 40);
+      --cat-cardio-glow: oklch(84.6% 0.17 85);
+      --cat-mobility-glow: oklch(86% 0.18 150);
+      --cat-core-glow: oklch(84.6% 0.14 210);
+      --cat-mixed-glow: oklch(76.2% 0.178 315);
+    }
+
+    /* Bone, dark: roasted brown-charcoal with bone text. */
+    @variant bone-dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(17% 0.012 70);
+      --foreground: oklch(95% 0.012 85);
+
+      --surface: oklch(22% 0.014 70);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(26% 0.015 70);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(30% 0.016 70);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(23% 0.014 70);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(72% 0.025 80);
+
+      --default: oklch(28% 0.015 70);
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(72% 0.12 45);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(32% 0.06 45);
+
+      --success: oklch(74% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(82% 0.14 76);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(62% 0.2 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(37% 0.016 70);
+      --segment-foreground: var(--foreground);
+      --border: oklch(29% 0.014 70);
+      --separator: oklch(38% 0.016 70);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(26% 0.015 70);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(54% 0.016 70);
+      --backdrop: oklch(0% 0 0 / 50%);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      --cat-strength: oklch(30% 0.084 250);
+      --cat-strength-ink: oklch(72.7% 0.146 250);
+      --cat-hiit: oklch(30% 0.094 40);
+      --cat-hiit-ink: oklch(72% 0.18 40);
+      --cat-cardio: oklch(30% 0.06 85);
+      --cat-cardio-ink: oklch(84.6% 0.17 85);
+      --cat-mobility: oklch(30% 0.082 150);
+      --cat-mobility-ink: oklch(86% 0.18 150);
+      --cat-core: oklch(30% 0.052 210);
+      --cat-core-ink: oklch(84.6% 0.14 210);
+      --cat-mixed: oklch(30% 0.13 315);
+      --cat-mixed-ink: oklch(76.2% 0.178 315);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72.7% 0.146 250);
+      --cat-hiit-glow: oklch(72% 0.18 40);
+      --cat-cardio-glow: oklch(84.6% 0.17 85);
+      --cat-mobility-glow: oklch(86% 0.18 150);
+      --cat-core-glow: oklch(84.6% 0.14 210);
+      --cat-mixed-glow: oklch(76.2% 0.178 315);
+    }
+
+    /* Mouse: soft mouse grey with a clear blue. */
+    @variant mouse-light {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      /* Rounder than stock HeroUI: friendlier, more "playful premium". */
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(92.5% 0.006 250);
+      --foreground: oklch(22% 0.02 255);
+
+      --surface: oklch(98% 0.004 250);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(90% 0.008 250);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(87% 0.01 250);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(98% 0.004 250);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(48% 0.022 250);
+
+      --default: oklch(89% 0.008 250);
+      --default-foreground: var(--foreground);
+
+      /* Accent = electric lime with ink text, as in the reference shots. */
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(58% 0.17 255);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(90% 0.045 255);
+
+      --success: oklch(72% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(80% 0.16 75);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(64% 0.22 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(98% 0.004 250);
+      --segment-foreground: var(--foreground);
+      --border: oklch(86% 0.01 250);
+      --separator: oklch(80% 0.012 250);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(98% 0.004 250);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(73% 0.012 250);
+      --backdrop: oklch(0% 0 0 / 20%);
+      --surface-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.06), 0 0 1px 0 rgba(0, 0, 0, 0.06);
+      --overlay-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.02), 0 -6px 12px 0 rgba(0, 0, 0, 0.01), 0 14px 28px 0 rgba(0, 0, 0, 0.03);
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 60%);
+      --veil-soft: oklch(0% 0 0 / 7%);
+      --chart-bar: oklch(52% 0.15 124);
+
+      /* Category pastels (card fills) and inks (big numbers / text on them). */
+      --cat-strength: oklch(82.8% 0.086 255);
+      --cat-strength-ink: oklch(54% 0.176 255);
+      --cat-hiit: oklch(82.4% 0.098 20);
+      --cat-hiit-ink: oklch(54% 0.21 20);
+      --cat-cardio: oklch(86% 0.146 205);
+      --cat-cardio-ink: oklch(54% 0.092 205);
+      --cat-mobility: oklch(84.8% 0.146 80);
+      --cat-mobility-ink: oklch(54% 0.11 80);
+      --cat-core: oklch(82% 0.146 320);
+      --cat-core-ink: oklch(54% 0.21 320);
+      --cat-mixed: oklch(90% 0.15 140);
+      --cat-mixed-ink: oklch(54% 0.172 140);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(86% 0.146 205);
+      --cat-mobility-glow: oklch(82.5% 0.17 80);
+      --cat-core-glow: oklch(76.2% 0.198 320);
+      --cat-mixed-glow: oklch(86% 0.2 140);
+    }
+
+    /* Mouse, dark: blue-grey slate with a brighter blue. */
+    @variant mouse-dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(19% 0.012 255);
+      --foreground: oklch(96% 0.005 250);
+
+      --surface: oklch(24% 0.015 255);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(28% 0.016 255);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(32% 0.017 255);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(25% 0.015 255);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(72% 0.02 250);
+
+      --default: oklch(30% 0.016 255);
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(70% 0.14 250);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(32% 0.07 255);
+
+      --success: oklch(74% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(82% 0.14 76);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(62% 0.2 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(39% 0.018 255);
+      --segment-foreground: var(--foreground);
+      --border: oklch(31% 0.015 255);
+      --separator: oklch(40% 0.018 255);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(28% 0.016 255);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(55% 0.018 255);
+      --backdrop: oklch(0% 0 0 / 50%);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      --cat-strength: oklch(30% 0.098 255);
+      --cat-strength-ink: oklch(72% 0.148 255);
+      --cat-hiit: oklch(30% 0.12 20);
+      --cat-hiit-ink: oklch(72.7% 0.168 20);
+      --cat-cardio: oklch(30% 0.05 205);
+      --cat-cardio-ink: oklch(86% 0.146 205);
+      --cat-mobility: oklch(30% 0.062 80);
+      --cat-mobility-ink: oklch(82.5% 0.17 80);
+      --cat-core: oklch(30% 0.13 320);
+      --cat-core-ink: oklch(76.2% 0.198 320);
+      --cat-mixed: oklch(30% 0.096 140);
+      --cat-mixed-ink: oklch(86% 0.2 140);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(86% 0.146 205);
+      --cat-mobility-glow: oklch(82.5% 0.17 80);
+      --cat-core-glow: oklch(76.2% 0.198 320);
+      --cat-mixed-glow: oklch(86% 0.2 140);
+    }
+
+    /* Obsidian (dim): smoky volcanic glass. Still dark, a little lifted. */
+    @variant obsidian-dim-dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(22% 0.012 285);
+      --foreground: oklch(97% 0.004 285);
+
+      --surface: oklch(27% 0.014 285);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(31% 0.015 285);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(35% 0.016 285);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(28% 0.014 285);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(74% 0.015 285);
+
+      --default: oklch(33% 0.015 285);
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(72% 0.15 300);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(36% 0.07 300);
+
+      --success: oklch(74% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(82% 0.14 76);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(62% 0.2 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(41% 0.016 285);
+      --segment-foreground: var(--foreground);
+      --border: oklch(34% 0.014 285);
+      --separator: oklch(42% 0.016 285);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(31% 0.015 285);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(58% 0.016 285);
+      --backdrop: oklch(0% 0 0 / 50%);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      --cat-strength: oklch(33% 0.108 255);
+      --cat-strength-ink: oklch(72% 0.148 255);
+      --cat-hiit: oklch(33% 0.13 20);
+      --cat-hiit-ink: oklch(72.7% 0.168 20);
+      --cat-cardio: oklch(33% 0.066 90);
+      --cat-cardio-ink: oklch(86% 0.174 90);
+      --cat-mobility: oklch(33% 0.104 145);
+      --cat-mobility-ink: oklch(86% 0.2 145);
+      --cat-core: oklch(33% 0.056 205);
+      --cat-core-ink: oklch(86% 0.146 205);
+      --cat-mixed: oklch(33% 0.13 315);
+      --cat-mixed-ink: oklch(74.1% 0.196 315);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(86% 0.174 90);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(74.1% 0.196 315);
+    }
+
+    /* Obsidian, dark: near-black for OLED. */
+    @variant obsidian-dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: oklch(8% 0.006 285);
+      --foreground: oklch(98% 0.003 285);
+
+      --surface: oklch(14% 0.01 285);
+      --surface-foreground: var(--foreground);
+      --surface-secondary: oklch(18% 0.011 285);
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: oklch(22% 0.012 285);
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: oklch(15% 0.01 285);
+      --overlay-foreground: var(--foreground);
+
+      --muted: oklch(68% 0.014 285);
+
+      --default: oklch(20% 0.011 285);
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: oklch(70% 0.16 300);
+      --violet-foreground: oklch(99% 0 0);
+      --violet-soft: oklch(26% 0.07 300);
+
+      --success: oklch(74% 0.18 150);
+      --success-foreground: oklch(19% 0.008 286);
+      --warning: oklch(82% 0.14 76);
+      --warning-foreground: oklch(19% 0.008 286);
+      --danger: oklch(62% 0.2 25);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: oklch(28% 0.012 285);
+      --segment-foreground: var(--foreground);
+      --border: oklch(26% 0.01 285);
+      --separator: oklch(35% 0.012 285);
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: oklch(18% 0.011 285);
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: oklch(50% 0.012 285);
+      --backdrop: oklch(0% 0 0 / 50%);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      --cat-strength: oklch(22% 0.072 255);
+      --cat-strength-ink: oklch(72% 0.148 255);
+      --cat-hiit: oklch(22% 0.088 20);
+      --cat-hiit-ink: oklch(72.7% 0.168 20);
+      --cat-cardio: oklch(22% 0.044 90);
+      --cat-cardio-ink: oklch(86% 0.174 90);
+      --cat-mobility: oklch(22% 0.068 145);
+      --cat-mobility-ink: oklch(86% 0.2 145);
+      --cat-core: oklch(22% 0.036 205);
+      --cat-core-ink: oklch(86% 0.146 205);
+      --cat-mixed: oklch(22% 0.108 315);
+      --cat-mixed-ink: oklch(74.1% 0.196 315);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72% 0.148 255);
+      --cat-hiit-glow: oklch(72.7% 0.168 20);
+      --cat-cardio-glow: oklch(86% 0.174 90);
+      --cat-mobility-glow: oklch(86% 0.2 145);
+      --cat-core-glow: oklch(86% 0.146 205);
+      --cat-mixed-glow: oklch(74.1% 0.196 315);
+    }
+
+    /* Galactic, light: Cloud Dancer paper, eggplant ink and violet, lime accent. The lightly feminine theme. */
+    @variant galactic-light {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: #F0EEE9;
+      --foreground: #2F1334;
+
+      --surface: #FBFAF7;
+      --surface-foreground: var(--foreground);
+      --surface-secondary: #E6E9EC;
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: #D3DDE7;
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: #FBFAF7;
+      --overlay-foreground: var(--foreground);
+
+      --muted: #6F5972;
+
+      --default: #E1E5EA;
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: #58285F;
+      --violet-foreground: #F0EEE9;
+      --violet-soft: #E6D6FD;
+
+      --success: oklch(62% 0.15 155);
+      --success-foreground: oklch(99% 0 0);
+      --warning: oklch(80% 0.16 75);
+      --warning-foreground: #2F1334;
+      --danger: oklch(58% 0.23 22);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: #FBFAF7;
+      --segment-foreground: var(--foreground);
+      --border: #E2DFD8;
+      --separator: #D3D0C8;
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: #FBFAF7;
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: #B4A8B6;
+      --backdrop: rgba(47, 19, 52, 0.3);
+      --surface-shadow: 0 2px 4px 0 rgba(54, 17, 60, 0.06), 0 1px 2px 0 rgba(54, 17, 60, 0.08), 0 0 1px 0 rgba(54, 17, 60, 0.08);
+      --overlay-shadow: 0 2px 8px 0 rgba(54, 17, 60, 0.04), 0 -6px 12px 0 rgba(54, 17, 60, 0.02), 0 14px 28px 0 rgba(54, 17, 60, 0.06);
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 60%);
+      --veil-soft: rgba(47, 19, 52, 0.08);
+      --chart-bar: #58285F;
+
+      /* Category colours: violet, pink, lime, mint, sky and gold (no two alike). */
+      --cat-strength: oklch(82.8% 0.106 305);
+      --cat-strength-ink: oklch(54% 0.21 305);
+      --cat-hiit: oklch(82% 0.106 5);
+      --cat-hiit-ink: oklch(54% 0.21 5);
+      --cat-cardio: oklch(90% 0.15 124);
+      --cat-cardio-ink: oklch(54% 0.134 124);
+      --cat-mobility: oklch(90% 0.15 185);
+      --cat-mobility-ink: oklch(54% 0.094 185);
+      --cat-core: oklch(82.4% 0.098 240);
+      --cat-core-ink: oklch(54% 0.122 240);
+      --cat-mixed: oklch(82.8% 0.126 65);
+      --cat-mixed-ink: oklch(54% 0.12 65);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72.7% 0.176 305);
+      --cat-hiit-glow: oklch(72.7% 0.178 5);
+      --cat-cardio-glow: oklch(86% 0.2 124);
+      --cat-mobility-glow: oklch(86% 0.15 185);
+      --cat-core-glow: oklch(72.7% 0.158 240);
+      --cat-mixed-glow: oklch(77.6% 0.17 65);
+    }
+
+    /* Galactic, dark: eggplant page and cards, Light Violet and lime. */
+    @variant galactic-dark {
+      --font-normal: 'Inter-Regular';
+      --font-medium: 'Inter-Medium';
+      --font-semibold: 'Inter-SemiBold';
+      --font-bold: 'Inter-Bold';
+
+      --radius: 0.75rem;
+      --field-radius: 1rem;
+      /* 4px grid: HeroUI derives these as fractions of --radius (3/6/9/18px); pin them to the grid. */
+      --radius-xs: 4px;
+      --radius-sm: 8px;
+      --radius-md: 8px;
+      --radius-xl: 20px;
+
+      --background: #1A081D;
+      --foreground: #F0EEE9;
+
+      --surface: #2D0E31;
+      --surface-foreground: var(--foreground);
+      --surface-secondary: #3A1640;
+      --surface-secondary-foreground: var(--foreground);
+      --surface-tertiary: #481F4E;
+      --surface-tertiary-foreground: var(--foreground);
+
+      --overlay: #2D0E31;
+      --overlay-foreground: var(--foreground);
+
+      --muted: #C1B8D9;
+
+      --default: #3A1640;
+      --default-foreground: var(--foreground);
+
+      --accent: oklch(92.5% 0.225 124);
+      --accent-foreground: oklch(19% 0.04 124);
+
+      --lime: oklch(92.5% 0.225 124);
+      --lime-foreground: oklch(19% 0.04 124);
+      --violet: #D6B4FC;
+      --violet-foreground: #1A081D;
+      --violet-soft: #411D47;
+
+      --success: oklch(78% 0.19 155);
+      --success-foreground: #1A081D;
+      --warning: oklch(84% 0.15 80);
+      --warning-foreground: #1A081D;
+      --danger: oklch(65% 0.22 22);
+      --danger-foreground: oklch(99% 0 0);
+
+      --segment: #502457;
+      --segment-foreground: var(--foreground);
+      --border: #37183C;
+      --separator: #48244D;
+      --focus: var(--violet);
+      --link: var(--violet);
+      /* Form fields: filled, with a visible stroke and a readable placeholder. */
+      --field-background: #3A1640;
+      --field-foreground: var(--foreground);
+      --field-placeholder: var(--muted);
+      --field-border: #724878;
+      --backdrop: rgba(18, 7, 20, 0.55);
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --overlay-shadow: 0 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      --veil: oklch(100% 0 0 / 10%);
+      --veil-soft: oklch(100% 0 0 / 10%);
+      --chart-bar: oklch(92.5% 0.225 124);
+
+      /* Category colours: violet, pink, lime, mint, sky and gold (no two alike). */
+      --cat-strength: oklch(30% 0.13 305);
+      --cat-strength-ink: oklch(72.7% 0.176 305);
+      --cat-hiit: oklch(30% 0.12 5);
+      --cat-hiit-ink: oklch(72.7% 0.178 5);
+      --cat-cardio: oklch(30% 0.074 124);
+      --cat-cardio-ink: oklch(86% 0.2 124);
+      --cat-mobility: oklch(30% 0.052 185);
+      --cat-mobility-ink: oklch(86% 0.15 185);
+      --cat-core: oklch(30% 0.068 240);
+      --cat-core-ink: oklch(72.7% 0.158 240);
+      --cat-mixed: oklch(30% 0.066 65);
+      --cat-mixed-ink: oklch(77.6% 0.17 65);
+
+      /* On a video tile (always under a dark scrim): the bright one of the pair, so time and tag read. */
+      --cat-strength-glow: oklch(72.7% 0.176 305);
+      --cat-hiit-glow: oklch(72.7% 0.178 5);
+      --cat-cardio-glow: oklch(86% 0.2 124);
+      --cat-mobility-glow: oklch(86% 0.15 185);
+      --cat-core-glow: oklch(72.7% 0.158 240);
+      --cat-mixed-glow: oklch(77.6% 0.17 65);
+    }
+  }
+}
+
+/*
+ * 4px grid overrides for HeroUI Native internals that use half steps
+ * (calc(var(--spacing) * 1.5) = 6px, 3px tab padding ...). Same layer, later in
+ * source, so these win. Everything else in HeroUI is already on the grid.
+ */
+@layer components {
+  .button__root--size-sm { padding-inline: calc(var(--spacing) * 4); gap: calc(var(--spacing) * 2); }
+  .button__root--size-lg { gap: calc(var(--spacing) * 2); }
+  .label__root--is-inside-field,
+  .description__root--is-inside-field,
+  .field-error__container--is-inside-field { padding-inline: calc(var(--spacing) * 1); }
+  .text-field__root { gap: calc(var(--spacing) * 2); }
+  .tabs__list--variant-primary { padding: 4px; }
+  .tabs__scroll-view--variant-primary { margin-block: -4px; }
+  .tabs__scroll-view-content-container--variant-primary { padding-block: 4px; padding-inline: 0; }
+  .tabs__trigger { padding-block: calc(var(--spacing) * 2); gap: calc(var(--spacing) * 2); }
+  .tabs__indicator--variant-primary--is-scroll-view { top: 4px; }
+  /* Secondary buttons sit on grey: HeroUI tints their label with the accent, which is unreadable with a lime accent. */
+  .button__label--variant-secondary { color: var(--color-default-foreground); }
+}

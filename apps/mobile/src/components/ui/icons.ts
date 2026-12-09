@@ -1,0 +1,101 @@
+/**
+ * Save Fit's icon set: Phosphor, exported under the names the app already uses.
+ * Every icon goes through <Icon>, which draws it filled; only the few in LINE_ICONS use "bold".
+ */
+import type { Icon as PhosphorIcon } from 'phosphor-react-native';
+export type AppIcon = PhosphorIcon;
+
+export {
+  Warning as AlertTriangle,
+  ArrowDown,
+  ArrowsLeftRight as ArrowLeftRight,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ClockCounterClockwise as History,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
+  CaretDoubleRight as ChevronsRight,
+  CaretDown as ChevronDown,
+  FilmSlate as Clapperboard,
+  ClipboardText as ClipboardPaste,
+  Copy,
+  Barbell as Dumbbell,
+  ArrowSquareOut as ExternalLink,
+  Fire as Flame,
+  Heart,
+  House,
+  Info,
+  Key as KeyRound,
+  Stack as Layers,
+  Lightbulb,
+  Megaphone,
+  Link as Link2,
+  ListNumbers as ListOrdered,
+  ArrowsOut as Maximize2,
+  Minus,
+  Moon,
+  Palette,
+  DotsThreeOutline as MoreHorizontal,
+  Pause,
+  PencilSimple as Pencil,
+  PersonSimple,
+  Play,
+  Plus,
+  ArrowClockwise as RefreshCw,
+  Repeat,
+  ArrowCounterClockwise as RotateCcw,
+  HardDrives as Server,
+  SlidersHorizontal as Settings2,
+  ShieldCheck,
+  SkipBack,
+  SkipForward,
+  Sparkle as Sparkles,
+  Timer,
+  Trash as Trash2,
+  Trophy,
+  Vibrate,
+  Microphone,
+  VideoCamera as Video,
+  SpeakerHigh as Volume2,
+  X,
+  Lightning as Zap,
+  UserSound,
+  MagnifyingGlass as Search,
+  Scissors,
+  Rows as ListView,
+  SquaresFour as GridView,
+  CameraRotate,
+  Record,
+  Stop,
+  Images,
+  Crown,
+  Coins,
+  SignOut,
+  FileText,
+  LockSimple as Lock,
+  AppleLogo,
+  UserCircle,
+  CalendarCheck,
+  // Intro slides: the social apps people save from (Phosphor's simplified marks, drawn in our ink).
+  InstagramLogo as Instagram,
+  TiktokLogo as TikTok,
+  FacebookLogo as Facebook,
+  YoutubeLogo as YouTube,
+  ShareFat as Share,
+  PaperPlaneTilt as Send,
+  ChatCircle as Comment,
+  EnvelopeSimple as Mail,
+  PersonSimpleRun as Running,
+  UserPlus,
+  SpeakerSlash as VolumeOff,
+} from 'phosphor-react-native';
+
+import { Check, InstagramLogo, Link, Minus, Plus, X } from 'phosphor-react-native';
+
+/**
+ * Phosphor's "fill" draws these inside a solid box, so they use "bold" (a thick stroke, no box)
+ * instead (Nick, 2026-12-01). Instagram's mark too: Nick prefers it as an outline (2026-12-05).
+ * Every other icon is filled; the "…" uses DotsThreeOutline's fill.
+ */
+export const LINE_ICONS = new Set<PhosphorIcon>([Check, InstagramLogo, Link, Minus, Plus, X]);

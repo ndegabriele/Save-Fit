@@ -1,0 +1,275 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Input, Label, TextField, useToast } from 'heroui-native';
+import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from '@/components/ui/icons';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActionButton } from '@/components/ui/action-button';
+import { BottomBar } from '@/components/ui/bottom-bar';
+import { RoundButton } from '@/components/ui/round-button';
+import { Stepper } from '@/components/ui/stepper';
+import { AppText } from '@/components/ui/text';
+import { Choice } from '@/components/ui/choice';
+import { ExerciseCard } from '@/components/workout/exercise-card';
+import { haptic } from '@/lib/feedback';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, shortDuration } from '@/lib/format';
+import { uid } from '@/lib/id';
+import { DURATION, EASE_IN_OUT } from '@/lib/motion';
+import { normalizeExercise } from '@/lib/normalize';
+import { useStore, useWorkout } from '@/lib/store';
+import { useShareEdits } from '@/lib/share-edits';
+import { useResolvedWorkout } from '@/lib/stream-video';
+import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
+import { Column } from '@/components/ui/column';
+
+/** One-tap rests between exercises, beside the stepper. */
+const REST_PRESETS = [0, 10, 15, 20, 30, 45] as const;
+
+const reorder = LinearTransition.duration(DURATION.base).easing(EASE_IN_OUT);
+
+function move<T>(list: T[], from: number, to: number): T[] {
+  if (to < 0 || to >= list.length) return list;
+  const copy = [...list];
+  const [item] = copy.splice(from, 1);
+  if (item !== undefined) copy.splice(to, 0, item);
+  return copy;
+}
+
+export default function EditWorkout() {
+  // fresh: just merged, so it opens ready to name (title focused and selected).
+  const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const isNew = fresh === '1';
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // Streamed parts play from the original post: the video found on this phone fills them in.
+  const workout = useResolvedWorkout(useWorkout(id));
+  const update = useStore((s) => s.update);
+  const { toast } = useToast();
+  // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.
+  const original = useRef(workout);
+  const [open, setOpen] = useState<string | null>(null);
+  // With "Help improve imports" on, a fixed import is sent anonymously on the way out.
+  useShareEdits(id);
+  // Edits save as you go, so leaving (swipe back, Save) with the title cleared would keep a blank
+  // name in the library: put the old one back.
+  useEffect(
+    () => () => {
+      const w = useStore.getState().workouts.find((x) => x.id === id);
+      if (w && !w.title.trim()) useStore.getState().update(w.id, (x) => ({ ...x, title: original.current?.title || 'Saved workout' }));
+    },
+    [id],
+  );
+  if (!workout) return <View className="flex-1 bg-background" />;
+
+  const cancel = () => {
+    const before = original.current;
+    if (before) update(workout.id, () => before);
+    router.back();
+  };
+  const save = () => {
+    toast.show({ variant: 'success', label: isNew ? 'Workout saved' : 'Changes saved' });
+    router.back();
+  };
+  // One rest for every exercise in a part: the value shown is the first exercise's.
+  const exerciseRest = (b: Block) => b.exercises[0]?.restSec ?? 0;
+
+  const patch = (p: Partial<Workout>) => update(workout.id, (w) => ({ ...w, ...p, updatedAt: Date.now() }));
+  const patchBlock = (blockId: string, fn: (b: Block) => Block) => patch({ blocks: workout.blocks.map((b) => (b.id === blockId ? fn(b) : b)) });
+
+  const addExercise = (blockId: string) => {
+    const ex = normalizeExercise({ name: 'New exercise', mode: 'time', durationSec: 40, restSec: 20 }, uid);
+    patchBlock(blockId, (b) => ({ ...b, exercises: [...b.exercises, ex] }));
+    router.push({ pathname: '/workout/[id]/exercise', params: { id: workout.id, blockId, exId: ex.id } });
+  };
+
+  const addBlock = () =>
+    patch({
+      blocks: [...workout.blocks, { id: uid(), title: BLOCK_LABEL.main, kind: 'main', rounds: 1, restBetweenRoundsSec: 0, exercises: [], source: null }],
+    });
+
+  return (
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 8 }}>
+      <Column>
+      <View className="flex-row items-center justify-between px-5 pb-4">
+        <RoundButton icon={X} label="Cancel changes" tone="ghost" onPress={cancel} />
+        <AppText variant="headline">{isNew ? 'Name your workout' : 'Edit workout'}</AppText>
+        <View className="size-11" />
+      </View>
+
+      <ScrollView
+        contentContainerClassName="gap-8 px-5 pt-2"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+      >
+        <View className="gap-5">
+          <TextField>
+            <Label>Title</Label>
+            <Input value={workout.title} onChangeText={(title) => patch({ title })} autoFocus={isNew} selectTextOnFocus={isNew} />
+          </TextField>
+          <TextField>
+            <Label>Coach</Label>
+            <CoachInput workout={workout} onChange={(creators) => patch({ creators })} />
+          </TextField>
+          <Choice<Category>
+            label="Type"
+            value={workout.category}
+            options={Object.keys(CATEGORY_LABEL) as Category[]}
+            format={(c) => CATEGORY_LABEL[c]}
+            onChange={(category) => patch({ category })}
+          />
+          <Choice<Difficulty>
+            label="Level"
+            value={workout.difficulty}
+            options={Object.keys(DIFFICULTY_LABEL) as Difficulty[]}
+            format={(d) => DIFFICULTY_LABEL[d]}
+            onChange={(difficulty) => patch({ difficulty })}
+          />
+        </View>
+
+        {workout.blocks.map((block, bi) => (
+          <Animated.View key={block.id} layout={reorder} className="gap-3">
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1 pl-1">
+                <AppText variant="caption">Part {bi + 1}</AppText>
+                <AppText variant="title">{block.title}</AppText>
+              </View>
+              <RoundButton
+                icon={ArrowUp}
+                label="Move part up"
+                tone="ghost"
+                size={40}
+                disabled={bi === 0}
+                onPress={() => patch({ blocks: move(workout.blocks, bi, bi - 1) })}
+              />
+              <RoundButton
+                icon={ArrowDown}
+                label="Move part down"
+                tone="ghost"
+                size={40}
+                disabled={bi === workout.blocks.length - 1}
+                onPress={() => patch({ blocks: move(workout.blocks, bi, bi + 1) })}
+              />
+              <RoundButton
+                icon={Trash2}
+                label="Delete part"
+                tone="ghost"
+                size={40}
+                onPress={() => patch({ blocks: workout.blocks.filter((b) => b.id !== block.id) })}
+              />
+            </View>
+            <Choice<BlockKind>
+              value={block.kind}
+              options={Object.keys(BLOCK_LABEL) as BlockKind[]}
+              format={(k) => BLOCK_LABEL[k]}
+              onChange={(kind) => patchBlock(block.id, (b) => ({ ...b, kind, title: BLOCK_LABEL[kind] }))}
+            />
+            {/* Full-width rows, like "rest between exercises": "1 min 30s" needs the room. */}
+            <Stepper label="rounds" value={block.rounds} min={1} max={20} onChange={(rounds) => patchBlock(block.id, (b) => ({ ...b, rounds }))} />
+            <Stepper
+              label="round rest"
+              value={block.restBetweenRoundsSec}
+              step={15}
+              min={0}
+              max={600}
+              format={shortDuration}
+              onChange={(restBetweenRoundsSec) => patchBlock(block.id, (b) => ({ ...b, restBetweenRoundsSec }))}
+            />
+            {/* Quick rest between exercises: sets every exercise in this part at once. */}
+            {block.exercises.length ? (
+              <View className="gap-2">
+                <Stepper
+                  label="rest between exercises"
+                  value={exerciseRest(block)}
+                  step={5}
+                  min={0}
+                  max={300}
+                  format={(v) => (v ? shortDuration(v) : 'None')}
+                  onChange={(restSec) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec })) }))}
+                />
+                <Choice<number>
+                  fill
+                  value={block.exercises.every((e) => e.restSec === exerciseRest(block)) ? exerciseRest(block) : null}
+                  options={REST_PRESETS}
+                  format={(sec) => (sec ? `${sec}s` : 'None')}
+                  onChange={(restSec) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, restSec })) }))}
+                />
+              </View>
+            ) : null}
+
+            {block.exercises.map((ex, i) => (
+              <Animated.View key={ex.id} layout={reorder}>
+                <ExerciseCard
+                  index={i}
+                  ex={ex}
+                  block={block}
+                  workout={workout}
+                  animateIn={false}
+                  open={open === ex.id}
+                  onToggle={() => {
+                    haptic.select();
+                    setOpen(open === ex.id ? null : ex.id);
+                  }}
+                  onChange={(p) => patchBlock(block.id, (b) => ({ ...b, exercises: b.exercises.map((e) => (e.id === ex.id ? { ...e, ...p } : e)) }))}
+                  onMore={() => router.push({ pathname: '/workout/[id]/exercise', params: { id: workout.id, blockId: block.id, exId: ex.id } })}
+                  actions={
+                    <>
+                      <RoundButton
+                        icon={ArrowUp}
+                        label="Move up"
+                        tone="ghost"
+                        size={48}
+                        feedback="select"
+                        disabled={i === 0}
+                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i - 1) }))}
+                      />
+                      <RoundButton
+                        icon={ArrowDown}
+                        label="Move down"
+                        tone="ghost"
+                        size={48}
+                        feedback="select"
+                        disabled={i === block.exercises.length - 1}
+                        onPress={() => patchBlock(block.id, (b) => ({ ...b, exercises: move(b.exercises, i, i + 1) }))}
+                      />
+                    </>
+                  }
+                />
+              </Animated.View>
+            ))}
+            <ActionButton variant="tertiary" size="lg" icon={Plus} label="Add exercise" onPress={() => addExercise(block.id)} />
+          </Animated.View>
+        ))}
+
+        <ActionButton variant="tertiary" size="lg" icon={Plus} label="Add a part" onPress={addBlock} />
+      </ScrollView>
+
+      {/* Save, pinned like Start workout on the workout page. */}
+      <BottomBar>
+        <ActionButton icon={Check} label={isNew ? 'Save workout' : 'Save changes'} onPress={save} isDisabled={!workout.title.trim()} />
+      </BottomBar>
+      </Column>
+    </View>
+  );
+}
+
+/** Comma-separated coach names; keeps raw text while typing so spaces and commas work. */
+function CoachInput({ workout, onChange }: { workout: Workout; onChange: (c: Creator[]) => void }) {
+  const [text, setText] = useState(workout.creators.map((c) => c.name).join(', '));
+  return (
+    <Input
+      value={text}
+      placeholder="Coach or influencer name"
+      onChangeText={(v) => {
+        setText(v);
+        const names = v
+          .split(',')
+          .map((n) => n.trim())
+          .filter(Boolean);
+        onChange(names.map((name) => workout.creators.find((c) => c.name === name) ?? { name }));
+      }}
+    />
+  );
+}

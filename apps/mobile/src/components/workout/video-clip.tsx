@@ -1,0 +1,255 @@
+import { useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { Image } from 'expo-image';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { cn } from 'heroui-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Icon } from '@/components/ui/icon';
+import { Play } from '@/components/ui/icons';
+import { Tappable } from '@/components/ui/tappable';
+import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
+import { mediaUrl } from '@/lib/api';
+import { officialOf, officialSource, type OfficialVideo, type StreamMessage } from '@/lib/stream';
+import { mayTakeSlot, playerRefused, playerSource, useTikTokSlot, useTikTokVideos } from '@/lib/stream-video';
+
+type Clip = { start: number; end: number };
+
+/** Longest a clip's picture stands in for TikTok's or YouTube's player, if it never says it's playing the clip. */
+const LIVE_WAIT_MS = 8000;
+/** Our player's clip shows a spinner over its picture once it has taken this long to show its first frame. */
+const SPINNER_AFTER_MS = 400;
+
+type OfficialOptions = {
+  /** On the screen in front of all others (the workout player): it takes TikTok's one player from clips on the screens under it. */
+  front?: boolean;
+  /**
+   * A picture of the clip (the move's kept still, or the video's cover), shown in place of TikTok's or
+   * YouTube's player until it plays the clip (it shows its own loading first), while it's paused (it shows
+   * its own panels then), and while another clip has the player.
+   */
+  poster?: string | null;
+  /** TikTok and YouTube: only the picture, never a second player (each is a whole web page that loads again every time). */
+  still?: boolean;
+};
+
+/**
+ * Loops one segment of the coach's video (clip.start → clip.end), muted.
+ * Lets people glance at the form while they move.
+ */
+export function VideoClip({
+  uri,
+  clip,
+  paused,
+  height,
+  width,
+  className,
+  front,
+  poster,
+  still,
+}: { uri: string; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
+  const official = officialOf(uri);
+  if (official && still) return <OfficialPoster poster={poster} height={height} width={width} className={className} />;
+  if (official) return <OfficialSlotClip video={official} clip={clip} paused={paused} height={height} width={width} className={className} front={front} poster={poster} />;
+  // A new video starts with its picture again.
+  return <NativeClip key={uri} uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} poster={poster} />;
+}
+
+/** TikTok's or YouTube's video as a picture only: its cover, or black. */
+function OfficialPoster({ poster, height, width, className }: { poster?: string | null; height?: number; width?: number; className?: string }) {
+  const src = mediaUrl(poster);
+  return (
+    <View className={cn('overflow-hidden rounded-[28px] bg-black', className)} style={{ height, width }}>
+      {src ? <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+    </View>
+  );
+}
+
+/**
+ * Our own player. The clip's picture (`poster`), when there is one, shows until the first frame does, with
+ * a spinner while it loads, so a slow connection never looks like a still that won't play. A TikTok video
+ * our player can't play (TikTok refused its cookie) goes back to TikTok's own player.
+ */
+function NativeClip({
+  uri,
+  clip,
+  paused,
+  height,
+  width,
+  className,
+  poster,
+}: {
+  uri: string;
+  clip: Clip | null | undefined;
+  paused: boolean;
+  height?: number;
+  width?: number;
+  className?: string;
+  poster?: string | null;
+}) {
+  const [shown, setShown] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // The spinner only for a load you'd notice: a clip that opens at once never flashes one.
+  const [slow, setSlow] = useState(false);
+  const picture = shown ? null : mediaUrl(poster);
+  useEffect(() => {
+    if (shown || paused) return;
+    const timer = setTimeout(() => setSlow(true), SPINNER_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [shown, paused]);
+  const player = useVideoPlayer(playerSource(uri), (p) => {
+    p.muted = true;
+    p.loop = !clip;
+    // Checked often so the loop jumps back before the next move's first frames show.
+    p.timeUpdateEventInterval = 0.05;
+  });
+
+  useEffect(() => {
+    if (!clip) return;
+    player.currentTime = clip.start;
+    player.loop = false;
+  }, [player, clip?.start, clip?.end, clip]);
+
+  useEffect(() => {
+    if (paused) player.pause();
+    else player.play();
+  }, [player, paused]);
+
+  // play() before the video has loaded can be lost on iOS: start it once it's ready.
+  useEventListener(player, 'statusChange', ({ status, error }) => {
+    if (status === 'error') {
+      setFailed(true);
+      playerRefused(uri, error?.message);
+    }
+    if (status === 'readyToPlay' && !paused && !player.playing) {
+      if (clip) player.currentTime = clip.start;
+      player.play();
+    }
+  });
+
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
+  });
+
+  useEventListener(player, 'playToEnd', () => {
+    player.currentTime = clip?.start ?? 0;
+    player.play();
+  });
+
+  return (
+    <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
+      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} onFirstFrameRender={() => setShown(true)} />
+      {picture ? <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {slow && !shown && !paused && !failed ? (
+        <View style={StyleSheet.absoluteFill} className="items-center justify-center" pointerEvents="none">
+          <View className="size-10 items-center justify-center rounded-full bg-black/35">
+            <ActivityIndicator color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A streamed TikTok's or YouTube video's clip, sharing the one official player (see useTikTokSlot): it
+ * takes the player when it's asked to play and nobody else is playing; otherwise it shows a play button
+ * that takes it.
+ */
+function OfficialSlotClip(props: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
+  const key = useId();
+  const holder = useTikTokSlot((s) => s.holder);
+  const idle = useTikTokSlot((s) => s.idle);
+  const holderFront = useTikTokSlot((s) => s.front);
+  // The phone is reading TikTok's page for our own player: TikTok's player doesn't load meanwhile.
+  const reading = useTikTokVideos((s) => props.video.platform === 'tiktok' && s.videos[props.video.id]?.state === 'finding');
+  const mine = holder === key;
+  const front = !!props.front;
+
+  useEffect(() => {
+    const slot = useTikTokSlot.getState();
+    if (mine) slot.rest(key, props.paused || reading);
+    else if (!props.paused && !reading && mayTakeSlot(slot, front)) slot.take(key, front);
+  }, [key, mine, holder, idle, holderFront, front, props.paused, reading]);
+  useEffect(() => () => useTikTokSlot.getState().free(key), [key]);
+
+  const poster = mediaUrl(props.poster);
+  if (reading) {
+    return (
+      <View className={cn('items-center justify-center overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
+        {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+        {props.paused ? null : <ActivityIndicator color="#FFFFFF" />}
+      </View>
+    );
+  }
+  if (mine) return <OfficialClip {...props} />;
+  return (
+    <View className={cn('overflow-hidden rounded-[28px] bg-black', props.className)} style={{ height: props.height, width: props.width }}>
+      {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      <Tappable onPress={() => useTikTokSlot.getState().take(key, front)} accessibilityLabel="Play the clip" className="flex-1">
+        <View className="flex-1 items-center justify-center">
+          <View className="size-11 items-center justify-center rounded-full bg-white/20">
+            <Icon icon={Play} size={20} color="#FFFFFF" />
+          </View>
+        </View>
+      </Tappable>
+    </View>
+  );
+}
+
+/**
+ * A streamed TikTok's or YouTube video's clip: only their own players play their videos, so this is that
+ * player, muted and looping the clip through its official commands. Taps go to the card around it, as
+ * with our own player.
+ */
+function OfficialClip({ video, clip, paused, height, width, className, poster }: { video: OfficialVideo; clip: Clip | null | undefined; paused: boolean; height?: number; width?: number; className?: string } & OfficialOptions) {
+  const player = useRef<StreamPlayerHandle>(null);
+  const ready = useRef(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => officialSource(video), [video.platform, video.id]);
+  const latest = useRef({ clip, paused });
+  latest.current = { clip, paused };
+  // The clip's picture stands in until the player plays the clip: before that it shows its own loading.
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (live) return;
+    const id = setTimeout(() => setLive(true), LIVE_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [live]);
+
+  useEffect(() => {
+    if (ready.current) player.current?.send(paused ? { type: 'pause' } : { type: 'play' });
+  }, [paused]);
+
+  useEffect(() => {
+    if (ready.current && clip) player.current?.send({ type: 'clip', clip, loop: true });
+  }, [clip?.start, clip?.end, clip]);
+
+  const onMessage = (m: StreamMessage) => {
+    if (m.type === 'time') {
+      const c = latest.current.clip;
+      if (!live && !m.paused && (!c || (m.t >= c.start - 0.25 && m.t < c.end))) setLive(true);
+      return;
+    }
+    if (m.type !== 'ready' || ready.current) return;
+    ready.current = true;
+    const { clip: c, paused: p } = latest.current;
+    player.current?.send({ type: 'mute', on: true });
+    if (c) player.current?.send({ type: 'clip', clip: c, loop: true });
+    player.current?.send(p ? { type: 'pause' } : { type: 'play' });
+  };
+
+  const cover = paused || !live ? mediaUrl(poster) : null;
+  return (
+    <View pointerEvents="none" className={cn('overflow-hidden rounded-[28px] bg-black', className)} style={{ height, width }}>
+      {/* Our helper inside TikTok's player reports its time often, so a clip loops back on time (iOS). */}
+      <StreamPlayer ref={player} source={source} onMessage={onMessage} tiktokFrame />
+      {/* Paused, TikTok's player shows its "More videos" panel: the clip's picture stands in until it plays again. */}
+      {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {!live && !paused ? (
+        <View style={StyleSheet.absoluteFill} className="items-center justify-center">
+          <ActivityIndicator color="#FFFFFF" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
