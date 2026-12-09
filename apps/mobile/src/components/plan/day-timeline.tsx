@@ -34,6 +34,7 @@ export function DayTimeline({
   bottomInset,
   draft,
   onDraftMove,
+  onPlanMove,
 }: {
   plans: Plan[];
   workouts: Workout[];
@@ -44,6 +45,8 @@ export function DayTimeline({
   /** A workout placed but not saved yet ("Add to calendar"): drawn outlined in lime, and draggable when onDraftMove is set. */
   draft?: { workout: Workout; minutes: number } | null;
   onDraftMove?: (minutes: number) => void;
+  /** Home: a planned workout dragged to a new time (the page then holds it as a draft until Save). */
+  onPlanMove?: (plan: Plan, minutes: number) => void;
 }) {
   const scroller = useRef<ScrollViewInstance>(null);
   const [now, setNow] = useState(() => new Date());
@@ -69,7 +72,7 @@ export function DayTimeline({
 
   const height = HOURS.length * HOUR_H;
   // With a draggable draft the gesture handler's ScrollView is used, so a drag on the card wins over scrolling.
-  const Scroller = onDraftMove ? GestureScrollView : ScrollView;
+  const Scroller = onDraftMove || onPlanMove ? GestureScrollView : ScrollView;
 
   return (
     <Scroller ref={scroller as never} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomInset }}>
@@ -117,22 +120,7 @@ export function DayTimeline({
         {plans.map((plan) => {
           const w = workouts.find((x) => x.id === plan.workoutId);
           if (!w) return null;
-          const mins = workoutMinutes(w);
-          const h = Math.max(MIN_CARD_H, Math.round(((mins / 60) * HOUR_H) / 4) * 4);
-          return (
-            <View key={plan.id} className="absolute right-0" style={{ top: timeToY(plan.minutes) + 2, left: GUTTER + 4, height: h - 4 }}>
-              <Tappable onPress={() => onOpenPlan(plan)} accessibilityLabel={`${w.title} at ${formatTime(plan.minutes)}`} className="flex-1">
-                <View className={cn('flex-1 justify-center rounded-2xl px-4 py-2', CATEGORY_BG[w.category])}>
-                  <AppText variant="headline" numberOfLines={1}>
-                    {w.title}
-                  </AppText>
-                  <AppText variant="caption" numberOfLines={1} className="text-foreground/80">
-                    {formatTime(plan.minutes)} · {mins} min · {CATEGORY_LABEL[w.category]}
-                  </AppText>
-                </View>
-              </Tappable>
-            </View>
-          );
+          return <PlanCard key={plan.id} plan={plan} workout={w} onPress={() => onOpenPlan(plan)} onMove={onPlanMove ? (m) => onPlanMove(plan, m) : undefined} />;
         })}
 
         {draft ? <DraftCard workout={draft.workout} minutes={draft.minutes} onMove={onDraftMove} /> : null}
@@ -144,10 +132,11 @@ export function DayTimeline({
 const MIN_START = DAY_START_HOUR * 60;
 const MAX_START = DAY_END_HOUR * 60 + 60 - TIME_STEP;
 
-/** The placed, unsaved workout: lime outline, its time live while dragging, moving in 15-minute steps. */
-function DraftCard({ workout, minutes, onMove }: { workout: Workout; minutes: number; onMove?: (minutes: number) => void }) {
-  const mins = workoutMinutes(workout);
-  const h = Math.max(MIN_CARD_H, Math.round(((mins / 60) * HOUR_H) / 4) * 4);
+/**
+ * Drag a card up or down the timeline in 15-minute steps (a light tick each step). The card follows the finger
+ * step by step, its time label updates live, and onMove gets the new start when the finger lifts.
+ */
+function useDragTime(minutes: number, onMove?: (minutes: number) => void) {
   const [live, setLive] = useState(minutes);
   const shift = useSharedValue(0);
   const step = useSharedValue(0);
@@ -157,12 +146,11 @@ function DraftCard({ workout, minutes, onMove }: { workout: Workout; minutes: nu
     step.set(0);
     setLive(minutes);
   }, [minutes, shift, step]);
-
   const onStep = (n: number) => {
     setLive(minutes + n * TIME_STEP);
     haptic.select();
   };
-  const pan = Gesture.Pan()
+  const gesture = Gesture.Pan()
     .enabled(!!onMove)
     .minDistance(2)
     .onUpdate((e) => {
@@ -178,16 +166,53 @@ function DraftCard({ workout, minutes, onMove }: { workout: Workout; minutes: nu
     .onEnd(() => {
       'worklet';
       if (onMove && step.get() !== 0) scheduleOnRN(onMove, minutes + step.get() * TIME_STEP);
-      else shift.set(0);
+      else {
+        shift.set(0);
+        step.set(0);
+        scheduleOnRN(setLive, minutes);
+      }
     });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
+  return { gesture, style, live };
+}
 
+function cardHeight(workout: Workout): number {
+  const mins = workoutMinutes(workout);
+  return Math.max(MIN_CARD_H, Math.round(((mins / 60) * HOUR_H) / 4) * 4);
+}
+
+/** A saved plan: tap to edit it, drag (Home) to move it. */
+function PlanCard({ plan, workout, onPress, onMove }: { plan: Plan; workout: Workout; onPress: () => void; onMove?: (minutes: number) => void }) {
+  const { gesture, style, live } = useDragTime(plan.minutes, onMove);
+  const mins = workoutMinutes(workout);
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
+      <Animated.View className="absolute right-0" style={[{ top: timeToY(plan.minutes) + 2, left: GUTTER + 4, height: cardHeight(workout) - 4 }, style]}>
+        <Tappable onPress={onPress} accessibilityLabel={`${workout.title} at ${formatTime(plan.minutes)}`} className="flex-1">
+          <View className={cn('flex-1 justify-center rounded-2xl px-4 py-2', CATEGORY_BG[workout.category])}>
+            <AppText variant="headline" numberOfLines={1}>
+              {workout.title}
+            </AppText>
+            <AppText variant="caption" numberOfLines={1} className="text-foreground/80" style={{ fontVariant: ['tabular-nums'] }}>
+              {formatTime(live)} · {mins} min · {CATEGORY_LABEL[workout.category]}
+            </AppText>
+          </View>
+        </Tappable>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** The placed, unsaved workout: lime outline, its time live while dragging, moving in 15-minute steps. */
+function DraftCard({ workout, minutes, onMove }: { workout: Workout; minutes: number; onMove?: (minutes: number) => void }) {
+  const { gesture, style, live } = useDragTime(minutes, onMove);
+  const mins = workoutMinutes(workout);
+  return (
+    <GestureDetector gesture={gesture}>
       <Animated.View
         accessibilityLabel={`${workout.title} at ${formatTime(live)}, not saved yet. Drag to move.`}
         className="absolute right-0"
-        style={[{ top: timeToY(minutes) + 2, left: GUTTER + 4, height: h - 4 }, style]}
+        style={[{ top: timeToY(minutes) + 2, left: GUTTER + 4, height: cardHeight(workout) - 4 }, style]}
       >
         <View className={cn('flex-1 justify-center rounded-2xl border-2 border-accent px-4 py-2 shadow-overlay', CATEGORY_BG[workout.category])}>
           <AppText variant="headline" numberOfLines={1}>

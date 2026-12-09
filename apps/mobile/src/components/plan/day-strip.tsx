@@ -109,13 +109,13 @@ export function DayChip({
   const on = selected;
   return (
     <Tappable onPress={onPress} feedback="select" accessibilityLabel={`${chip.isToday ? 'Today, ' : ''}${chip.top} ${chip.day}`} accessibilityState={{ selected: on }}>
-      {/* Today gets an accent outline instead of a "Today" label. */}
-      <View style={width ? { width } : undefined} className={cn('h-16 w-14 items-center justify-center rounded-3xl pb-2', on ? 'bg-accent' : onSurface ? 'bg-default' : 'bg-surface shadow-surface', chip.isToday && !on && 'border-2 border-accent')}>
-        <AppText variant="caption" className={cn('text-[12px] leading-[16px]', on ? 'text-accent-foreground' : 'text-muted')}>
+      {/* Today is in ink (dark on light, light on dark) instead of a "Today" label; selected days are lime. */}
+      <View style={width ? { width } : undefined} className={cn('h-16 w-14 items-center justify-center rounded-3xl pb-2', on ? 'bg-accent' : chip.isToday ? 'bg-foreground' : onSurface ? 'bg-default' : 'bg-surface shadow-surface')}>
+        <AppText variant="caption" className={cn('text-[12px] leading-[16px]', on ? 'text-accent-foreground' : chip.isToday ? 'text-background/70' : 'text-muted')}>
           {chip.top}
         </AppText>
         {/* Tight leading pulls the date up under the day name, so the pair reads as one centred group. */}
-        <AppText variant="headline" className={cn('leading-[20px]', on ? 'text-accent-foreground' : undefined)}>
+        <AppText variant="headline" className={cn('leading-[20px]', on ? 'text-accent-foreground' : chip.isToday ? 'text-background' : undefined)}>
           {chip.day}
         </AppText>
         {/* The dot sits on its own at the bottom so the day and date stay centred as one group. */}
