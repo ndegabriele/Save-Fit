@@ -52,7 +52,7 @@ export function ExerciseCard({
       <View className="overflow-hidden rounded-[24px] bg-surface shadow-surface">
         <Tappable onPress={onToggle} accessibilityLabel={`${ex.name}, ${open ? 'collapse' : 'expand'}`} accessibilityState={{ expanded: open }} scale={0.99}>
           <View className="flex-row items-center gap-3 px-4 pb-3 pt-4">
-            <IndexBadge n={index + 1} />
+            <IndexBadge n={index + 1} inverse />
             <View className="min-w-0 flex-1">
               <AppText variant="headline" numberOfLines={2}>
                 {ex.name}

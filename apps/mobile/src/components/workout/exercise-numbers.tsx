@@ -116,6 +116,7 @@ export function ExerciseNumbers({
       {trimUri ? (
         <ClipTrimmer
           uri={trimUri}
+          title={ex.name}
           clip={slide != null && slide !== ex.clip?.item ? null : ex.clip}
           visible={trimming}
           onClose={() => {

@@ -46,22 +46,37 @@ function fit(r: Clip | null, d: number): Clip {
  * A streamed YouTube video (or a TikTok our player can't have) previews in its own official player,
  * which gives no filmstrip.
  */
-export function ClipTrimmer({ uri, clip, visible, onClose, onSave }: { uri: string; clip: Clip | null | undefined; visible: boolean; onClose: () => void; onSave: (clip: Clip) => void }) {
+export function ClipTrimmer({
+  uri,
+  clip,
+  title,
+  visible,
+  onClose,
+  onSave,
+}: {
+  uri: string;
+  clip: Clip | null | undefined;
+  /** The exercise's name, under "Trim clip". */
+  title?: string;
+  visible: boolean;
+  onClose: () => void;
+  onSave: (clip: Clip) => void;
+}) {
   const official = officialOf(uri);
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
       {visible ? (
         official ? (
-          <OfficialTrimmer video={official} initial={clip ?? null} onClose={onClose} onSave={onSave} />
+          <OfficialTrimmer video={official} initial={clip ?? null} title={title} onClose={onClose} onSave={onSave} />
         ) : (
-          <NativeTrimmer uri={uri} initial={clip ?? null} onClose={onClose} onSave={onSave} />
+          <NativeTrimmer uri={uri} initial={clip ?? null} title={title} onClose={onClose} onSave={onSave} />
         )
       ) : null}
     </Modal>
   );
 }
 
-type TrimmerProps = { initial: Clip | null; onClose: () => void; onSave: (clip: Clip) => void };
+type TrimmerProps = { initial: Clip | null; title?: string; onClose: () => void; onSave: (clip: Clip) => void };
 
 /** The kept part and which handle is held, with a copy the pan handlers and player events read right away. */
 function useTrim(initial: Clip | null) {
@@ -74,7 +89,7 @@ function useTrim(initial: Clip | null) {
 type Trim = ReturnType<typeof useTrim>;
 
 /** Our own player: plays the video's address, with a filmstrip from its frames. */
-function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: string }) {
+function NativeTrimmer({ uri, initial, title, onClose, onSave }: TrimmerProps & { uri: string }) {
   const trim = useTrim(initial);
   // A TikTok's address goes with TikTok's visitor cookie (lib/stream-video).
   const player = useVideoPlayer(playerSource(uri), (p) => {
@@ -125,6 +140,7 @@ function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: 
     <TrimFrame
       trim={trim}
       initial={initial}
+      title={title}
       duration={duration}
       now={now}
       thumbs={thumbs}
@@ -155,7 +171,7 @@ function NativeTrimmer({ uri, initial, onClose, onSave }: TrimmerProps & { uri: 
  * it's told where to show at most a few times a second while a handle moves. It never pauses: TikTok's
  * player covers itself with "More videos on TikTok" when it does.
  */
-function OfficialTrimmer({ video, initial, onClose, onSave }: TrimmerProps & { video: OfficialVideo }) {
+function OfficialTrimmer({ video, initial, title, onClose, onSave }: TrimmerProps & { video: OfficialVideo }) {
   const trim = useTrim(initial);
   const page = useRef<StreamPlayerHandle>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,6 +233,7 @@ function OfficialTrimmer({ video, initial, onClose, onSave }: TrimmerProps & { v
     <TrimFrame
       trim={trim}
       initial={initial}
+      title={title}
       duration={duration}
       now={now}
       thumbs={[]}
@@ -248,6 +265,7 @@ function OfficialTrimmer({ video, initial, onClose, onSave }: TrimmerProps & { v
 function TrimFrame({
   trim,
   initial,
+  title,
   duration,
   now,
   thumbs,
@@ -261,6 +279,7 @@ function TrimFrame({
 }: {
   trim: Trim;
   initial: Clip | null;
+  title?: string;
   /** The video's length; 0 until the player knows it. */
   duration: number;
   /** Where the clip is playing, for the playhead. */
@@ -338,9 +357,16 @@ function TrimFrame({
     <View className="flex-1 bg-black" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
       <View className="h-16 flex-row items-center justify-between px-4">
         <RoundButton icon={X} label="Cancel" tone="glass" size={40} onPress={onClose} />
-        <AppText variant="headline" className="text-white">
-          Trim clip
-        </AppText>
+        <View className="min-w-0 flex-1 items-center px-3">
+          <AppText variant="headline" className="text-white">
+            Trim clip
+          </AppText>
+          {title ? (
+            <AppText variant="caption" numberOfLines={1} className="text-[14px] leading-[20px] text-white/70">
+              {title}
+            </AppText>
+          ) : null}
+        </View>
         <RoundButton
           icon={RotateCcw}
           label="Reset to the original clip"
