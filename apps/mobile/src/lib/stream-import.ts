@@ -272,13 +272,22 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
       return add.length ? { item: v.item, uri: add[0]!, alts: [...add.slice(1), ...tried] } : v;
     });
     if (again.some((v, i) => v !== videos[i])) {
-      const second = await readItemVideos(again, jpeg, (l) => streamLog(l), MARK_BUDGET_MS);
-      if (second.durations.size > read.durations.size) {
+      // A second try only: when it fails, the first read stands.
+      const second = await readItemVideos(again, jpeg, (l) => streamLog(l), MARK_BUDGET_MS).catch((e: Error) => {
+        streamLog(`${shortPost(url)}: reading again as an older iPhone failed (${e.message}); keeping the first read`);
+        return null;
+      });
+      if (!second) {
+        // Nothing more to do.
+      } else if (second.durations.size > read.durations.size) {
         for (const f of [...read.frames, ...read.marks]) remove(f.uri);
         remove(read.cover);
         read = second;
         videos = again;
-      } else for (const f of [...second.frames, ...second.marks]) remove(f.uri);
+      } else {
+        for (const f of [...second.frames, ...second.marks]) remove(f.uri);
+        remove(second.cover);
+      }
     }
   }
   const videoCount = items.filter((i) => i.kind === 'video').length;
