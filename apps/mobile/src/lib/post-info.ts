@@ -13,6 +13,11 @@ import { captionFromHtml, imageFromHtml } from './stream';
  */
 
 /** Pages answer the phone as they would Safari on an iPhone: some send an empty page to anything else. */
+/**
+ * Safari on an iPhone too old to play VP9: Instagram then names videos in H.264, which the phone's own
+ * player opens (it serves some carousel videos to today's Safari as VP9 only, which that player can't).
+ */
+export const OLD_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 12_5_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1';
 export const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 /** YouTube sends a phone its mobile site, which holds its data in another form: it gets asked as Safari on a Mac. */
 const DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
@@ -133,9 +138,9 @@ export function describePost(p: PostData | null): string {
 }
 
 /** Instagram's public embed page for a post, read on the phone, with one line on what it held. */
-export async function readInstagramEmbed(code: string): Promise<{ data: PostData | null; line: string }> {
+export async function readInstagramEmbed(code: string, agent = SAFARI): Promise<{ data: PostData | null; line: string }> {
   try {
-    const { status, html } = await fetchPage(instagramEmbedUrl(code));
+    const { status, html } = await fetchPage(instagramEmbedUrl(code), agent);
     const data = instagramEmbedData(html, code);
     return { data, line: `${status}, ${kb(html)}, ${describePost(data)}` };
   } catch (e) {

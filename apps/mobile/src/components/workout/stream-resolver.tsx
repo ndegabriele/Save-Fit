@@ -7,7 +7,7 @@ import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { postFromTexts } from '@/lib/post-data';
-import { readInstagramEmbed } from '@/lib/post-info';
+import { OLD_SAFARI, readInstagramEmbed } from '@/lib/post-info';
 import { instagramCode, instagramPageUrl, streamSource, type StreamMessage } from '@/lib/stream';
 import { shortPost, streamLog, useResolverHost, useStreamAddresses, useStreamFinding } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
@@ -103,7 +103,8 @@ function Finder({ post, asking, carousel, tries }: { post: string; asking: boole
   useEffect(() => {
     if (!embedFirst) return;
     triedEmbed.current = true;
-    void readInstagramEmbed(code!.code).then(({ data, line }) => {
+    // A carousel asks as an older iPhone: Instagram then names its videos in H.264, which our player opens.
+    void readInstagramEmbed(code!.code, carousel ? OLD_SAFARI : undefined).then(({ data, line }) => {
       if (!live.current) return;
       streamLog(`${shortPost(post)}: its embed page, read by the phone before loading any page: ${line}`);
       const items = data?.items?.map((i) => (i.kind === 'video' ? (i.video ?? null) : null));
