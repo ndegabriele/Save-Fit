@@ -1,12 +1,16 @@
 import { cn } from 'heroui-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Plus } from '@/components/ui/icons';
 import { Icon } from '@/components/ui/icon';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { CATEGORY_LABEL } from '@/lib/format';
-import { DAY_END_HOUR, DAY_START_HOUR, HOUR_H, formatTime, timeToY, type Plan } from '@/lib/plan';
+import { haptic } from '@/lib/feedback';
+import { DAY_END_HOUR, DAY_START_HOUR, HOUR_H, TIME_STEP, formatTime, timeToY, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
@@ -28,6 +32,8 @@ export function DayTimeline({
   onAddAt,
   onOpenPlan,
   bottomInset,
+  draft,
+  onDraftMove,
 }: {
   plans: Plan[];
   workouts: Workout[];
@@ -35,6 +41,9 @@ export function DayTimeline({
   onAddAt: (minutes: number) => void;
   onOpenPlan: (plan: Plan) => void;
   bottomInset: number;
+  /** A workout placed but not saved yet ("Add to calendar"): drawn outlined in lime, and draggable when onDraftMove is set. */
+  draft?: { workout: Workout; minutes: number } | null;
+  onDraftMove?: (minutes: number) => void;
 }) {
   const scroller = useRef<ScrollViewInstance>(null);
   const [now, setNow] = useState(() => new Date());
@@ -59,9 +68,11 @@ export function DayTimeline({
   }, [isToday, plans.length === 0]);
 
   const height = HOURS.length * HOUR_H;
+  // With a draggable draft the gesture handler's ScrollView is used, so a drag on the card wins over scrolling.
+  const Scroller = onDraftMove ? GestureScrollView : ScrollView;
 
   return (
-    <ScrollView ref={scroller} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomInset }}>
+    <Scroller ref={scroller as never} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomInset }}>
       <View style={{ height }} className="mx-5">
         {/* Hour rows: tap anywhere on a row to plan at that hour. */}
         {HOURS.map((h) => {
@@ -123,7 +134,70 @@ export function DayTimeline({
             </View>
           );
         })}
+
+        {draft ? <DraftCard workout={draft.workout} minutes={draft.minutes} onMove={onDraftMove} /> : null}
       </View>
-    </ScrollView>
+    </Scroller>
+  );
+}
+
+const MIN_START = DAY_START_HOUR * 60;
+const MAX_START = DAY_END_HOUR * 60 + 60 - TIME_STEP;
+
+/** The placed, unsaved workout: lime outline, its time live while dragging, moving in 15-minute steps. */
+function DraftCard({ workout, minutes, onMove }: { workout: Workout; minutes: number; onMove?: (minutes: number) => void }) {
+  const mins = workoutMinutes(workout);
+  const h = Math.max(MIN_CARD_H, Math.round(((mins / 60) * HOUR_H) / 4) * 4);
+  const [live, setLive] = useState(minutes);
+  const shift = useSharedValue(0);
+  const step = useSharedValue(0);
+  // The parent moved the card to its new time: drop the drag offset in the same frame.
+  useLayoutEffect(() => {
+    shift.set(0);
+    step.set(0);
+    setLive(minutes);
+  }, [minutes, shift, step]);
+
+  const onStep = (n: number) => {
+    setLive(minutes + n * TIME_STEP);
+    haptic.select();
+  };
+  const pan = Gesture.Pan()
+    .enabled(!!onMove)
+    .minDistance(2)
+    .onUpdate((e) => {
+      'worklet';
+      const raw = Math.round((e.translationY / HOUR_H) * (60 / TIME_STEP));
+      const n = Math.min((MAX_START - minutes) / TIME_STEP, Math.max((MIN_START - minutes) / TIME_STEP, raw));
+      shift.set((n * TIME_STEP * HOUR_H) / 60);
+      if (n !== step.get()) {
+        step.set(n);
+        scheduleOnRN(onStep, n);
+      }
+    })
+    .onEnd(() => {
+      'worklet';
+      if (onMove && step.get() !== 0) scheduleOnRN(onMove, minutes + step.get() * TIME_STEP);
+      else shift.set(0);
+    });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        accessibilityLabel={`${workout.title} at ${formatTime(live)}, not saved yet. Drag to move.`}
+        className="absolute right-0"
+        style={[{ top: timeToY(minutes) + 2, left: GUTTER + 4, height: h - 4 }, style]}
+      >
+        <View className={cn('flex-1 justify-center rounded-2xl border-2 border-accent px-4 py-2 shadow-overlay', CATEGORY_BG[workout.category])}>
+          <AppText variant="headline" numberOfLines={1}>
+            {workout.title}
+          </AppText>
+          <AppText variant="caption" numberOfLines={1} className="text-foreground/80" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatTime(live)} · {mins} min · Drag to move
+          </AppText>
+        </View>
+      </Animated.View>
+    </GestureDetector>
   );
 }
