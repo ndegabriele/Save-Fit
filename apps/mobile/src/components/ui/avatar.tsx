@@ -4,6 +4,7 @@ import { cn } from 'heroui-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
+import { Tappable } from '@/components/ui/tappable';
 import type { PostLink } from '@/components/ui/platform';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
@@ -84,6 +85,7 @@ export function CreatorRow({
   inline,
   large,
   site,
+  onPress,
 }: {
   creators: Creator[];
   size?: number;
@@ -93,6 +95,8 @@ export function CreatorRow({
   large?: boolean;
   /** The post's site: its small logo follows the handle (one coach, not inline). */
   site?: PostLink | null;
+  /** Not inline: the row opens the coach's profile (one coach with a known handle). */
+  onPress?: () => void;
 }) {
   if (!creators.length) return null;
   const shown = creators.slice(0, 3);
@@ -113,14 +117,16 @@ export function CreatorRow({
         ) : null}
       </View>
     );
-  return (
-    <View className={cn('flex-row items-center gap-3', className)} accessible accessibilityLabel={mark ? `By ${name}, on ${mark.name}` : `By ${name}`}>
+  const label = mark ? `By ${name}, on ${mark.name}` : `By ${name}`;
+  const row = (
+    <View className={cn('flex-row items-center gap-3', !onPress && className)} accessible={!onPress} accessibilityLabel={onPress ? undefined : label}>
       <View className="flex-row">
         {shown.map((c, i) => (
           <CreatorAvatar key={(c.handle || c.name) + i} creator={c} size={size} className={i > 0 ? '-ml-3' : undefined} />
         ))}
       </View>
-      <View className="flex-1">
+      {/* As a link the row hugs its text, so only the coach is tappable, not the space after them. */}
+      <View className={onPress ? 'shrink' : 'flex-1'}>
         <View className="flex-row items-center gap-1">
           <AppText variant="label" numberOfLines={1} className="shrink">
             {name}
@@ -137,6 +143,13 @@ export function CreatorRow({
         ) : null}
       </View>
     </View>
+  );
+  if (!onPress) return row;
+  // The whole row is the link: picture, name, handle and logo (Nick, 2026-12-09).
+  return (
+    <Tappable onPress={onPress} className={cn('max-w-full self-start', className)} accessibilityLabel={`${label}. Opens their profile${mark ? ` on ${mark.name}` : ''}`} hitSlop={6}>
+      {row}
+    </Tappable>
   );
 }
 
