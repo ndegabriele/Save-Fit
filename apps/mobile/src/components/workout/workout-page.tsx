@@ -7,11 +7,12 @@ import { ActionButton } from '@/components/ui/action-button';
 import { CreatorAvatar, CreatorRow, SiteMark } from '@/components/ui/avatar';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
-import { AlertTriangle, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
+import { AlertTriangle, CalendarPlus, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
 import { postLink } from '@/components/ui/platform';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stat } from '@/components/ui/stat';
+import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { Pill } from '@/components/workout/category-pill';
 import { EquipmentTags } from '@/components/workout/equipment-tag';
@@ -164,11 +165,24 @@ export function WorkoutPageContent({
 }
 
 /** The page's pinned Edit and Start workout. */
-export function WorkoutPageBar({ workout, onEdit, onStart, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; gutter?: number }) {
+/**
+ * The workout page's pinned actions, in the home nav bar's format: two round inverted buttons (Edit, Add to
+ * calendar) either side of the lime "Start workout" pill, same sizes as Home / Save workout / Settings.
+ */
+export function WorkoutPageBar({ workout, onEdit, onStart, onSchedule, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; onSchedule?: () => void; gutter?: number }) {
+  const canStart = workout.status === 'ready' && exerciseCount(workout) > 0;
   return (
-    <BottomBar className="flex-row items-center" gutter={gutter}>
-      <RoundButton icon={Pencil} label="Edit workout" size={64} onPress={onEdit} />
-      <ActionButton icon={Play} label="Start workout" className="flex-1" isDisabled={workout.status !== 'ready' || exerciseCount(workout) === 0} onPress={onStart} />
+    <BottomBar className="flex-row items-center justify-between gap-3" gutter={gutter}>
+      <RoundButton icon={Pencil} label="Edit workout" tone="inverse" size={56} feedback="select" onPress={onEdit} />
+      <Tappable onPress={onStart} disabled={!canStart} feedback="firm" accessibilityLabel="Start workout" className="shrink">
+        <View className={cn('h-14 flex-row items-center gap-2 rounded-full bg-accent px-6 shadow-overlay', !canStart && 'opacity-40')}>
+          <Icon icon={Play} size={24} color="accent-foreground" />
+          <AppText variant="headline" className="text-accent-foreground" numberOfLines={1}>
+            Start workout
+          </AppText>
+        </View>
+      </Tappable>
+      <RoundButton icon={CalendarPlus} label="Add to calendar" tone="inverse" size={56} feedback="select" disabled={workout.status !== 'ready'} onPress={onSchedule} />
     </BottomBar>
   );
 }

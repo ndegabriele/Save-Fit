@@ -75,27 +75,52 @@ export function DayStrip({
         </Tappable>
         {/* Hairline between the tab and the days. */}
         <View className="my-4 w-px bg-border" />
-        {days.map((key) => {
-          const chip = dayChip(key, today);
-          const on = value === key;
-          return (
-            <Tappable key={key} onPress={() => onChange(key)} feedback="select" accessibilityLabel={`${chip.isToday ? 'Today, ' : ''}${chip.top} ${chip.day}`} accessibilityState={{ selected: on }}>
-              {/* Today gets an accent outline instead of a "Today" label. */}
-              <View style={chipW ? { width: chipW } : undefined} className={cn('h-16 w-14 items-center justify-center rounded-3xl pb-2', on ? 'bg-accent' : 'bg-surface shadow-surface', chip.isToday && !on && 'border-2 border-accent')}>
-                <AppText variant="caption" className={cn('text-[12px] leading-[16px]', on ? 'text-accent-foreground' : 'text-muted')}>
-                  {chip.top}
-                </AppText>
-                {/* Tight leading pulls the date up under the day name, so the pair reads as one centred group. */}
-                <AppText variant="headline" className={cn('leading-[20px]', on ? 'text-accent-foreground' : undefined)}>
-                  {chip.day}
-                </AppText>
-                {/* The dot sits on its own at the bottom so the day and date stay centred as one group. */}
-                <View className={cn('absolute bottom-1 size-2 rounded-full', planned.has(key) ? (on ? 'bg-accent-foreground' : 'bg-accent') : 'bg-transparent')} />
-              </View>
-            </Tappable>
-          );
-        })}
+        {days.map((key) => (
+          <DayChip key={key} dayKey={key} today={today} selected={value === key} planned={planned.has(key)} width={chipW} onPress={() => onChange(key)} />
+        ))}
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * One day in a calendar row: weekday over date, lime when selected, a lime outline for today and a dot when
+ * something is planned. Shared by the home header and the "Add to calendar" sheet so both read the same.
+ */
+export function DayChip({
+  dayKey,
+  today,
+  selected,
+  planned,
+  width,
+  onSurface,
+  onPress,
+}: {
+  dayKey: string;
+  today: Date;
+  selected: boolean;
+  planned: boolean;
+  width?: number;
+  /** Inside a sheet (already the surface colour): unselected chips take the grey fill so they still show in dark mode. */
+  onSurface?: boolean;
+  onPress: () => void;
+}) {
+  const chip = dayChip(dayKey, today);
+  const on = selected;
+  return (
+    <Tappable onPress={onPress} feedback="select" accessibilityLabel={`${chip.isToday ? 'Today, ' : ''}${chip.top} ${chip.day}`} accessibilityState={{ selected: on }}>
+      {/* Today gets an accent outline instead of a "Today" label. */}
+      <View style={width ? { width } : undefined} className={cn('h-16 w-14 items-center justify-center rounded-3xl pb-2', on ? 'bg-accent' : onSurface ? 'bg-default' : 'bg-surface shadow-surface', chip.isToday && !on && 'border-2 border-accent')}>
+        <AppText variant="caption" className={cn('text-[12px] leading-[16px]', on ? 'text-accent-foreground' : 'text-muted')}>
+          {chip.top}
+        </AppText>
+        {/* Tight leading pulls the date up under the day name, so the pair reads as one centred group. */}
+        <AppText variant="headline" className={cn('leading-[20px]', on ? 'text-accent-foreground' : undefined)}>
+          {chip.day}
+        </AppText>
+        {/* The dot sits on its own at the bottom so the day and date stay centred as one group. */}
+        <View className={cn('absolute bottom-1 size-2 rounded-full', planned ? (on ? 'bg-accent-foreground' : 'bg-accent') : 'bg-transparent')} />
+      </View>
+    </Tappable>
   );
 }
