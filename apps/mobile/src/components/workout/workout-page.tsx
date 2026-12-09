@@ -9,7 +9,8 @@ import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
 import { AlertTriangle, ChevronLeft, Dumbbell, Lightbulb, ListOrdered, MoreHorizontal, Pencil, Play, Repeat, Timer } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
-import { postLink } from '@/components/ui/platform';
+import { Tappable } from '@/components/ui/tappable';
+import { creatorProfile, openProfile, postLink } from '@/components/ui/platform';
 import { RoundButton } from '@/components/ui/round-button';
 import { Stat } from '@/components/ui/stat';
 import { AppText } from '@/components/ui/text';
@@ -75,6 +76,8 @@ export function WorkoutPageContent({
   const multiSource = new Set(workout.blocks.map((b) => b.source?.creator?.name).filter(Boolean)).size > 1;
   // The post it came from, one tap away: credit to the coach and the app it's on.
   const post = postLink(workout.source?.url);
+  // Their name opens their profile, in the platform's app when the phone has it (one coach only).
+  const profile = workout.creators.length === 1 ? creatorProfile(workout.creators[0], workout.source?.url) : null;
   return (
     <>
       {/* Hero */}
@@ -95,7 +98,13 @@ export function WorkoutPageContent({
               <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
             </View>
             <AppText variant="hero">{workout.title}</AppText>
-            <CreatorRow creators={workout.creators} size={36} className="mt-1" site={post} />
+            <CreatorRow
+              creators={workout.creators}
+              size={36}
+              className="mt-1"
+              site={post}
+              onPress={profile ? () => void openProfile(profile) : undefined}
+            />
           </View>
           {/* Only a real thumbnail earns this spot; the category glyph said nothing the pills don't. */}
           {thumb ? <Thumb uri={thumb} category={workout.category} size={84} /> : null}
@@ -173,6 +182,31 @@ export function WorkoutPageBar({ workout, onEdit, onStart, gutter = 0 }: { worko
   );
 }
 
+/** Who a merged workout's part is from; it opens their profile like the coach row up top. */
+function PartSource({ source }: { source: NonNullable<Block['source']> }) {
+  const creator = source.creator!;
+  const site = postLink(source.url);
+  const profile = creatorProfile(creator, source.url);
+  const row = (
+    <View className="mt-1 flex-row items-center gap-2">
+      <CreatorAvatar creator={creator} size={24} className="border-0" />
+      <View className={cn(profile ? 'shrink' : 'flex-1', 'flex-row items-center gap-1')}>
+        <AppText variant="caption" className="shrink" numberOfLines={1}>
+          from {creator.name}
+          {source.workoutTitle ? ` · ${source.workoutTitle}` : ''}
+        </AppText>
+        <SiteMark site={site} />
+      </View>
+    </View>
+  );
+  if (!profile) return row;
+  return (
+    <Tappable onPress={() => void openProfile(profile)} className="max-w-full self-start" accessibilityLabel={`From ${creator.name}. Opens their profile${site?.name ? ` on ${site.name}` : ''}`} hitSlop={6}>
+      {row}
+    </Tappable>
+  );
+}
+
 function BlockHeader({ block, showSource }: { block: Block; showSource: boolean }) {
   return (
     <View className="flex-row items-end justify-between px-1">
@@ -180,18 +214,7 @@ function BlockHeader({ block, showSource }: { block: Block; showSource: boolean 
         {/* Skip the overline when the title already says it ("CIRCUIT / Circuit"). */}
         {block.title.trim().toLowerCase() !== BLOCK_LABEL[block.kind].toLowerCase() ? <AppText variant="overline">{BLOCK_LABEL[block.kind]}</AppText> : null}
         <AppText variant="title">{block.title}</AppText>
-        {showSource && block.source?.creator ? (
-          <View className="mt-1 flex-row items-center gap-2">
-            <CreatorAvatar creator={block.source.creator} size={24} className="border-0" />
-            <View className="flex-1 flex-row items-center gap-1">
-              <AppText variant="caption" className="shrink" numberOfLines={1}>
-                from {block.source.creator.name}
-                {block.source.workoutTitle ? ` · ${block.source.workoutTitle}` : ''}
-              </AppText>
-              <SiteMark site={postLink(block.source.url)} />
-            </View>
-          </View>
-        ) : null}
+        {showSource && block.source?.creator ? <PartSource source={block.source} /> : null}
       </View>
       {block.rounds > 1 ? (
         <View className="flex-row items-center gap-2 rounded-full bg-foreground px-3 py-2">
