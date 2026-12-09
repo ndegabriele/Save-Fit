@@ -73,7 +73,7 @@ export default function ReviewWorkout() {
     <View className="flex-1 bg-background pt-8">
       <Column>
       <ModalHeader
-        overline="Check before saving"
+        overline="Preview"
         title={workout.title}
         caption={[creator, plural(exerciseCount(workout), 'exercise'), `about ${workoutMinutes(workout)} min`].filter(Boolean).join(' · ')}
         action={<RoundButton icon={X} label="Close, review later" tone="ghost" size={40} onPress={() => router.back()} />}

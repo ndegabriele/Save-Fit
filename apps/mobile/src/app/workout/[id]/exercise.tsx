@@ -13,7 +13,7 @@ import { ExerciseNumbers } from '@/components/workout/exercise-numbers';
 import { EquipmentPicker } from '@/components/workout/equipment-picker';
 import { workoutEquipment } from '@/lib/equipment';
 import { useStore, useWorkout } from '@/lib/store';
-import { clipVideo } from '@/lib/stream';
+import { clipVideo, slideVideos } from '@/lib/stream';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Exercise } from '@/lib/types';
 import { Column } from '@/components/ui/column';
@@ -76,7 +76,7 @@ export default function EditExercise() {
         {/* Same numbers block as the review and Edit workout cards. */}
         <View className="gap-3 rounded-[24px] bg-surface p-4 shadow-surface">
           <SideToggle value={ex.perSide} onChange={(perSide) => patch({ perSide })} />
-          <ExerciseNumbers ex={ex} video={video} onChange={patch} />
+          <ExerciseNumbers ex={ex} video={video} slides={slideVideos(block.source ?? workout.source)} onChange={patch} />
         </View>
 
         <EquipmentPicker value={ex.equipment} onChange={(equipment) => patch({ equipment })} />

@@ -1100,6 +1100,12 @@ export function clipVideo(ex: Pick<Exercise, 'clip'> | null | undefined, source:
   return source?.videoUrl ?? null;
 }
 
+/** A carousel's videos this phone can play, by item (slide), for picking which one a move's clip comes from. */
+export function slideVideos(source: Source | null | undefined): { item: number; uri: string }[] {
+  if (!source?.items?.length || !source.itemVideos) return [];
+  return source.items.flatMap((it, i) => (it.kind === 'video' && source.itemVideos?.[i] ? [{ item: i, uri: source.itemVideos[i]! }] : []));
+}
+
 /**
  * A streamed source with the video it plays from right now: the address found on this phone (a TikTok's
  * too, which our player opens with TikTok's visitor cookie), else TikTok's or YouTube's stand-in for their

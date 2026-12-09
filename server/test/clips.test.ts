@@ -38,3 +38,36 @@ test('frames are labelled with their shot', () => {
   assert.equal(shotLabel(25, media), ' (shot 3: 20s to 30s)');
   assert.equal(shotLabel(5, { cuts: [], duration: 30 }), '');
 });
+
+test('a carousel: each move plays the whole video Claude named for it', async () => {
+  const { slideClips, shotLabel } = await import('../src/convert.ts');
+  const media = { itemStarts: [9, 17.6], duration: 25.2, cuts: [9, 17.6] };
+  assert.equal(shotLabel(10, media), ' (video 2 of the post, 1s into it)');
+  assert.equal(shotLabel(25.1, media), ' (video 3 of the post, 7.5s into it)');
+  const plan = {
+    blocks: [
+      {
+        exercises: [
+          { name: 'Squat', clipVideo: 1, clipStartSec: null, clipEndSec: null },
+          { name: 'Row', clipVideo: 2, clipStartSec: 3, clipEndSec: 5 },
+          { name: 'Press', clipVideo: 3, clipStartSec: 18, clipEndSec: 22 },
+          { name: 'Plank', clipVideo: null, clipStartSec: null, clipEndSec: null },
+          { name: 'Lunge', clipVideo: 7, clipStartSec: null, clipEndSec: null },
+        ],
+      },
+    ],
+  };
+  const [squat, row, press, plank, lunge] = slideClips(plan, media).blocks[0]!.exercises;
+  assert.deepEqual([squat!.clipStartSec, squat!.clipEndSec], [0.05, 8.95]);
+  // Times outside the named video: the whole video instead.
+  assert.deepEqual([row!.clipStartSec, row!.clipEndSec], [9.05, 17.55]);
+  // A video with several moves keeps Claude's times inside it.
+  assert.deepEqual([press!.clipStartSec, press!.clipEndSec], [18, 22]);
+  assert.equal(plank!.clipStartSec, null);
+  assert.equal(lunge!.clipStartSec, null);
+  // A short part of a video, as tidied against another move in it, is never widened to the whole video.
+  const short = slideClips({ blocks: [{ exercises: [{ name: 'Curl', clipVideo: 1, clipStartSec: 2, clipEndSec: 2.78 }] }] }, media).blocks[0]!.exercises[0]!;
+  assert.deepEqual([short.clipStartSec, short.clipEndSec], [2, 2.78]);
+  // Not a carousel: nothing changes.
+  assert.equal(slideClips(plan, { duration: 25 }), plan);
+});

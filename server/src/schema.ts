@@ -17,6 +17,10 @@ export const ExercisePlanSchema = z.object({
     .array(z.string())
     .default([])
     .describe('Plain equipment names only, e.g. "Kettlebell", "Dumbbells", "Bench". No grips, weights or how to hold it.'),
+  clipVideo: z
+    .number()
+    .nullish()
+    .describe('Carousels with several videos only: which of the post\'s videos (1, 2, 3…) shows this exercise. null otherwise.'),
   clipStartSec: z.number().nullish().describe('Start of the part of the video that shows only this exercise: a scene cut when the move starts a shot, else the first frame that clearly shows it.'),
   clipEndSec: z.number().nullish().describe('End of that part: the scene cut where its last shot ends, else the last frame that clearly shows it. Never past the start of another move.'),
 });
