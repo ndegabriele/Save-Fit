@@ -2,7 +2,7 @@ import { cn } from 'heroui-native';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { Gesture, GestureDetector, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Plus } from '@/components/ui/icons';
 import { Icon } from '@/components/ui/icon';
@@ -45,7 +45,7 @@ export function DayTimeline({
   /** A workout placed but not saved yet ("Add to calendar"): drawn outlined in lime, and draggable when onDraftMove is set. */
   draft?: { workout: Workout; minutes: number } | null;
   onDraftMove?: (minutes: number) => void;
-  /** Home: a planned workout dragged to a new time (the page then holds it as a draft until Save). */
+  /** Home: a planned workout long-pressed and dragged to a new time (the page reopens its card to confirm). */
   onPlanMove?: (plan: Plan, minutes: number) => void;
 }) {
   const scroller = useRef<ScrollViewInstance>(null);
@@ -136,10 +136,13 @@ const MAX_START = DAY_END_HOUR * 60 + 60 - TIME_STEP;
  * Drag a card up or down the timeline in 15-minute steps (a light tick each step). The card follows the finger
  * step by step, its time label updates live, and onMove gets the new start when the finger lifts.
  */
-function useDragTime(minutes: number, onMove?: (minutes: number) => void) {
+function useDragTime(minutes: number, onMove?: (minutes: number) => void, opts: { longPress?: boolean; snapBack?: boolean } = {}) {
+  const { longPress = false, snapBack = false } = opts;
   const [live, setLive] = useState(minutes);
   const shift = useSharedValue(0);
   const step = useSharedValue(0);
+  // A long-pressed card lifts a little (grows 3%) while it's held, so it's clear it can be dragged.
+  const lifted = useSharedValue(0);
   // The parent moved the card to its new time: drop the drag offset in the same frame.
   useLayoutEffect(() => {
     shift.set(0);
@@ -150,9 +153,21 @@ function useDragTime(minutes: number, onMove?: (minutes: number) => void) {
     setLive(minutes + n * TIME_STEP);
     haptic.select();
   };
-  const gesture = Gesture.Pan()
-    .enabled(!!onMove)
-    .minDistance(2)
+  const lift = () => haptic.firm();
+  const base = Gesture.Pan().enabled(!!onMove);
+  // Long press first (Home's saved plans, which a tap opens), or straight away (the placed card).
+  const gesture = (longPress ? base.activateAfterLongPress(300) : base.minDistance(2))
+    .onStart(() => {
+      'worklet';
+      if (longPress) {
+        lifted.set(withTiming(1, { duration: 120 }));
+        scheduleOnRN(lift);
+      }
+    })
+    .onFinalize(() => {
+      'worklet';
+      lifted.set(withTiming(0, { duration: 160 }));
+    })
     .onUpdate((e) => {
       'worklet';
       const raw = Math.round((e.translationY / HOUR_H) * (60 / TIME_STEP));
@@ -165,14 +180,21 @@ function useDragTime(minutes: number, onMove?: (minutes: number) => void) {
     })
     .onEnd(() => {
       'worklet';
-      if (onMove && step.get() !== 0) scheduleOnRN(onMove, minutes + step.get() * TIME_STEP);
-      else {
+      if (onMove && step.get() !== 0) {
+        scheduleOnRN(onMove, minutes + step.get() * TIME_STEP);
+        // Nothing is saved yet: the card goes back to its time while the confirm sheet opens.
+        if (snapBack) {
+          shift.set(0);
+          step.set(0);
+          scheduleOnRN(setLive, minutes);
+        }
+      } else {
         shift.set(0);
         step.set(0);
         scheduleOnRN(setLive, minutes);
       }
     });
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
+  const style = useAnimatedStyle(() => ({ zIndex: lifted.get() > 0 ? 10 : 0, transform: [{ translateY: shift.get() }, { scale: 1 + lifted.get() * 0.03 }] }));
   return { gesture, style, live };
 }
 
@@ -181,14 +203,15 @@ function cardHeight(workout: Workout): number {
   return Math.max(MIN_CARD_H, Math.round(((mins / 60) * HOUR_H) / 4) * 4);
 }
 
-/** A saved plan: tap to edit it, drag (Home) to move it. */
+/** A saved plan: tap to edit it; on Home, long press and drag to move it. */
 function PlanCard({ plan, workout, onPress, onMove }: { plan: Plan; workout: Workout; onPress: () => void; onMove?: (minutes: number) => void }) {
-  const { gesture, style, live } = useDragTime(plan.minutes, onMove);
+  const { gesture, style, live } = useDragTime(plan.minutes, onMove, { longPress: true, snapBack: true });
   const mins = workoutMinutes(workout);
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View className="absolute right-0" style={[{ top: timeToY(plan.minutes) + 2, left: GUTTER + 4, height: cardHeight(workout) - 4 }, style]}>
-        <Tappable onPress={onPress} accessibilityLabel={`${workout.title} at ${formatTime(plan.minutes)}`} className="flex-1">
+        {/* onLongPress is claimed so releasing after a drag doesn't also count as a tap. */}
+        <Tappable onPress={onPress} onLongPress={onMove ? () => {} : undefined} accessibilityLabel={`${workout.title} at ${formatTime(plan.minutes)}`} className="flex-1">
           <View className={cn('flex-1 justify-center rounded-2xl px-4 py-2', CATEGORY_BG[workout.category])}>
             <AppText variant="headline" numberOfLines={1}>
               {workout.title}

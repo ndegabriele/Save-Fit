@@ -1,19 +1,16 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { cn } from 'heroui-native';
-import { Check, History, Layers, Link2, Plus, Search, X } from '@/components/ui/icons';
-import { ActionButton } from '@/components/ui/action-button';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeOutDown, SlideInDown } from 'react-native-reanimated';
-import { haptic } from '@/lib/feedback';
+import { History, Layers, Link2, Plus, Search } from '@/components/ui/icons';
 import { ActionRow } from '@/components/ui/action-row';
 import { Sheet } from '@/components/ui/sheet';
 import { DayStrip, type HomeView } from '@/components/plan/day-strip';
 import { DayTimeline } from '@/components/plan/day-timeline';
 import { PlanSheet, type PlanDraft } from '@/components/plan/plan-sheet';
-import { dateKey, dayChip, dayTitle, formatTime, plansOn, upcomingDays, type Plan } from '@/lib/plan';
+import { dateKey, dayTitle, plansOn, upcomingDays, type Plan } from '@/lib/plan';
 import { workoutMinutes } from '@/lib/sequence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
@@ -75,15 +72,8 @@ export default function Library() {
   }, []);
   const days = useMemo(() => upcomingDays(today, 14), [today]);
   const plans = useStore((s) => s.plans);
+  const plannedDays = useMemo(() => new Set(plans.map((p) => p.date)), [plans]);
   const [draft, setDraft] = useState<PlanDraft | null>(null);
-  // A workout placed on the timeline but not saved yet: a new plan, or a planned one being moved (planId).
-  // It can be dragged, or moved by picking another day and tapping a time; Save stores it (Nick, 2026-12-09).
-  const [spot, setSpot] = useState<Spot | null>(null);
-  useEffect(() => {
-    if (view === 'workouts') setSpot(null);
-  }, [view]);
-  const plannedDays = useMemo(() => new Set([...plans.map((p) => p.date), ...(spot ? [spot.date] : [])]), [plans, spot]);
-  const insets = useSafeAreaInsets();
   // Sentence case inside the sheet's copy: "Plan for tomorrow", "Add to Monday at 07:00".
   const sheetTitle = draft ? dayTitle(draft.mode === 'new' ? draft.date : draft.plan.date, today).title : '';
   const sheetDay = sheetTitle === 'Today' || sheetTitle === 'Tomorrow' ? sheetTitle.toLowerCase() : sheetTitle;
@@ -187,17 +177,10 @@ export default function Library() {
           today={today}
           plans={plansOn(plans, view)}
           workouts={workouts}
-          spot={spot}
-          onAddAt={(minutes) => {
-            // While a workout is placed, tapping a time moves it there (any day).
-            if (spot) {
-              haptic.select();
-              setSpot({ ...spot, date: view, minutes });
-            } else setDraft({ mode: 'new', date: view, minutes });
-          }}
+          onAddAt={(minutes) => setDraft({ mode: 'new', date: view, minutes })}
           onOpenPlan={(plan) => setDraft({ mode: 'edit', plan })}
-          onSpotMove={(minutes) => spot && setSpot({ ...spot, minutes })}
-          onPlanMove={(plan, minutes) => setSpot({ workoutId: plan.workoutId, date: plan.date, minutes, planId: plan.id })}
+          // Long press and drag a planned workout: the card opens again at the new time, to confirm with Save changes.
+          onPlanMove={(plan, minutes) => setDraft({ mode: 'edit', plan: { ...plan, minutes } })}
         />
         </Column>
         </View>
@@ -292,22 +275,6 @@ export default function Library() {
         </View>
       </Sheet>
 
-      {spot && view !== 'workouts' ? (
-        <SpotBar
-          spot={spot}
-          today={today}
-          // Just above the floating nav bar (56 pt buttons on the same bottom padding).
-          bottom={Math.max(insets.bottom, 12) + 4 + 56 + 12}
-          onCancel={() => setSpot(null)}
-          onSave={() => {
-            haptic.success();
-            if (spot.planId) useStore.getState().updatePlan(spot.planId, { date: spot.date, minutes: spot.minutes });
-            else useStore.getState().addPlan({ workoutId: spot.workoutId, date: spot.date, minutes: spot.minutes });
-            setSpot(null);
-          }}
-        />
-      ) : null}
-
       <PlanSheet
         draft={draft}
         dayLabel={sheetDay}
@@ -315,8 +282,7 @@ export default function Library() {
         onClose={() => setDraft(null)}
         onSave={({ workoutId, minutes }) => {
           if (!draft) return;
-          // A new plan is placed on the timeline first, to drag or move before saving.
-          if (draft.mode === 'new') setSpot({ workoutId, minutes, date: draft.date });
+          if (draft.mode === 'new') useStore.getState().addPlan({ workoutId, minutes, date: draft.date });
           else useStore.getState().updatePlan(draft.plan.id, { workoutId, minutes });
           setDraft(null);
         }}
@@ -339,24 +305,19 @@ function DayView({
   today,
   plans,
   workouts,
-  spot,
   onAddAt,
   onOpenPlan,
-  onSpotMove,
   onPlanMove,
 }: {
   dayKey: string;
   today: Date;
   plans: Plan[];
   workouts: Workout[];
-  spot: Spot | null;
   onAddAt: (minutes: number) => void;
   onOpenPlan: (plan: Plan) => void;
-  onSpotMove: (minutes: number) => void;
   onPlanMove: (plan: Plan, minutes: number) => void;
 }) {
   const { title, date } = dayTitle(dayKey, today);
-  const spotWorkout = spot ? workouts.find((w) => w.id === spot.workoutId) : undefined;
   const isToday = dayKey === dateKey(today);
   const total = plans.reduce((sum, p) => {
     const w = workouts.find((x) => x.id === p.workoutId);
@@ -377,31 +338,7 @@ function DayView({
         {/* Ink, not lime: lime on the light category colours had too little contrast (Nick, 2026-12-09). */}
         <RoundButton icon={Plus} label="Plan a workout" tone="inverse" size={52} onPress={() => onAddAt(next)} />
       </View>
-      <DayTimeline
-        // A plan being moved is drawn as the placed card instead.
-        plans={plans.filter((p) => p.id !== spot?.planId)}
-        workouts={workouts}
-        isToday={isToday}
-        onAddAt={onAddAt}
-        onOpenPlan={onOpenPlan}
-        draft={spotWorkout && spot?.date === dayKey ? { workout: spotWorkout, minutes: spot.minutes } : null}
-        onDraftMove={onSpotMove}
-        onPlanMove={onPlanMove}
-        bottomInset={spot ? 224 : 144}
-      />
+      <DayTimeline plans={plans} workouts={workouts} isToday={isToday} onAddAt={onAddAt} onOpenPlan={onOpenPlan} onPlanMove={onPlanMove} bottomInset={144} />
     </View>
-  );
-}
-
-type Spot = { workoutId: string; date: string; minutes: number; planId?: string };
-
-/** Slides up while a workout is placed: cancel, or save it at the day and time it shows ("Save on Thu 10 · 10:00"). */
-function SpotBar({ spot, today, bottom, onCancel, onSave }: { spot: Spot; today: Date; bottom: number; onCancel: () => void; onSave: () => void }) {
-  const chip = dayChip(spot.date, today);
-  return (
-    <Animated.View entering={SlideInDown.duration(280)} exiting={FadeOutDown.duration(160)} className="absolute inset-x-0 flex-row items-center gap-3 px-5" style={{ bottom }}>
-      <RoundButton icon={X} label={spot.planId ? 'Cancel the move' : 'Cancel'} tone="inverse" size={56} feedback="select" onPress={onCancel} />
-      <ActionButton icon={Check} label={`${spot.planId ? 'Move to' : 'Save on'} ${chip.top} ${chip.day} · ${formatTime(spot.minutes)}`} className="flex-1" onPress={onSave} />
-    </Animated.View>
   );
 }

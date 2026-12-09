@@ -111,7 +111,7 @@ export function PlanSheet({
       </Tappable>
     </View>
   ) : (
-    <ActionButton size="lg" label={workoutId ? `Place on ${dayLabel} at ${formatTime(minutes)}` : 'Pick a workout'} isDisabled={!workoutId} onPress={() => workoutId && onSave({ workoutId, minutes })} />
+    <ActionButton size="lg" label={workoutId ? `Add to ${dayLabel} at ${formatTime(minutes)}` : 'Pick a workout'} isDisabled={!workoutId} onPress={() => workoutId && onSave({ workoutId, minutes })} />
   );
 
   return (
