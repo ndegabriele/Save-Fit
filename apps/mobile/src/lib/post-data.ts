@@ -202,10 +202,35 @@ export function videoRank(address: string): number {
 function videoAddresses(c: Obj): string[] {
   const all = [...list(c.video_versions).map((v) => str(obj(v)?.url)), str(c.video_url)].filter((u): u is string => !!u);
   const unique = [...new Set(all)];
-  return unique.map((u, i) => ({ u, i, r: videoRank(u) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.u);
+  const ranked = unique.map((u, i) => ({ u, i, r: videoRank(u) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.u);
+  // Only VP9/AV1 named, which many iPhones can't open: the H.264 picture track of its DASH manifest first.
+  const dash = dashH264(str(c.video_dash_manifest));
+  if (dash && (!ranked.length || videoRank(ranked[0]!) >= 3)) return [dash, ...ranked.filter((u) => u !== dash)];
+  return dash && !ranked.includes(dash) ? [...ranked, dash] : ranked;
 }
 
-const isVideoMedia = (c: Obj) => c.media_type === 2 || c.is_video === true || list(c.video_versions).length > 0 || !!str(c.video_url);
+/**
+ * The H.264 picture-only track of a video's DASH manifest (Instagram's `video_dash_manifest`): one plain
+ * MP4 file any iPhone opens, enough for stills. The one nearest 720 px tall, or null.
+ */
+export function dashH264(manifest: string | null): string | null {
+  if (!manifest) return null;
+  let best: { url: string; score: number } | null = null;
+  for (const m of manifest.matchAll(/<Representation\b([^>]*)>([\s\S]*?)<\/Representation>/g)) {
+    const attrs = m[1] ?? '';
+    const codecs = /\bcodecs="([^"]+)"/.exec(attrs)?.[1] ?? '';
+    const mime = /\bmimeType="([^"]+)"/.exec(attrs)?.[1] ?? '';
+    if (!/^avc1/i.test(codecs) || (mime && !mime.startsWith('video/'))) continue;
+    const base = /<BaseURL>([^<]+)<\/BaseURL>/.exec(m[2] ?? '')?.[1];
+    if (!base) continue;
+    const h = Number(/\bheight="(\d+)"/.exec(attrs)?.[1] ?? 0) || Number(/\bFBQualityLabel="(\d+)p"/.exec(attrs)?.[1] ?? 0);
+    const score = Math.abs((h || 720) - 720);
+    if (!best || score < best.score) best = { url: decodeHtml(base.trim()), score };
+  }
+  return best?.url ?? null;
+}
+
+const isVideoMedia = (c: Obj) => c.media_type === 2 || c.is_video === true || list(c.video_versions).length > 0 || !!str(c.video_url) || !!str(c.video_dash_manifest);
 
 function itemOf(c: Obj): PostItem {
   const video = isVideoMedia(c);

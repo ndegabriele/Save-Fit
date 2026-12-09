@@ -258,6 +258,8 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
     videos = (found?.items ?? []).flatMap((a, i) => (a && items[i]?.kind === 'video' ? [{ item: i, uri: a }] : []));
   }
   const read = videos.length ? await readItemVideos(videos, jpeg, (l) => streamLog(l), MARK_BUDGET_MS) : null;
+  const videoCount = items.filter((i) => i.kind === 'video').length;
+  streamLog(`${shortPost(url)}: a carousel of ${items.length} with ${videoCount} ${videoCount === 1 ? 'video' : 'videos'}: ${videos.length} named an address, ${read?.durations.size ?? 0} opened on the phone${read?.durations.size ? '' : ' (no clips can come from it: its videos go as their cover pictures)'}`);
   const kinds: SourceItem[] = items.map((it, i) => (read?.durations.has(i) ? { kind: 'video', d: Math.round(read.durations.get(i)! * 1000) / 1000 } : { kind: it.kind === 'video' && !read ? 'video' : 'photo' }));
   // The photos go as photos; a video that didn't open goes as its cover picture.
   const photoUrls = items.flatMap((it, i) => (read?.durations.has(i) || !it.image ? [] : [it.image]));

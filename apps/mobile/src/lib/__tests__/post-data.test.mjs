@@ -313,3 +313,20 @@ test('a carousel video’s addresses: plain H.264 before VP9/AV1, every one kept
   assert.equal(post.items[0].video, h264);
   assert.deepEqual(post.items[0].videos, [h264, vp9]);
 });
+
+test('a video Instagram names only in VP9 opens from the H.264 track of its DASH manifest', async () => {
+  const { dashH264 } = await import('../post-data.ts');
+  const efg = (tag) => Buffer.from(JSON.stringify({ vencode_tag: tag })).toString('base64url');
+  const vp9 = `https://scontent.cdninstagram.com/v/a.mp4?efg=${efg('xpv_progressive.INSTAGRAM.CAROUSEL_ITEM.vp9_basic')}`;
+  const manifest =
+    '<MPD><Period><AdaptationSet><Representation id="1" mimeType="video/mp4" codecs="vp09.00.30.08" height="1280"><BaseURL>https://x/vp9.mp4</BaseURL></Representation>' +
+    '<Representation id="2" mimeType="video/mp4" codecs="avc1.4d401f" height="720" FBQualityLabel="720p"><BaseURL>https://x/h264-720.mp4?a=1&amp;b=2</BaseURL></Representation>' +
+    '<Representation id="3" mimeType="video/mp4" codecs="avc1.4d401e" height="480"><BaseURL>https://x/h264-480.mp4</BaseURL></Representation>' +
+    '<Representation id="4" mimeType="audio/mp4" codecs="mp4a.40.5"><BaseURL>https://x/audio.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>';
+  assert.equal(dashH264(manifest), 'https://x/h264-720.mp4?a=1&b=2');
+  assert.equal(dashH264(null), null);
+  const media = { code: 'ABC', carousel_media: [{ media_type: 2, video_versions: [{ url: vp9 }], video_dash_manifest: manifest }] };
+  const item = postFromJson([media], 'ABC').items[0];
+  assert.equal(item.video, 'https://x/h264-720.mp4?a=1&b=2');
+  assert.deepEqual(item.videos, ['https://x/h264-720.mp4?a=1&b=2', vp9]);
+});
