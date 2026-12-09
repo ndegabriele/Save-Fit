@@ -1,11 +1,11 @@
 import { cn } from 'heroui-native';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
+import { FitnessWord } from '@/components/ui/fitness-word';
 import { Icon } from '@/components/ui/icon';
 import { Heart } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { useFitnessWord } from '@/lib/fitness-words';
 import { CATEGORY_LABEL, creatorLine } from '@/lib/format';
 import { workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_INK, CATEGORY_TINT_INK } from '@/lib/theme';
@@ -64,17 +64,20 @@ export function WorkoutListTile({
   const coach = workout.creators.length ? creatorLine(workout.creators) : null;
   // While it's being prepared the title is a fun fitness word rolling by (as on the Preparing screen),
   // and the meta line is where it came from.
-  const word = useFitnessWord(preparing);
-  const title = preparing ? `${word}…` : workout.title;
+  const title = preparing ? 'Preparing your workout' : workout.title;
   const meta = preparing ? sourceLine(workout) : [`${workoutMinutes(workout)} min`, coach].filter(Boolean).join(' · ');
 
   const body = (
     <View className="flex-row items-center gap-3 py-3 pl-3">
       <Thumb uri={workoutThumbnail(workout)} category={workout.category} size={64} tinted={tintedThumb} />
       <View className="min-w-0 flex-1 gap-1">
-        <AppText variant="headline" numberOfLines={2}>
-          {title}
-        </AppText>
+        {preparing ? (
+          <FitnessWord variant="headline" numberOfLines={1} />
+        ) : (
+          <AppText variant="headline" numberOfLines={2}>
+            {title}
+          </AppText>
+        )}
         <View className="flex-row items-center gap-1">
           {showFavorite && workout.favorite ? <Icon icon={Heart} size={16} color="danger" /> : null}
           {/* The category as a coloured tag, like the big tiles (no Stream tag here either). Not known yet while preparing. */}

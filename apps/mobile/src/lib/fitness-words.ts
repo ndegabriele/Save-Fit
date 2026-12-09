@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /**
  * Fun fitness words that roll by while a workout is being prepared, on the Preparing screen and on
  * Home's preparing card and rows (Nick, Dec 9). They say nothing about what the app is really doing.
- * 48 words at one every 2.6 s is about two minutes before any word comes back, longer than an import.
+ * 48 words at one every 2 s is over a minute and a half before any word comes back, longer than an import.
  */
 export const FITNESS_WORDS = [
   'Squatting',
@@ -57,7 +57,7 @@ export const FITNESS_WORDS = [
 ] as const;
 
 /** How long each word stays before the next rolls in. */
-export const WORD_EVERY = 2600;
+export const WORD_EVERY = 2000;
 
 function shuffle<T>(items: readonly T[]): T[] {
   const a = [...items];

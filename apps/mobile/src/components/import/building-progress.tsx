@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, {
   cancelAnimation,
+  Easing,
   interpolate,
   useAnimatedStyle,
   useReducedMotion,
@@ -131,7 +132,9 @@ function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; b
 /* Rolling fitness words                                                */
 /* ------------------------------------------------------------------ */
 
-const LINE_MOVE = 900;
+const LINE_MOVE = 650;
+/** A gentle ease for the roll: starts and stops softly, without the sharp rush in the middle. */
+const SOFT = Easing.bezier(0.37, 0, 0.63, 1);
 const LINE_H = 28;
 /** Lines on screen at once: the newest, and the one before it fading as it rises. */
 const VISIBLE = 2;
@@ -182,7 +185,7 @@ function RollingLine({ text, slot }: { text: string; slot: number }) {
   const pos = useSharedValue(reduceMotion ? slot : -1);
   useEffect(() => {
     // Reduced motion: lines swap places without travelling, the fade still shows the change.
-    pos.value = reduceMotion ? slot : withTiming(slot, { duration: LINE_MOVE, easing: EASE_IN_OUT });
+    pos.value = reduceMotion ? slot : withTiming(slot, { duration: LINE_MOVE, easing: SOFT });
   }, [slot, pos, reduceMotion]);
   const a = useAnimatedStyle(() => {
     // Anchored to the bottom of the box: slot 0 sits on it, a new line starts one row below.
@@ -194,7 +197,6 @@ function RollingLine({ text, slot }: { text: string; slot: number }) {
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: LINE_H, justifyContent: 'center' }, a]}>
       <AppText variant="body" className="text-center text-muted" numberOfLines={1}>
         {text}
-        {slot === 0 ? '…' : ''}
       </AppText>
     </Animated.View>
   );

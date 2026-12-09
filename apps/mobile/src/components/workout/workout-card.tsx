@@ -6,12 +6,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { CoachTile } from '@/components/ui/avatar';
+import { FitnessWord } from '@/components/ui/fitness-word';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
-import { useFitnessWord } from '@/lib/fitness-words';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
@@ -139,8 +139,6 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
     );
   }, [pulse]);
   const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
-  // Fun fitness words rolling by, the same as on the Preparing screen, never the step it's on.
-  const word = useFitnessWord();
 
   return (
     <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }} accessible accessibilityLabel="Workout being processed">
@@ -150,9 +148,8 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
           </View>
           <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
         </View>
-        <AppText variant="title" className="mt-3">
-          {word}…
-        </AppText>
+        {/* Fun fitness words rolling by, the same as on the Preparing screen, never the step it's on. */}
+        <FitnessWord variant="title" className="mt-3" />
         <AppText variant="caption" numberOfLines={1} className="mt-1">
           {workout.source?.url ?? 'Shared text'}
         </AppText>
