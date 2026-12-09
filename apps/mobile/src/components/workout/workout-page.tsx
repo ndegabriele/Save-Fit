@@ -1,6 +1,6 @@
 import { cn } from 'heroui-native';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import type Animated from 'react-native-reanimated';
 import type { AnimatedRef } from 'react-native-reanimated';
 import { ActionButton } from '@/components/ui/action-button';
@@ -172,21 +172,24 @@ export function WorkoutPageContent({
   );
 }
 
-/** The page's pinned Edit and Start workout. */
 /**
  * The workout page's pinned actions, in the home nav bar's format: two round inverted buttons (Edit, Add to
  * calendar) either side of the lime "Start workout" pill, same sizes as Home / Save workout / Settings.
  */
 export function WorkoutPageBar({ workout, onEdit, onStart, onSchedule, gutter = 0 }: { workout: Workout; onEdit: () => void; onStart: () => void; onSchedule?: () => void; gutter?: number }) {
   const canStart = workout.status === 'ready' && exerciseCount(workout) > 0;
+  // Smallest phones (320 pt) leave ~64 pt for the label: "Start" fits where "Start workout" can't.
+  const narrow = useWindowDimensions().width < 360;
   return (
     <BottomBar className="flex-row items-center justify-between gap-3" gutter={gutter}>
       <RoundButton icon={Pencil} label="Edit workout" tone="inverse" size={56} feedback="select" onPress={onEdit} />
       <Tappable onPress={onStart} disabled={!canStart} feedback="firm" accessibilityLabel="Start workout" className="shrink">
         <View className={cn('h-14 flex-row items-center gap-2 rounded-full bg-accent px-6 shadow-overlay', !canStart && 'opacity-40')}>
-          <Icon icon={Play} size={24} color="accent-foreground" />
-          <AppText variant="headline" className="text-accent-foreground" numberOfLines={1}>
-            Start workout
+          <View className="shrink-0">
+            <Icon icon={Play} size={24} color="accent-foreground" />
+          </View>
+          <AppText variant="headline" className="shrink text-accent-foreground" numberOfLines={1}>
+            {narrow ? 'Start' : 'Start workout'}
           </AppText>
         </View>
       </Tappable>
