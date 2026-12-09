@@ -257,7 +257,13 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
     const found = await findAddress(url, true).catch(() => null);
     videos = (found?.items ?? []).flatMap((a, i) => (a && items[i]?.kind === 'video' ? [{ item: i, uri: a }] : []));
   }
-  let read = videos.length ? await readItemVideos(videos, jpeg, (l) => streamLog(l), MARK_BUDGET_MS) : null;
+  // Why a video didn't open, kept to show on the card when none of them did.
+  const why: string[] = [];
+  const note = (l: string) => {
+    streamLog(l);
+    if (/didn’t open|no length/.test(l)) why.push(l);
+  };
+  let read = videos.length ? await readItemVideos(videos, jpeg, note, MARK_BUDGET_MS) : null;
   // Some videos wouldn't open: Instagram may have named them only as VP9. Asked as an older iPhone, it names
   // H.264 ones, which the phone's player opens. Read again with those, if more of them open.
   const code = instagramCode(url)?.code;
@@ -273,7 +279,7 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
     });
     if (again.some((v, i) => v !== videos[i])) {
       // A second try only: when it fails, the first read stands.
-      const second = await readItemVideos(again, jpeg, (l) => streamLog(l), MARK_BUDGET_MS).catch((e: Error) => {
+      const second = await readItemVideos(again, jpeg, note, MARK_BUDGET_MS).catch((e: Error) => {
         streamLog(`${shortPost(url)}: reading again as an older iPhone failed (${e.message}); keeping the first read`);
         return null;
       });
@@ -289,6 +295,27 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
         remove(second.cover);
       }
     }
+  }
+  // None opened side by side: one at a time, each with the time a single video gets.
+  if (videos.length > 1 && !read?.durations.size) {
+    streamLog(`${shortPost(url)}: none of its videos opened side by side; opening them one at a time`);
+    const third = await readItemVideos(videos, jpeg, note, MARK_BUDGET_MS, { oneByOne: true }).catch((e: Error) => {
+      streamLog(`${shortPost(url)}: reading one at a time failed (${e.message})`);
+      return null;
+    });
+    if (third?.durations.size) {
+      for (const f of [...(read?.frames ?? []), ...(read?.marks ?? [])]) remove(f.uri);
+      remove(read?.cover);
+      read = third;
+    }
+  }
+  // Videos named but none opened: saving it would give a workout with no clips and no reason why, so
+  // the card says what happened instead (Try again reads the post again).
+  if (videos.length && !read?.durations.size) {
+    for (const f of [...(read?.frames ?? []), ...(read?.marks ?? [])]) remove(f.uri);
+    remove(read?.cover);
+    const first = why[0]?.replace(/^Video \d+ of the post /, '') ?? 'they didn’t open';
+    throw new Error(`None of this carousel’s ${videos.length} videos opened on your phone (${first}). Tap Try again.`);
   }
   const videoCount = items.filter((i) => i.kind === 'video').length;
   streamLog(`${shortPost(url)}: a carousel of ${items.length} with ${videoCount} ${videoCount === 1 ? 'video' : 'videos'}: ${videos.length} named an address, ${read?.durations.size ?? 0} opened on the phone${read?.durations.size ? '' : ' (no clips can come from it: its videos go as their cover pictures)'}`);
