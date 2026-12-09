@@ -22,7 +22,6 @@ import { StreamNotice } from '@/components/workout/stream-resolver';
 import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
 import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } from '@/lib/format';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
-import { isStreamed } from '@/lib/stream';
 import { CATEGORY_BG } from '@/lib/theme';
 import type { Block, Workout } from '@/lib/types';
 import { useLayout } from '@/lib/layout';
@@ -94,7 +93,6 @@ export function WorkoutPageContent({
             <View className="flex-row gap-2">
               <Pill label={CATEGORY_LABEL[workout.category]} />
               <Pill label={DIFFICULTY_LABEL[workout.difficulty]} />
-              {isStreamed(workout) ? <Pill label="Stream" /> : null}
             </View>
             <AppText variant="hero">{workout.title}</AppText>
             <CreatorRow creators={workout.creators} size={36} className="mt-1" site={post} />

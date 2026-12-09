@@ -15,7 +15,6 @@ import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/for
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK, CATEGORY_TINT, CATEGORY_TINT_INK } from '@/lib/theme';
-import { isStreamed } from '@/lib/stream';
 import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
@@ -144,7 +143,6 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
         <View className="flex-row items-start justify-between">
           <View className="flex-row gap-2">
             <Pill label="Saving" />
-            {isStreamed(workout) ? <Pill label="Stream" /> : null}
           </View>
           <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
         </View>
