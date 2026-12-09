@@ -18,6 +18,7 @@ import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK, CATEGORY_TINT, CATEGORY_TINT_
 import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
+import { StatusTag } from './status-tag';
 import { FavoriteButton } from './favorite-button';
 import { workoutThumbnail, workoutVideo } from './thumb';
 import { TileVideo } from './tile-video';
@@ -81,6 +82,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
                   className={media ? CATEGORY_TINT[workout.category] : CATEGORY_TINT_INK[workout.category]}
                   labelClassName={media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category]}
                 />
+                {workout.needsReview ? <StatusTag state="ready" inverted={Boolean(media)} /> : null}
               </View>
               <AppText variant="display" numberOfLines={3} className={cn(media && 'text-white')}>
                 {workout.title}
@@ -142,7 +144,7 @@ function ProcessingCard({ workout, onRemove }: { workout: Workout; onRemove: (id
     <View className="overflow-hidden rounded-[32px] bg-surface p-5 shadow-surface" style={{ minHeight: 168 }} accessible accessibilityLabel="Workout being processed">
         <View className="flex-row items-start justify-between">
           <View className="flex-row gap-2">
-            <Pill label="Saving" />
+            <StatusTag state="preparing" />
           </View>
           <RoundButton icon={X} label="Stop and remove" tone="ghost" size={36} onPress={() => onRemove(workout.id)} className="-mr-1 -mt-1" />
         </View>

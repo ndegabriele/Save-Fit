@@ -68,6 +68,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A running clock (player header elapsed time, time on a rep move) | `ClockPill` (`md` header, `lg` inside the rep disc) |
 | Step change in the player (exercise tile slides like a carousel) | `SlideSwap` (`stepIndex` on `ExerciseTile`) |
 | The current move in the player (start countdown, video page, timer page): title, one meta line, tags, fixed height, p-5 all round | `ExerciseTile` |
+| A workout not saved yet, beside its category tag on Home: equipment icons sliding through a small theme-coloured circle (Preparing), then the Done tick (Ready); circle only in the list view | `StatusTag` (circle: `EquipmentReel`, the same one as on "Preparing your workout") |
 | An equipment type's icon (29 standard types + a generic weight for anything added by hand) | `EquipmentIcon` (drawings in `src/lib/equipment-icons.ts`) |
 | Picking an exercise's equipment from the standard list (`src/lib/equipment.ts`): tags on a card, an A–Z tick list in a bottom `Sheet` | `EquipmentPicker` |
 | A row in a multi-select list (icon, label, tick box on the right) | `CheckRow` |
