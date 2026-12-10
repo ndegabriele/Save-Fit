@@ -32,6 +32,10 @@ export interface Media {
   itemStarts?: number[];
   /** Text printed on those pictures, read by OCR. */
   photoText?: string | null;
+  /** A streamed post: every still the phone sent (Claude sees some of them), for placing clip edges (edges.ts). */
+  allStills?: { file: string; t: number }[];
+  /** A streamed post: times of the phone's marks, saved as markFile(i), for placing clip edges (edges.ts). */
+  markTimes?: number[];
 }
 
 /** What the phone sends for a post it streams: the caption and stills from its own player, never the video. */
@@ -201,6 +205,8 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     photos,
     itemStarts: post.itemStarts?.length ? post.itemStarts : undefined,
     photoText,
+    allStills: post.frames,
+    markTimes: post.marks?.length ? post.marks : undefined,
   };
 }
 

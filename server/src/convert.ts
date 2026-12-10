@@ -4,6 +4,7 @@ import path from 'node:path';
 import { stillForClaude, type Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
+import { EDGE_PROMPT, EdgeAnswerSchema, refineEdges } from './edges.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
@@ -351,7 +352,11 @@ export async function convertToWorkout(
   try {
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
-    const plan = slideClips(refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media), media);
+    // Then edges inside one take (no cut to snap to) are checked by the small model and placed with the marks (edges.ts).
+    const answer = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
+    const checkEdges = (edgeContent: Anthropic.Beta.BetaContentBlockParam[]) =>
+      askJson(client, { model: COACH_MODEL, system: EDGE_PROMPT, content: edgeContent, schema: EdgeAnswerSchema, effort: 'low', maxTokens: 4000, serverFallback: false }, calls);
+    const plan = slideClips(answer.isWorkout ? await refineEdges(answer, media, dir, checkEdges) : answer, media);
     // Only shared imports of public posts: never the user's own video, and never their notes.
     if (share && sourceUrl && !media.ownVideo) {
       const link = cleanSourceUrl(sourceUrl);
