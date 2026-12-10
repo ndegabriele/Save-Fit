@@ -128,8 +128,8 @@ export function stillsForEdges(edges: Edge[], times: number[]): Map<number, numb
 
 /**
  * Where, between a still of the move before (tA) and one of the move after (tB), the picture changes
- * from one to the other: each mark between them goes to whichever end it looks more like. The move before
- * ends at its last mark and the move after starts at its first, so neither clip shows the other move.
+ * from one to the other. The move before ends at its last mark that clearly looks like it, the move after
+ * starts at its first, and marks that look like neither (a rest, a setup) stay out of both clips.
  * Null without marks to tell.
  */
 export function splitByMarks(marks: Mark[], tA: number, tB: number): { end: number; start: number } | null {
@@ -139,13 +139,25 @@ export function splitByMarks(marks: Mark[], tA: number, tB: number): { end: numb
   const b = nearest(tB);
   if (a === b || Math.abs(a.t - tA) > 0.5 || Math.abs(b.t - tB) > 0.5) return null;
   const between = marks.filter((m) => m.t > a.t && m.t < b.t).sort((x, y) => x.t - y.t);
-  // The last mark that looks more like the move before, counted up to the first one that doesn't.
+  // A mark goes to a side only when it is clearly nearer that end: a rest or setup between the moves
+  // looks like neither and stays out of both clips.
+  const margin = 0.15 * pictureChange(a.px, b.px);
+  const side = (m: Mark) => {
+    const dA = pictureChange(m.px, a.px);
+    const dB = pictureChange(m.px, b.px);
+    return dA < dB - margin ? 'a' : dB < dA - margin ? 'b' : null;
+  };
+  // The move before runs on while its marks look like it; the move after reaches back while its do.
   let last = a.t;
   for (const m of between) {
-    if (pictureChange(m.px, a.px) <= pictureChange(m.px, b.px)) last = m.t;
-    else break;
+    if (side(m) !== 'a') break;
+    last = m.t;
   }
-  const next = between.find((m) => m.t > last)?.t ?? b.t;
+  let next = b.t;
+  for (const m of [...between].reverse()) {
+    if (m.t <= last || side(m) !== 'b') break;
+    next = m.t;
+  }
   return { end: round(last), start: round(next) };
 }
 

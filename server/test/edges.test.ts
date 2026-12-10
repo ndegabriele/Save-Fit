@@ -37,6 +37,12 @@ test('the marks say where the picture turns from one move to the other', () => {
   assert.equal(splitByMarks([], 4, 6), null);
 });
 
+test('a rest between the moves stays out of both clips', () => {
+  // Move A (dark) to 4 s, a rest (mid grey) to 6 s, move B (bright) after.
+  const rest: Mark[] = Array.from({ length: 41 }, (_, i) => ({ t: i / 4, px: grey(i / 4 <= 4 ? 20 : i / 4 < 6 ? 120 : 220) }));
+  assert.deepEqual(splitByMarks(rest, 4, 6.5), { end: 4, start: 6 });
+});
+
 test('a checked boundary moves both clips to where the moves meet', () => {
   const edges = findEdges([squat, lunge], [], 10).filter((e) => e.before && e.after);
   const stills = stillsForEdges(edges, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
