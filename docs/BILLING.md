@@ -6,7 +6,7 @@ How Save Fit sells conversions (a "conversion" is one video turned into a workou
 
 | Piece | Where | What it does |
 |---|---|---|
-| Account | `server/src/accounts.ts` | Every install gets an anonymous account on first launch (no sign-in needed). Holds the plan, this period's usage and bought credits. Stored in `DATA_DIR/accounts.json`. |
+| Account | `server/src/accounts.ts` | Every install gets an anonymous account on first launch (no sign-in needed). Holds the plan, this period's usage and bought credits. Stored in the server's SQLite database `DATA_DIR/savefit.db` (an old `accounts.json` is moved in on first start and renamed `.migrated`). |
 | Sign in with Apple (optional) | `server/src/apple.ts`, `apps/mobile/src/lib/apple-sign-in.ts` | Attaches an Apple ID to the account, so the plan and credits follow the person to a new phone. The server checks Apple's token signature itself. |
 | Plans and products | `server/src/plans.ts` (allowances, product ids), `apps/mobile/src/lib/plans.ts` (fallback prices, links) | **Placeholders** until pricing is final. Allowances come from the server, so changing them needs no app update. |
 | Purchases | `apps/mobile/src/lib/purchases.ts` (RevenueCat SDK), `server/src/revenuecat.ts` | RevenueCat handles the App Store and Google Play with one SDK, validates receipts and tells the server what each account owns (webhook + a sync after each purchase). |
@@ -70,7 +70,7 @@ All under `/v1`, with `X-User-Token: <session>`:
 ## Known limits
 
 - Accounts live in one JSON file: fine for one server; move to Postgres before running several.
-- Workouts stay on the phone. Signing in carries the plan and credits, not the library.
+- Signed-in accounts sync their library across devices (see `docs/SYNC.md`); anonymous accounts keep it on the phone.
 - An import that was running when the server restarted isn't refunded.
 - Refunded credit packs aren't taken back (RevenueCat reports them, we don't act on it yet).
 - Delete account or sign out gives the phone a fresh free account, so the weekly free workout can be farmed by deleting and recreating (20 new accounts a day per network). Apple's App Attest / DeviceCheck would close this.

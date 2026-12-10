@@ -19,6 +19,7 @@ import { Uniwind } from 'uniwind';
 import '../../global.css';
 import { prepareAudioSession, preloadAudio } from '@/lib/feedback';
 import { AccountSync } from '@/lib/account-sync';
+import { CloudSync } from '@/lib/cloud-sync';
 import { ImportRunner } from '@/lib/import-runner';
 import { StreamResolver } from '@/components/workout/stream-resolver';
 import { StreamImportHost } from '@/components/import/stream-import-host';
@@ -105,6 +106,8 @@ export default function RootLayout() {
         <HeroUINativeProvider config={{ textProps: { maxFontSizeMultiplier: 1.6 }, devInfo: { stylingPrinciples: false } }}>
           <ThemeSync />
           <AccountSync />
+          {/* Signed in: the library follows the account to every device. */}
+          <CloudSync />
           <ImportRunner />
           <ShareIntentHandler />
           {/* Finds streamed posts' videos for our player; it sits under every screen. */}

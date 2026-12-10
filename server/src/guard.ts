@@ -77,6 +77,8 @@ export const importBurstLimit = new RateLimit(num(process.env.IMPORTS_PER_MINUTE
 export const importHourLimit = new RateLimit(num(process.env.IMPORTS_PER_HOUR, 15), HOUR);
 /** Every /v1 request from one address, to stop a script hammering the server (polling included). */
 export const requestLimit = new RateLimit(num(process.env.REQUESTS_PER_IP_PER_MINUTE, 240), MIN);
+/** Synced pictures: a phone signing in fetches a whole library's covers and stills at once. */
+export const fileLimit = new RateLimit(num(process.env.SYNC_FILES_PER_IP_PER_MINUTE, 1200), MIN);
 
 /** Anonymous training fixes from one address (default 60 an hour), so nobody can fill the disk with them. */
 export const correctionLimit = new RateLimit(num(process.env.CORRECTIONS_PER_IP_PER_HOUR, 60), HOUR);

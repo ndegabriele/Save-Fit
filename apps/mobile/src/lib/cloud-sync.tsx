@@ -1,0 +1,271 @@
+import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { create } from 'zustand';
+import { useAccount } from './account';
+import { ApiError, apiUrl, headers, json, request } from './api';
+import { kv } from './kv';
+import { dropFile, LOCAL } from './local-files';
+import { SAMPLE_WORKOUTS } from './samples';
+import { loadSession } from './session';
+import { useStore } from './store';
+import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, type Change, type Library, type SyncState } from './sync-core';
+
+/**
+ * Cloud sync: a signed-in account's workouts (with favourites, edits and trims), calendar plans and
+ * history follow it to every phone and iPad it's signed in on. Anonymous accounts stay on their phone.
+ *
+ * Runs a couple of seconds after any change, when the app comes back to the foreground, and right after
+ * signing in (the first time, the phone's library and the account's are merged). Offline changes wait
+ * for the next round: nothing is lost, because each round works out what changed from fingerprints.
+ * See lib/sync-core for the rules and server/src/sync.ts for the server's side.
+ */
+
+export interface SyncStatus {
+  /** When the last round finished (ms). */
+  lastSyncedAt: number | null;
+  syncing: boolean;
+  /** The last round failed (offline, server busy). It tries again on the next change or launch. */
+  error: string | null;
+}
+
+export const useSyncStatus = create<SyncStatus>(() => ({ lastSyncedAt: null, syncing: false, error: null }));
+
+/** Changes sent per request (a library of hundreds of workouts goes over several). */
+const BATCH = 100;
+/** Pictures sent or fetched per round. */
+const PICTURES_PER_ROUND = 60;
+const SAMPLE_TITLES = new Set(SAMPLE_WORKOUTS.map((w) => w.title).filter((t): t is string => Boolean(t)));
+
+const stateKey = (accountId: string) => `savefit-sync:${accountId}`;
+
+async function loadState(accountId: string): Promise<SyncState> {
+  const raw = await kv.getItem(stateKey(accountId)).catch(() => null);
+  if (!raw) return emptyState();
+  try {
+    return { ...emptyState(), ...(JSON.parse(raw) as Partial<SyncState>) };
+  } catch {
+    return emptyState();
+  }
+}
+
+const saveState = (accountId: string, state: SyncState) => kv.setItem(stateKey(accountId), JSON.stringify(state));
+
+/** Forgets what was synced with an account (it was deleted). */
+export async function forgetSync(accountId: string) {
+  await kv.removeItem(stateKey(accountId)).catch(() => {});
+}
+
+const libraryOf = (): Library => {
+  const { workouts, plans, sessions } = useStore.getState();
+  return { workouts, plans, sessions };
+};
+
+/** True while sync itself is writing the library, so its own write doesn't start another round. */
+let applying = false;
+
+function commit(next: Library) {
+  const now = useStore.getState();
+  const patch: Partial<Library> = {};
+  if (next.workouts !== now.workouts) patch.workouts = next.workouts;
+  if (next.plans !== now.plans) patch.plans = next.plans;
+  if (next.sessions !== now.sessions) patch.sessions = next.sessions;
+  if (!Object.keys(patch).length) return;
+  applying = true;
+  try {
+    useStore.setState(patch);
+  } finally {
+    applying = false;
+  }
+}
+
+// ---- Pictures kept on the phone ----
+
+const phoneFile = (path: string) => new File(Paths.document, path.slice(LOCAL.length));
+const exists = (path: string) => {
+  try {
+    return phoneFile(path).exists;
+  } catch {
+    return false;
+  }
+};
+const fileUrl = (path: string) => `${apiUrl()}/v1/sync/files/${path.slice(LOCAL.length)}`;
+/** Pictures the server didn't have this launch: not asked for again until the next launch. */
+const missing = new Set<string>();
+
+function authHeaders(): Record<string, string> {
+  const { 'Content-Type': _json, ...rest } = headers();
+  return rest;
+}
+
+/** Sends this phone's pictures that the server doesn't have yet. */
+async function uploadPictures(state: SyncState): Promise<void> {
+  const sent = new Set(state.uploaded);
+  const todo = [...new Set(useStore.getState().workouts.filter((w) => w.status !== 'processing').flatMap(keptPictures))].filter((p) => !sent.has(p) && exists(p));
+  for (const path of todo.slice(0, PICTURES_PER_ROUND)) {
+    try {
+      const res = await phoneFile(path).upload(fileUrl(path), { httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, headers: authHeaders(), mimeType: 'image/jpeg' });
+      if (res.status >= 200 && res.status < 300) sent.add(path);
+      else if (res.status === 413) sent.add(path); // Too big or full: don't keep trying.
+      else break;
+    } catch {
+      break;
+    }
+  }
+  state.uploaded = [...sent];
+}
+
+/** Fetches pictures the library shows that aren't on this phone (made on another one). */
+async function downloadPictures(workouts: { source?: unknown; creators?: unknown; blocks?: unknown }[], state: SyncState): Promise<void> {
+  const want = [...new Set(workouts.flatMap((w) => keptPictures(w as Parameters<typeof keptPictures>[0])))].filter((p) => !missing.has(p) && !exists(p));
+  const sent = new Set(state.uploaded);
+  const queue = want.slice(0, PICTURES_PER_ROUND * 4);
+  const worker = async () => {
+    for (let path = queue.shift(); path; path = queue.shift()) {
+      try {
+        const dest = phoneFile(path);
+        new Directory(Paths.document, path.slice(LOCAL.length).split('/')[0]!).create({ intermediates: true, idempotent: true });
+        await File.downloadFileAsync(fileUrl(path), dest, { headers: authHeaders(), idempotent: true });
+        sent.add(path);
+      } catch {
+        missing.add(path);
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  state.uploaded = [...sent];
+}
+
+// ---- Rounds ----
+
+interface Answer {
+  changes: Change[];
+  cursor: number;
+  more: boolean;
+}
+
+async function round(): Promise<void> {
+  const account = useAccount.getState().account;
+  if (!account?.signedIn || !useStore.getState().hydrated || !apiUrl()) return;
+  await loadSession();
+  let state = await loadState(account.id);
+
+  for (let step = 0; step < 200; step++) {
+    // Signed out or switched account meanwhile: stop; the next account's sync starts on its own.
+    if (useAccount.getState().account?.id !== account.id) return;
+    const initial = !state.merged;
+    let changes: Change[] = [];
+    let expected = state.hashes;
+    let pending = 0;
+    if (!initial) {
+      await uploadPictures(state);
+      const local = localChanges(libraryOf(), state, Date.now());
+      changes = local.changes.slice(0, BATCH);
+      pending = local.changes.length - changes.length;
+      expected = { ...state.hashes };
+      for (const c of changes) {
+        const k = keyOf(c.kind, c.id);
+        if (c.data) expected[k] = local.hashes[k]!;
+        else delete expected[k];
+      }
+    }
+
+    const res = await json<Answer>(
+      await request(`${apiUrl()}/v1/sync`, { method: 'POST', headers: headers(), body: JSON.stringify({ since: state.cursor, changes }) }, 60_000),
+    );
+    if (useAccount.getState().account?.id !== account.id) return;
+
+    const incoming = res.changes.filter((c) => c.kind === 'workout' && c.data).map((c) => c.data as Parameters<typeof keptPictures>[0]);
+    // Pictures first, so a workout from another phone shows its cover as soon as it appears.
+    if (incoming.length) await downloadPictures(incoming, state);
+
+    let lib = libraryOf();
+    if (initial) lib = dropDuplicateSamples(lib, res.changes, SAMPLE_TITLES);
+    const applied = applyRemote(lib, res.changes, expected, { initial });
+    commit(applied.lib);
+    // Deleted on another phone: its pictures go too, unless another workout still shows them.
+    const still = new Set(applied.lib.workouts.flatMap(keptPictures));
+    for (const w of applied.removed) for (const p of keptPictures(w)) if (!still.has(p)) dropFile(p);
+
+    state = { ...state, cursor: res.cursor, hashes: applied.hashes };
+    if (initial && !res.more) state.merged = true;
+    await saveState(account.id, state);
+
+    // Keep going while the server has more pages, the phone has more to send, or the first merge just
+    // finished (the phone's own workouts go up next).
+    if (res.more || pending > 0 || (initial && state.merged)) continue;
+    break;
+  }
+  // Anything still missing (a failed download earlier).
+  await downloadPictures(useStore.getState().workouts, state);
+  await saveState(account.id, state);
+}
+
+let running: Promise<void> | null = null;
+let again = false;
+
+/** Syncs now (or once more after the round that's running). Never throws. */
+export function syncNow(): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  useSyncStatus.setState({ syncing: true });
+  running = (async () => {
+    do {
+      again = false;
+      try {
+        await round();
+        useSyncStatus.setState({ lastSyncedAt: Date.now(), error: null });
+      } catch (e) {
+        const message = e instanceof ApiError || e instanceof Error ? e.message : 'Couldn’t sync';
+        useSyncStatus.setState({ error: message });
+        console.warn(`Save Fit sync: ${message}`);
+        return;
+      }
+    } while (again);
+  })().finally(() => {
+    running = null;
+    useSyncStatus.setState({ syncing: false });
+  });
+  return running;
+}
+
+/** How long after a change the library is sent. */
+const DELAY_MS = 2_000;
+
+/** Mounted once at the root, next to AccountSync. */
+export function CloudSync() {
+  const id = useAccount((s) => s.account?.id);
+  const signedIn = useAccount((s) => Boolean(s.account?.signedIn));
+  const hydrated = useStore((s) => s.hydrated);
+  const server = useStore((s) => s.settings.apiUrl);
+
+  useEffect(() => {
+    if (!id || !signedIn || !hydrated) return;
+    void syncNow();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsub = useStore.subscribe((s, prev) => {
+      if (applying) return;
+      if (s.workouts === prev.workouts && s.plans === prev.plans && s.sessions === prev.sessions) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void syncNow(), DELAY_MS);
+    });
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncNow();
+      // Leaving the app: send what's waiting now rather than after the delay.
+      else if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+        void syncNow();
+      }
+    });
+    return () => {
+      unsub();
+      app.remove();
+      if (timer) clearTimeout(timer);
+    };
+  }, [id, signedIn, hydrated, server]);
+
+  return null;
+}

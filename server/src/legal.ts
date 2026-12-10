@@ -48,7 +48,7 @@ function privacy(): string {
 
 <h2>Your account</h2>
 <p>When you first open ${APP}, it makes an anonymous account for you: a random id and a sign-in code kept on your phone. It holds your plan, how many workouts you've saved this period and any extra workouts you've bought. It doesn't hold your name or contact details.</p>
-<p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone.</p>
+<p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone, and turns on sync (below).</p>
 
 <h2>Saving a workout from a post</h2>
 <p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to Anthropic's Claude AI to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
@@ -59,8 +59,10 @@ function privacy(): string {
 <h2>Help improve imports (off unless you turn it on)</h2>
 <p>If you turn on <b>Help improve imports</b> in Settings, we keep an anonymous copy of posts you save (the cleaned-up link, caption, still pictures and the workout written for it) and of changes you make to those workouts, to train our own smaller AI model. These copies have no account, device or IP address attached, only the day they were made, and never include your own videos or your notes. Turn it off at any time; copies already made can't be traced back to you, so we can't single them out.</p>
 
-<h2>What stays on your phone</h2>
-<p>Your library, workout history, favourites, calendar and settings are stored on your phone, not on our server. If you turn on <b>Save to Apple Health</b>, finished workouts (type, start time and length) are written to Apple Health on your phone; ${APP} reads nothing from Health and never sends Health data anywhere. Voice commands use Apple's speech recognition, which works on your phone where possible; Apple may process speech under its own privacy policy.</p>
+<h2>What stays on your phone, and sync</h2>
+<p>Without signing in, your library, workout history, favourites, calendar and settings are stored on your phone only, not on our server.</p>
+<p>When you sign in with Apple, your library (your workouts with your edits and favourites, the cover and still pictures your phone kept for them), your calendar and your workout history are also stored with your account on our server, so they show on every phone and iPad you sign in on. Only your account can read them; they are never shared and never used to train our model. Your settings stay on each device. Signing out stops syncing and leaves the workouts on that phone; deleting your account deletes the synced copy from our server.</p>
+<p>If you turn on <b>Save to Apple Health</b>, finished workouts (type, start time and length) are written to Apple Health on your phone; ${APP} reads nothing from Health and never sends Health data anywhere. Voice commands use Apple's speech recognition, which works on your phone where possible; Apple may process speech under its own privacy policy.</p>
 
 <h2>Purchases</h2>
 <p>Subscriptions and workout packs are paid through Apple (or Google Play on Android); we never see your card. We use RevenueCat to confirm purchases: it receives your anonymous account id and your purchase history in ${APP}, and tells our server which plan you have.</p>
@@ -75,7 +77,7 @@ function privacy(): string {
 <p>Our server keeps short logs (errors and the cost of each import) for a limited time to keep the service running. Network addresses are used for rate limits in memory and aren't stored with your data.</p>
 
 <h2>Deleting your data</h2>
-<p>Open <b>Settings → Profile → Delete account</b>. This deletes your account, your saved imports on our server and any videos you uploaded, right away. Deleting the app alone doesn't delete your account. Deleting your account doesn't cancel a subscription: cancel it in your App Store or Google Play subscriptions.</p>
+<p>Open <b>Settings → Profile → Delete account</b>. This deletes your account, your saved imports, your synced library and any videos you uploaded from our server, right away. Deleting the app alone doesn't delete your account. Deleting your account doesn't cancel a subscription: cancel it in your App Store or Google Play subscriptions.</p>
 <p>You can also ask us to see, correct or delete your data by writing to ${contact()}. If you're in the EU or UK, you can complain to your data protection authority.</p>
 
 <h2>Children</h2>
