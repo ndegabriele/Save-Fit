@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { linkAppleAccount, type Account } from './account';
-import { identify } from './purchases';
+import { linkAppleAccount, syncPurchases, type Account } from './account';
+import { carryPurchasesTo, identify } from './purchases';
 
 /**
  * (Shown on web too, for the design preview.) Sign in with Apple needs a paid Apple developer account (the capability can't be signed with a free
@@ -22,7 +22,13 @@ export async function signInWithApple(): Promise<Account | null> {
   if (!credential.identityToken) throw new Error('Apple didn’t send a sign-in token. Try again.');
   // Apple shares the name only the first time someone signs in to the app.
   const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ') || null;
-  const account = await linkAppleAccount(credential.identityToken, name);
-  await identify(account.id);
-  return account;
+  const { account, switched } = await linkAppleAccount(credential.identityToken, name, credential.authorizationCode ?? null);
+  if (!switched) {
+    await identify(account.id);
+    return account;
+  }
+  // This phone moved to the Apple ID's existing account. A plan bought while anonymous belongs to the
+  // old account in the store's eyes: hand it over, then let the server read the result.
+  await carryPurchasesTo(account.id);
+  return (await syncPurchases().catch(() => null)) ?? account;
 }

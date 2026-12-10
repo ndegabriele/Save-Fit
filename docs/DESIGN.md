@@ -59,7 +59,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A full-width row that opens a sheet of tips (Coach tips, Worth a quick check, Save a workout tips), and the dotted list inside it | `InfoButton` + `BulletList` |
 | Small-caps heading over a group | `Section` |
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
-| A group of settings rows, iOS Settings style: one rounded surface per group, 30 pt ink icon tiles (lime for Upgrade, red for Delete), hairlines inset to the text, explanations in a footnote under the group rather than long row descriptions | `SettingsList` + `SettingsRow` (`NavRow`, `SwitchRow` build on it) |
+| A group of settings rows, iOS Settings style: one rounded surface per group, 32 pt ink icon tiles (lime for Upgrade, red for Delete), hairlines inset to the text, explanations in a footnote under the group rather than long row descriptions | `SettingsList` + `SettingsRow` (`NavRow`, `SwitchRow` build on it) |
 | Settings row with a switch | `SwitchRow` |
 | Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
 | A workout in a list (Home list view, Merge): 64 px picture, two-line title, type · min · coach, 44 px control | `WorkoutListTile` (plain surface on Home, category colour in Merge) |

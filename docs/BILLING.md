@@ -32,6 +32,7 @@ Real prices are set in App Store Connect / Play Console; the app shows the store
 - `BILLING_DEV_PURCHASES=on` lets the paywall "buy" with no store (button says "Test purchase"). Never in production.
 - `REVENUECAT_SECRET_KEY`, `REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_ENTITLEMENT` (default `plus`).
 - `APPLE_BUNDLE_ID` must match the app's bundle id for Sign in with Apple.
+- `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (a Sign in with Apple key: developer account → Keys → +, tick Sign in with Apple; paste the .p8 with `\n` for line breaks). Needed so deleting an account revokes the person's Sign in with Apple tokens, which Apple requires (TN3194). Without them sign-in works but revocation is skipped (logged).
 
 ## App settings (`apps/mobile/.env`)
 
@@ -45,15 +46,32 @@ All under `/v1`, with `X-User-Token: <session>`:
 
 - `POST /v1/account/register` → `{ token, account }` (anonymous account; 20 an hour per address)
 - `GET /v1/account`, `PATCH /v1/account { name }`, `DELETE /v1/account`
-- `POST /v1/account/apple { identityToken, name }` → may return a new `token` when that Apple ID already had an account (this phone switches to it; credits move across)
+- `POST /v1/account/apple { identityToken, name, authorizationCode }` → `{ token, switched, account }`. `switched` (with a new `token`) when that Apple ID already had an account: this phone moves to it, credits move across, and the app re-sends the store receipt so a plan bought while anonymous follows. The code is swapped for a refresh token, kept only for revocation.
+- `DELETE /v1/account` also revokes Sign in with Apple and deletes the RevenueCat customer (best effort, after the account is gone).
 - `POST /v1/account/sign-out`
 - `POST /v1/account/sync` → re-reads purchases from RevenueCat
 - `POST /v1/account/dev-purchase { product }` (only with `BILLING_DEV_PURCHASES=on`)
 - `POST /webhooks/revenuecat` (outside `/v1`; checks the `Authorization` header against `REVENUECAT_WEBHOOK_AUTH`)
+
+## How the app buys
+
+- Prices always come from the store. A store build never sells at the placeholder prices: until the store answers, the buy button says "Loading prices…" / "Can't reach the store. Try again".
+- Intro offer (yearly launch price): on iOS it's only shown when RevenueCat says this Apple ID is eligible (unknown counts as not eligible). The words ("for the first year") come from the store's offer period.
+- Pending purchases (Ask to Buy, bank approval) show "Waiting for approval", not an error. "Already purchased" restores instead.
+- After a purchase the app re-checks the server up to 4 times (~9 s) until the plan or credits show; if the webhook is slower, it says the plan can take a minute.
+
+## Before launch (server on Fly)
+
+- `fly secrets set BILLING=on REVENUECAT_SECRET_KEY=… REVENUECAT_WEBHOOK_AUTH=… APPLE_TEAM_ID=… APPLE_KEY_ID=… APPLE_PRIVATE_KEY=…`; make sure `BILLING_DEV_PURCHASES` is NOT set.
+- RevenueCat → Webhooks → `https://<server>/webhooks/revenuecat` with the same Authorization value. Keep "Restore behavior" on *Transfer to new App User ID* (anonymous accounts rely on Restore to get a plan back).
+- Real `EXPO_PUBLIC_PRIVACY_URL` and Terms (the privacy default is now the server page `wod-api.fly.dev/privacy`) in the app, and the same privacy URL in App Store Connect.
+- Store build with `npm run prebuild:ios:store` (Sign in with Apple capability).
 
 ## Known limits
 
 - Accounts live in one JSON file: fine for one server; move to Postgres before running several.
 - Workouts stay on the phone. Signing in carries the plan and credits, not the library.
 - An import that was running when the server restarted isn't refunded.
+- Refunded credit packs aren't taken back (RevenueCat reports them, we don't act on it yet).
+- Delete account or sign out gives the phone a fresh free account, so the weekly free workout can be farmed by deleting and recreating (20 new accounts a day per network). Apple's App Attest / DeviceCheck would close this.
 - Android has no Sign in with Apple button; accounts there stay anonymous until Google sign-in is added (purchases still come back with Restore).

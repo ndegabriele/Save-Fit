@@ -13,18 +13,10 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { LegalLinks } from '@/components/account/legal-links';
 import { PriceOption } from '@/components/account/price-option';
-import { useAccount } from '@/lib/account';
+import { periodWord, useAccount } from '@/lib/account';
 import { haptic } from '@/lib/feedback';
-import { FALLBACK_PRICES, PRODUCTS, STORE_NAME, type Price, type ProductId } from '@/lib/plans';
+import { FALLBACK_PRICES, introPercentOff, introSpan, introTerms, PRODUCTS, STORE_NAME, type Price, type ProductId } from '@/lib/plans';
 import { buy, loadPrices, restore, storeAvailable } from '@/lib/purchases';
-
-/** Percent saved by the intro offer, from the store's own price strings ("€14.99" vs "€24.99"). */
-function percentOff(price: Price): number | null {
-  const n = (s: string | null | undefined) => (s ? Number(s.replace(/[^\d.,]/g, '').replace(',', '.')) : NaN);
-  const full = n(price.price);
-  const intro = n(price.introPrice);
-  return full > 0 && intro > 0 && intro < full ? Math.round((1 - intro / full) * 100) : null;
-}
 
 /**
  * Save Fit Plus. Opened from Account, or when an import is refused because the free allowance is used
@@ -39,24 +31,39 @@ export default function PaywallScreen() {
   const [prices, setPrices] = useState<Record<ProductId, Price>>(FALLBACK_PRICES);
   const [choice, setChoice] = useState<ProductId>(PRODUCTS.yearly);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    void loadPrices().then(setPrices);
-  }, []);
+  const reloadPrices = () => {
+    setLoading(true);
+    void loadPrices()
+      .then(setPrices)
+      .finally(() => setLoading(false));
+  };
+  useEffect(reloadPrices, []);
 
   const yearly = prices[PRODUCTS.yearly];
   const monthly = prices[PRODUCTS.monthly];
-  const off = percentOff(yearly);
+  const off = introPercentOff(yearly);
   const allowance = account?.plusAllowance ?? 30;
   const testMode = !storeAvailable() && account?.devPurchases;
+  // A store build only sells at the store's own price, never at a placeholder.
+  const sellable = !storeAvailable() || Boolean(prices[choice].fromStore);
 
   const purchase = async () => {
+    if (!sellable) return reloadPrices();
     setBusy(true);
     try {
-      const { result } = await buy(choice);
-      if (result === 'bought') {
+      const { result, confirmed } = await buy(choice);
+      if (result === 'pending') {
+        toast.show({ variant: 'default', label: 'Waiting for approval', description: 'Save Fit Plus starts as soon as the purchase is approved.' });
+        router.back();
+      } else if (result === 'bought') {
         haptic.success();
-        toast.show({ variant: 'success', label: 'Welcome to Save Fit Plus', description: `${allowance} workouts a month are yours.` });
+        toast.show(
+          confirmed
+            ? { variant: 'success', label: 'Welcome to Save Fit Plus', description: `${allowance} workouts a month are yours.` }
+            : { variant: 'success', label: 'Thanks for subscribing', description: 'Your plan can take a minute to show. Nothing more to do.' },
+        );
         router.back();
       }
     } catch (e) {
@@ -80,12 +87,15 @@ export default function PaywallScreen() {
   };
 
   const chosen = prices[choice];
+  const yearlyIntro = introTerms(yearly);
   const renewal =
-    choice === PRODUCTS.yearly
-      ? yearly.introPrice
-        ? `${yearly.introPrice} for the first year, then ${yearly.price} a year.`
-        : `${yearly.price} a year.`
-      : `${monthly.price} a month.`;
+    choice === PRODUCTS.yearly ? (yearlyIntro ? `${yearlyIntro}, then ${yearly.price} a year.` : `${yearly.price} a year.`) : `${monthly.price} a month.`;
+  const free = account && account.plan === 'free' ? account : null;
+  const limitText = free
+    ? free.allowance === 1
+      ? `You’ve used your free workout ${periodWord(free)}.`
+      : `You’ve used your ${free.allowance} free workouts ${periodWord(free)}.`
+    : 'You’ve used your free workouts for now.';
 
   return (
     <Screen top={false} className="pt-8">
@@ -97,7 +107,7 @@ export default function PaywallScreen() {
           <View className="flex-row items-center gap-3 rounded-[22px] bg-warning-soft px-4 py-4">
             <Icon icon={Info} size={20} color="warning" />
             <AppText variant="body" className="min-w-0 flex-1">
-              You’ve used this week’s free workout.
+              {limitText}
             </AppText>
           </View>
         ) : null}
@@ -118,7 +128,7 @@ export default function PaywallScreen() {
             detail={`${allowance} workouts a month`}
             price={yearly.introPrice ?? yearly.price}
             was={yearly.introPrice ? yearly.price : null}
-            note={yearly.introPrice ? 'first year' : yearly.perMonth}
+            note={yearly.introPrice ? introSpan(yearly) : yearly.perMonth}
             badge={off ? `${off}% off first year` : 'Best value'}
             selected={choice === PRODUCTS.yearly}
             onPress={() => setChoice(PRODUCTS.yearly)}
@@ -141,7 +151,23 @@ export default function PaywallScreen() {
       </ScrollView>
 
       <BottomBar>
-        <ActionButton label={busy ? 'One moment…' : testMode ? 'Test purchase (no money taken)' : chosen.introPrice ? `Start for ${chosen.introPrice}` : 'Start Save Fit Plus'} onPress={purchase} isDisabled={busy} />
+        <ActionButton
+          label={
+            busy
+              ? 'One moment…'
+              : testMode
+                ? 'Test purchase (no money taken)'
+                : !sellable
+                  ? loading
+                    ? 'Loading prices…'
+                    : 'Can’t reach the store. Try again'
+                  : chosen.introPrice
+                    ? `Start for ${chosen.introPrice}`
+                    : 'Start Save Fit Plus'
+          }
+          onPress={purchase}
+          isDisabled={busy || (!sellable && loading)}
+        />
         <AppText variant="caption" className="text-center">
           {renewal} Renews automatically. Cancel at least 24 hours before renewal in your {STORE_NAME} settings.
         </AppText>

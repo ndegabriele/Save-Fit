@@ -7,8 +7,8 @@ import type { AppIcon } from './icons';
 import { Tappable } from './tappable';
 import { AppText } from './text';
 
-/** Where a row's text starts (16 padding + 30 icon tile + 12 gap): dividers start here, like iOS. */
-const TEXT_INSET = 58;
+/** Where a row's text starts (16 padding + 32 icon tile + 12 gap): dividers start here, like iOS. */
+const TEXT_INSET = 60;
 
 /**
  * One iOS-style group of settings: rows on a single rounded surface, hairlines between them
@@ -42,8 +42,8 @@ export function RowIcon({ icon, tone = 'default', disabled }: { icon: AppIcon; t
   const bg = disabled ? 'bg-default' : tone === 'accent' ? 'bg-accent' : tone === 'danger' ? 'bg-danger' : 'bg-foreground';
   const fg = disabled ? 'muted' : tone === 'accent' ? 'accent-foreground' : tone === 'danger' ? 'danger-foreground' : 'background';
   return (
-    <View className={cn('size-[30px] items-center justify-center rounded-[8px]', bg)} style={{ borderCurve: 'continuous' }}>
-      <Icon icon={icon} size={18} color={fg} />
+    <View className={cn('size-8 items-center justify-center rounded-[8px]', bg)} style={{ borderCurve: 'continuous' }}>
+      <Icon icon={icon} size={20} color={fg} />
     </View>
   );
 }
@@ -84,7 +84,7 @@ export function SettingsRow({
   const body = (
     <View className="min-h-[52px] flex-row items-center gap-3 px-4 py-3">
       {leading ?? (icon ? <RowIcon icon={icon} tone={tone} disabled={disabled} /> : null)}
-      <View className="min-w-0 flex-1 gap-0.5">
+      <View className="min-w-0 flex-1 gap-1">
         <AppText variant={strong ? 'headline' : 'body'} className={cn(disabled ? 'text-muted' : tone === 'danger' ? 'text-danger' : 'text-foreground')} numberOfLines={1}>
           {title}
         </AppText>
