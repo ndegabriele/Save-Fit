@@ -8,9 +8,20 @@
     },
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://wod-api.fly.dev" }
     },
-    "production": { "autoIncrement": true }
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://wod-api.fly.dev",
+        "EXPO_PUBLIC_PRIVACY_URL": "https://wod-api.fly.dev/privacy",
+        "SAVEFIT_STORE": "1",
+        "SAVEFIT_IOS_SHARE": "1",
+        "SAVEFIT_IOS_HEALTH": "1",
+        "SAVEFIT_IOS_SIGNIN": "1"
+      }
+    }
   },
   "submit": { "production": {} }
 }

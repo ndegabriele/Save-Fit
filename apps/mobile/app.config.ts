@@ -13,6 +13,13 @@ const appleSignIn = process.env.SAVEFIT_IOS_SIGNIN === '1';
 // A hosted server (https) needs no exception to iOS's HTTPS rule; a Mac on the local network
 // still works through NSAllowsLocalNetworking. Only a plain-http address on the internet needs it.
 const hostedServer = /^https:\/\//i.test(process.env.EXPO_PUBLIC_API_URL ?? '');
+// A build for TestFlight or the App Store (`npm run prebuild:ios:store`, or EAS's production profile).
+// It hides the developer tools and the server override, and must point at the hosted https server.
+// Nick's own Release builds from Xcode leave it off, so __DEV__ can't be what hides those tools.
+const storeBuild = process.env.SAVEFIT_STORE === '1';
+if (storeBuild && !hostedServer) {
+  throw new Error('SAVEFIT_STORE=1 needs EXPO_PUBLIC_API_URL set to the hosted https server (e.g. https://wod-api.fly.dev).');
+}
 
 const config: ExpoConfig = {
   name: 'Save Fit',
@@ -33,9 +40,39 @@ const config: ExpoConfig = {
     ...(appleSignIn ? { usesAppleSignIn: true } : {}),
     infoPlist: {
       // While testing, the import server can run on your computer over plain HTTP on the local network.
-      NSLocalNetworkUsageDescription: 'Save Fit connects to your Save Fit server on this network to turn videos into workouts.',
-      NSAppTransportSecurity: hostedServer ? { NSAllowsLocalNetworking: true } : { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
+      // Store builds never talk to a computer on the local network, so they ask for nothing and allow nothing extra.
+      ...(storeBuild ? {} : { NSLocalNetworkUsageDescription: 'Save Fit connects to your Save Fit server on this network to turn videos into workouts.' }),
+      NSAppTransportSecurity: storeBuild ? {} : hostedServer ? { NSAllowsLocalNetworking: true } : { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true },
       ITSAppUsesNonExemptEncryption: false,
+    },
+    // Apple's privacy manifest (required for App Store uploads). Expo merges the manifests its modules
+    // ship; this adds the app's own answers. Keep NSPrivacyCollectedDataTypes in step with the App
+    // Privacy answers in App Store Connect and the privacy policy (server/src/legal.ts).
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyAccessedAPITypes: [
+        // React Native and Expo modules read settings, file dates, uptime and free space.
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1', '3B52.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1'] },
+      ],
+      NSPrivacyCollectedDataTypes: [
+        // Anonymous account id (and the Apple id if they sign in): app functionality, never tracking.
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeUserID', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        // Sign in with Apple's email and name (optional).
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeEmailAddress', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeName', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        // Plan and purchases (RevenueCat).
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypePurchaseHistory', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        // Own videos uploaded for import and playback; stills of posts sent to write the workout.
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypePhotosorVideos', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        // What's said in an uploaded video is transcribed on the server.
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeAudioData', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+        // Links, captions and notes sent with an import.
+        { NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeOtherUserContent', NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'] },
+      ],
     },
   },
   android: {
@@ -136,6 +173,8 @@ const config: ExpoConfig = {
     iosHealth,
     // Lets Account offer Sign in with Apple only on builds that include it.
     appleSignIn,
+    // TestFlight / App Store build: no developer tools, no server override (see src/lib/build.ts).
+    storeBuild,
   },
 };
 

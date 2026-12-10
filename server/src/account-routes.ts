@@ -16,6 +16,7 @@ import {
 } from './accounts.ts';
 import { verifyAppleToken } from './apple.ts';
 import { clientIp, registerLimit } from './guard.ts';
+import { deleteJobsOf, moveJobsTo } from './jobs.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
 import { handleWebhook, revenueCatConfigured, syncAccount, WEBHOOK_AUTH } from './revenuecat.ts';
 
@@ -61,6 +62,8 @@ export function mountAccountRoutes(app: Hono) {
       return c.json({ error: 'Apple didn’t confirm that sign-in. Try again.' }, 401);
     }
     const { account, token } = await linkApple(a, { sub: apple.sub, email: apple.email, name: body.data.name ?? null });
+    // Moved onto an existing account: it takes over this phone's imports (for account deletion).
+    if (account.id !== a.id) await moveJobsTo(a.id, account.id);
     return c.json({ token, account: publicAccount(account) });
   });
 
@@ -74,7 +77,8 @@ export function mountAccountRoutes(app: Hono) {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
-    console.log(`[account] deleted ${a.id}`);
+    const removed = await deleteJobsOf(a.id);
+    console.log(`[account] deleted ${a.id} and ${removed} import(s)`);
     return c.json({ ok: true });
   });
 

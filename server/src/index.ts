@@ -7,13 +7,14 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { createJob, DATA_DIR, ENGINE, getJob, uploadFromJob } from './jobs.ts';
+import { backfillOwners, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
 import { CorrectionBody, recordCorrection } from './dataset.ts';
 import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
-import { clientIp, DOWNLOADS, overDailyCap, requestLimit, REQUIRE_ACCOUNT, takeImport, USER_KEYS } from './guard.ts';
+import { mountLegalPages } from './legal.ts';
+import { clientIp, correctionLimit, DOWNLOADS, overDailyCap, requestLimit, REQUIRE_ACCOUNT, takeImport, USER_KEYS } from './guard.ts';
 
 const app = new Hono();
 const TOKEN = process.env.APP_TOKEN;
@@ -21,6 +22,9 @@ const TOKEN = process.env.APP_TOKEN;
 app.use('*', cors({ origin: process.env.CORS_ORIGIN || '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
 
 app.get('/health', (c) => c.json({ ok: true, engine: ENGINE, userKeys: USER_KEYS }));
+
+// Privacy policy and support pages for the App Store listing (see src/legal.ts).
+mountLegalPages(app);
 
 // Optional shared-secret auth for the API (media stays public so the video player can stream it).
 app.use('/v1/*', async (c, next) => {
@@ -37,6 +41,8 @@ mountAccountRoutes(app);
  * and REQUIRE_ACCOUNT are off.
  */
 async function chargeImport(c: Context): Promise<Charge | Response | null> {
+  // A deploy is under way: the running imports are finishing and a new machine takes over in a moment.
+  if (isDraining()) return c.json({ error: 'Save Fit is updating. Try again in a minute.', code: 'busy' }, 503);
   const account = await currentAccount(c);
   if (!account && (BILLING || REQUIRE_ACCOUNT)) return c.json({ error: 'Your session ended. Reopen Save Fit and try again.', code: 'signed_out' }, 401);
   const limited = takeImport(account ? `a:${account.id}` : `ip:${clientIp(c)}`);
@@ -97,6 +103,10 @@ const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB || 300);
  * of an earlier import, for trying a failed one again.
  */
 app.post('/v1/imports/upload', async (c) => {
+  // The whole form is read into memory, so refuse an oversized video before reading it.
+  const declared = Number(c.req.header('Content-Length'));
+  if (Number.isFinite(declared) && declared > (MAX_UPLOAD_MB + 1) * 1024 * 1024)
+    return c.json({ error: `That video is too big (over ${MAX_UPLOAD_MB} MB). Try a shorter one.` }, 413);
   const body = await c.req.parseBody().catch(() => null);
   if (!body) return c.json({ error: 'Send the video as form data.' }, 400);
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 10_000) || null : null;
@@ -230,6 +240,7 @@ app.post('/v1/imports/stream', async (c) => {
  * without the account header, and nothing here reads the account or keeps the IP address.
  */
 app.post('/v1/dataset/corrections', async (c) => {
+  if (!correctionLimit.take(clientIp(c))) return c.json({ error: 'Too many requests.', code: 'rate_limited' }, 429);
   const parsed = CorrectionBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Send a valid workout.' }, 400);
   const saved = await recordCorrection(DATA_DIR, parsed.data);
@@ -297,7 +308,33 @@ function publicJob(job: Awaited<ReturnType<typeof getJob>> & object) {
 }
 
 const port = Number(process.env.PORT || 8787);
+/** How long a shutdown waits for running imports. Keep it under fly.toml's kill_timeout. */
+const DRAIN_MS = Number(process.env.DRAIN_SECONDS || 100) * 1000;
+
 // Tests import the app without starting a server.
-if (process.env.NODE_TEST_CONTEXT == null) serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
+if (process.env.NODE_TEST_CONTEXT == null) {
+  // A stray rejected promise is logged instead of taking down every import on the machine.
+  process.on('unhandledRejection', (e) => console.error('[crash] unhandled rejection:', e));
+  process.on('uncaughtException', (e) => {
+    console.error('[crash] uncaught exception:', e);
+    process.exit(1);
+  });
+  await recoverInterrupted();
+  await backfillOwners();
+  const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
+  // Fly stops a machine with SIGINT (kill_signal) on deploys and restarts: finish the running imports first.
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[server] ${signal}: finishing running imports before stopping`);
+    const left = await drain(DRAIN_MS);
+    if (left) console.warn(`[server] stopping with ${left} import(s) unfinished; they're refunded on the next start.`);
+    server.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void stop('SIGINT'));
+  process.on('SIGTERM', () => void stop('SIGTERM'));
+}
 
 export default app;

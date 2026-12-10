@@ -5,6 +5,7 @@ import type { WorkoutDraft } from './normalize';
 import { loadAiKey } from './ai-key';
 import { currentSession } from './session';
 import { useStore } from './store';
+import { isStoreBuild } from './build';
 
 export type ImportStage = 'queued' | 'fetching' | 'reading' | 'watching' | 'structuring' | 'done' | 'failed';
 
@@ -17,7 +18,8 @@ export interface ImportJob {
 }
 
 export function apiUrl(): string {
-  const override = useStore.getState().settings.apiUrl.trim();
+  // TestFlight and App Store builds always use the hosted server, whatever an old install saved.
+  const override = isStoreBuild ? '' : useStore.getState().settings.apiUrl.trim();
   const fromBuild = (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? '';
   return (override || fromBuild || process.env.EXPO_PUBLIC_API_URL || '').replace(/\/+$/, '');
 }
