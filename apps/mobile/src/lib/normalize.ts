@@ -162,6 +162,28 @@ export function withAvatar(w: Workout, avatarUrl: string): Workout {
   };
 }
 
+/**
+ * A streamed post's coach as the phone read them from the post (a Facebook page names its owner; the
+ * server never asks the platform). The post's owner is who gets the credit, so their name and handle
+ * win over the import's guess (a caption that thanks another coach can mislead it), and their picture
+ * fills in where there's none.
+ */
+export function withCreator(w: Workout, read: { name?: string | null; handle?: string | null; avatarUrl?: string | null }): Workout {
+  const name = read.name?.trim() || null;
+  const give = (c: Creator): Creator => {
+    let out = c;
+    if (read.avatarUrl && !out.avatarUrl) out = { ...out, avatarUrl: read.avatarUrl };
+    if (name && (out.name !== name || (read.handle && out.handle !== read.handle))) out = { ...out, name, handle: read.handle || null };
+    return out;
+  };
+  return {
+    ...w,
+    creators: w.creators.map(give),
+    source: w.source?.creator ? { ...w.source, creator: give(w.source.creator) } : w.source,
+    blocks: w.blocks.map((b) => (b.source?.creator ? { ...b, source: { ...b.source, creator: give(b.source.creator) } } : b)),
+  };
+}
+
 const r2 = (t: number) => Math.round(t * 100) / 100;
 
 /**

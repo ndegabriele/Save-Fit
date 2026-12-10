@@ -9,7 +9,7 @@ import { dropFile, keepFile } from './local-files';
 import { dropHeldStills, holdStills } from './move-stills';
 import { SHOTS_RATE } from './player-shots';
 import type { PostData } from './post-data';
-import { fetchPage, jpegFromWeb, OLD_SAFARI, keepPicture, profilePicture, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, tiktokVideoHeaders, youtubeStoryboardStills } from './post-info';
+import { fetchPage, jpegFromWeb, OLD_SAFARI, keepPicture, profilePicture, readFacebook, readInstagramEmbed, readTikTokPage, readTikTokVideo, readYouTube, tiktokVideoHeaders, youtubeStoryboardStills } from './post-info';
 import {
   captionFromHtml,
   firstLink,
@@ -135,7 +135,7 @@ async function readAndSend(id: string, link: string, text: string | null): Promi
         streamed: true,
         thumbnailUrl: r.cover,
         ...(r.items?.length ? { items: r.items } : {}),
-        ...(r.avatar ? { creator: { name: '', avatarUrl: r.avatar } } : {}),
+        ...(r.avatar || r.creator ? { creator: { name: r.creator ?? '', handle: r.handle ? `@${r.handle.replace(/^@/, '')}` : null, avatarUrl: r.avatar } } : {}),
       },
       updatedAt: Date.now(),
     }));
@@ -169,7 +169,28 @@ async function readPost(link: string): Promise<Read> {
   if (platform === 'tiktok') return readTikTok(link);
   if (platform === 'youtube') return readYouTubePost(link);
   if (platform === 'instagram') return readInstagram(link);
+  if (platform === 'facebook') return readFacebookPost(link);
   return readPage(link, null, null);
+}
+
+/**
+ * A Facebook video or reel: its pages, read by the phone, name the caption, the coach (name, picture,
+ * handle) and the video's own address, so nothing has to load in the background unless they don't.
+ * The workout keeps the link as shared: the post's page can open from it later, as it did here.
+ */
+async function readFacebookPost(link: string): Promise<Read> {
+  const { data, line } = await readFacebook(link);
+  streamLog(`${shortPost(link)}: Facebook, read by the phone: ${line}`);
+  const avatar = data?.avatar ? await keepPicture(data.avatar, 'avatars', 320).catch(() => null) : null;
+  const known = { caption: data?.caption ?? null, handle: data?.handle ?? null, avatar, creator: data?.name ?? null };
+  try {
+    return await readPage(link, known, data?.video ?? null);
+  } catch (e) {
+    // The address its page named didn't open on the phone: the page in the background finds the one it plays.
+    if (!data?.video) throw e;
+    streamLog(`${shortPost(link)}: the address its page named didn’t open (${(e as Error).message}); finding the one its page plays`);
+    return readPage(link, known, null, true);
+  }
 }
 
 /** The coach's picture, kept on the phone: from the post, else their profile page; their initials show without it. */
@@ -204,9 +225,9 @@ async function readPhotos(urls: string[]): Promise<{ uri: string }[]> {
 }
 
 /** Waits for the page in the background (components/workout/stream-resolver) to find a post's video. */
-function findAddress(post: string, carousel = false): Promise<{ address: string | null; items: (string | null)[] | null }> {
+function findAddress(post: string, carousel = false, pageOnly = false): Promise<{ address: string | null; items: (string | null)[] | null }> {
   const store = useStreamAddresses;
-  store.getState().want(post, false, carousel);
+  store.getState().want(post, false, carousel, pageOnly);
   return new Promise((resolve, reject) => {
     const check = () => {
       const f = store.getState().posts[post];
@@ -350,20 +371,21 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
  * A post whose video our own player streams from its address (an Instagram reel, a Facebook video): the
  * address its data named, else the one its page plays, found in the background.
  */
-async function readPage(url: string, known: { caption: string | null; handle: string | null; avatar: string | null } | null, address: string | null): Promise<Read> {
+async function readPage(url: string, known: { caption: string | null; handle: string | null; avatar: string | null; creator?: string | null } | null, address: string | null, pageOnly = false): Promise<Read> {
   let caption = known?.caption ?? null;
   if (!known) {
     // Facebook and other pages: their preview text is the caption.
     const page = await fetchPage(url).catch(() => null);
     caption = page ? captionFromHtml(page.html) : null;
   }
-  const video = address ?? (await findAddress(url)).address;
+  const video = address ?? (await findAddress(url, false, pageOnly)).address;
   if (!video) throw new Error('The post’s page didn’t show its video.');
   const v = await readVideo(video);
   return {
     url,
     caption,
     handle: known?.handle ?? null,
+    creator: known?.creator ?? null,
     title: null,
     duration: v.duration,
     frames: v.frames,

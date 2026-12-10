@@ -5,7 +5,7 @@
  * No imports on purpose: the tests read this file straight from Node.
  */
 
-export type ProfilePlatform = 'instagram' | 'tiktok' | 'youtube';
+export type ProfilePlatform = 'instagram' | 'tiktok' | 'youtube' | 'facebook';
 
 export interface ProfileLinks {
   /** Opens the profile in the platform's app; null where its web address already does that (a universal link). */
@@ -22,10 +22,11 @@ export function cleanHandle(handle: string | null | undefined): string | null {
 
 /**
  * The coach's profile addresses, or null when we can't tell where it is: no handle, or a site we
- * don't know (Facebook posts carry no handle we can trust).
+ * don't know. A Facebook coach's handle is their profile's address name (facebook.com/kbmhvadimf),
+ * read from the post's page.
  *
- * Instagram gets its own app address: its web links don't always hand over to the app. TikTok and
- * YouTube profile links on the web open their apps by themselves when installed.
+ * Instagram gets its own app address: its web links don't always hand over to the app. TikTok,
+ * YouTube and Facebook profile links on the web open their apps by themselves when installed.
  */
 export function profileLinks(platform: string | null | undefined, handle: string | null | undefined): ProfileLinks | null {
   const h = cleanHandle(handle);
@@ -33,5 +34,6 @@ export function profileLinks(platform: string | null | undefined, handle: string
   if (platform === 'instagram') return { app: `instagram://user?username=${h}`, web: `https://www.instagram.com/${h}/` };
   if (platform === 'tiktok') return { app: null, web: `https://www.tiktok.com/@${h}` };
   if (platform === 'youtube') return { app: null, web: `https://www.youtube.com/@${h}` };
+  if (platform === 'facebook') return { app: null, web: `https://www.facebook.com/${h}` };
   return null;
 }

@@ -165,6 +165,8 @@ export interface StreamedPostInput {
   caption?: string | null;
   title?: string | null;
   handle?: string | null;
+  /** The coach's name as the post shows it, where its page names one (Facebook). */
+  creator?: string | null;
   duration?: number | null;
   /** The user's own notes. */
   text?: string | null;
@@ -188,7 +190,7 @@ export async function startStreamImport(input: StreamedPostInput): Promise<Impor
   const key = await loadAiKey();
   const form = new FormData();
   form.append('url', input.url);
-  for (const k of ['caption', 'title', 'handle', 'text'] as const) {
+  for (const k of ['caption', 'title', 'handle', 'creator', 'text'] as const) {
     const v = input[k];
     if (v) form.append(k, v);
   }

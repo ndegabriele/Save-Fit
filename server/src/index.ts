@@ -215,6 +215,7 @@ app.post('/v1/imports/stream', async (c) => {
     caption,
     title: field('title').slice(0, 500) || null,
     handle: handle && isHandle(handle) ? handle : null,
+    creator: field('creator').replace(/\s+/g, ' ').slice(0, 120) || null,
     duration: Number.isFinite(duration) && duration > 0 ? duration : null,
     frames,
     marks: marks.length ? marks.map((m) => m.t) : undefined,

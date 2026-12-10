@@ -40,6 +40,8 @@ export interface StreamedPost {
   caption: string | null;
   title: string | null;
   handle: string | null;
+  /** The coach's name as the post's page shows it (Facebook names its owner, with no handle to go by). */
+  creator?: string | null;
   duration: number | null;
   /** Stills saved in the job folder, with their times in the video. */
   frames: { file: string; t: number }[];
@@ -186,7 +188,7 @@ export async function readStreamedPost(post: StreamedPost, dir: string, onStage:
     platform: post.platform,
     title: post.title,
     caption: post.caption,
-    uploader: null,
+    uploader: post.creator ?? null,
     handle: post.handle,
     duration: post.duration,
     videoFile: null,
