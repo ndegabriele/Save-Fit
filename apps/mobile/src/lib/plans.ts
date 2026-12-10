@@ -24,21 +24,14 @@ export const CREDIT_PACKS: { id: ProductId; conversions: number }[] = [
   { id: PRODUCTS.credits25, conversions: 25 },
 ];
 
-/** A product as the paywall shows it. */
-export interface Price {
-  /** "€24.99" */
-  price: string;
-  /** First-period price when there's an introductory offer: "€14.99". */
-  introPrice?: string | null;
-  /** "€2.08/mo" for the yearly plan. */
-  perMonth?: string | null;
-}
+export { eachPrice, introPercentOff, introSpan, introTerms, type Price } from './price-terms';
+import type { Price } from './price-terms';
 
 export const FALLBACK_PRICES: Record<ProductId, Price> = {
-  [PRODUCTS.yearly]: { price: '€24.99', introPrice: '€14.99', perMonth: '€1.25/mo' },
-  [PRODUCTS.monthly]: { price: '€4.99' },
-  [PRODUCTS.credits10]: { price: '€2.99' },
-  [PRODUCTS.credits25]: { price: '€5.99' },
+  [PRODUCTS.yearly]: { price: '€24.99', introPrice: '€14.99', perMonth: '€1.25/mo', amount: 24.99, introAmount: 14.99, currency: 'EUR', intro: { unit: 'YEAR', units: 1, cycles: 1 } },
+  [PRODUCTS.monthly]: { price: '€4.99', amount: 4.99, currency: 'EUR' },
+  [PRODUCTS.credits10]: { price: '€2.99', amount: 2.99, currency: 'EUR' },
+  [PRODUCTS.credits25]: { price: '€5.99', amount: 5.99, currency: 'EUR' },
 };
 
 /** Paywall links. Apple needs both on any screen that sells a subscription. */

@@ -122,14 +122,18 @@ export async function updateName(name: string): Promise<void> {
   setAccount(account);
 }
 
-/** Sends Apple's identity token to the server. Returns the account, which may be a different one (signed in before on another phone). */
-export async function linkAppleAccount(identityToken: string, name: string | null): Promise<Account> {
-  const res = await json<{ token: string | null; account: Account }>(
-    await request(`${base()}/v1/account/apple`, { method: 'POST', headers: headers(), body: JSON.stringify({ identityToken, name }) }, 30_000),
+/**
+ * Sends Apple's identity token to the server, with the one-time authorization code (the server swaps it
+ * for the token it needs to revoke Sign in with Apple if the account is ever deleted). Returns the
+ * account, which may be a different one (signed in before on another phone): `switched` says so.
+ */
+export async function linkAppleAccount(identityToken: string, name: string | null, authorizationCode: string | null): Promise<{ account: Account; switched: boolean }> {
+  const res = await json<{ token: string | null; switched?: boolean; account: Account }>(
+    await request(`${base()}/v1/account/apple`, { method: 'POST', headers: headers(), body: JSON.stringify({ identityToken, name, authorizationCode }) }, 30_000),
   );
   if (res.token) await setSession(res.token);
   setAccount(res.account);
-  return res.account;
+  return { account: res.account, switched: Boolean(res.switched ?? res.token) };
 }
 
 /** Signs this phone out and starts a fresh free account. Purchases come back with Restore purchases or by signing in again. */
