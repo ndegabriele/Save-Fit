@@ -78,12 +78,11 @@ export function mountAccountRoutes(app: Hono) {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
-    // Best effort, after the account is already gone: neither may keep the person from deleting.
-    const [revoked, rcDeleted] = await Promise.all([
-      a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null),
-      deleteSubscriber(a.id),
-    ]);
-    console.log(`[account] deleted ${a.id}${a.appleSub ? ` (Apple tokens revoked: ${revoked ?? 'no token'})` : ''} (RevenueCat: ${rcDeleted})`);
+    // Best effort, after the account is already gone, and not awaited: a slow Apple or RevenueCat
+    // must never make the app's delete request time out (it would show a failure for a done delete).
+    void Promise.all([a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null), deleteSubscriber(a.id)]).then(([revoked, rcDeleted]) =>
+      console.log(`[account] deleted ${a.id}${a.appleSub ? ` (Apple tokens revoked: ${revoked ?? 'no token'})` : ''} (RevenueCat: ${rcDeleted})`),
+    );
     return c.json({ ok: true });
   });
 
