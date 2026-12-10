@@ -11,7 +11,7 @@ import { PLANS, type PlanId } from './plans.ts';
  * in with Apple attaches that Apple ID, so the plan and credits follow the person to a new phone.
  * The account id is also the RevenueCat app user id.
  *
- * Stored in the server's SQLite database (DATA_DIR/savefit.db), one row per account, written as each
+ * Stored in the server's SQLite database (DATA_DIR/wodstash.db), one row per account, written as each
  * account changes. Kept in memory too, for quick lookups. An old DATA_DIR/accounts.json is moved in
  * on first start. One server only: move to Postgres before running more than one.
  */
@@ -299,7 +299,7 @@ export async function charge(a: Account, now = Date.now()): Promise<Charge> {
   } else {
     throw new AllowanceError(
       a.plan === 'free'
-        ? `You’ve used this week’s free workout. Upgrade to Save Fit Plus or buy a pack of conversions.`
+        ? `You’ve used this week’s free workout. Upgrade to wodstash plus or buy a pack of conversions.`
         : `You’ve used all ${plan.conversions} conversions this month. Buy a pack to keep going.`,
     );
   }
@@ -342,7 +342,7 @@ export function publicAccount(a: Account, now = Date.now()) {
     remaining: Math.max(0, plan.conversions - a.used),
     resetsAt: periodEnd(a),
     credits: a.credits,
-    /** What Save Fit Plus includes, for the paywall. */
+    /** What wodstash plus includes, for the paywall. */
     plusAllowance: PLANS.monthly.conversions,
     billing: BILLING,
     devPurchases: DEV_PURCHASES,

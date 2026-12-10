@@ -1,11 +1,14 @@
 // Web preview only: no secure storage in the browser, so the session lives in localStorage.
-const KEY = 'savefit-session';
+const KEY = 'wodstash-session';
+const OLD_KEY = 'savefit-session';
 let cached: string | null = null;
 let loaded = false;
 
 export async function loadSession(): Promise<string | null> {
   if (!loaded) {
-    cached = globalThis.localStorage?.getItem(KEY) ?? null;
+    cached = globalThis.localStorage?.getItem(KEY) ?? globalThis.localStorage?.getItem(OLD_KEY) ?? null;
+    if (cached) globalThis.localStorage?.setItem(KEY, cached);
+    globalThis.localStorage?.removeItem(OLD_KEY);
     loaded = true;
   }
   return cached;

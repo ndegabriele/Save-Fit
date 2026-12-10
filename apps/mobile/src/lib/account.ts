@@ -4,7 +4,7 @@ import { kv } from './kv';
 import { loadSession, setSession } from './session';
 
 /**
- * The person's Save Fit account: their plan, this period's conversions and bought credits.
+ * The person's wodstash account: their plan, this period's conversions and bought credits.
  *
  * Every install gets an anonymous account on first launch, so nobody has to sign in to use the app.
  * Sign in with Apple is optional: it lets the plan and credits follow the person to another phone.
@@ -29,7 +29,7 @@ export interface Account {
   resetsAt: number;
   /** Bought conversions, used after the allowance. */
   credits: number;
-  /** Conversions a month on Save Fit Plus (for the paywall). */
+  /** Conversions a month on wodstash plus (for the paywall). */
   plusAllowance: number;
   /** The server refuses imports past the allowance (BILLING=on). */
   billing: boolean;
@@ -43,7 +43,7 @@ interface AccountState {
   offline: boolean;
 }
 
-const CACHE = 'savefit-account';
+const CACHE = 'wodstash-account';
 
 export const useAccount = create<AccountState>(() => ({ account: null, offline: false }));
 

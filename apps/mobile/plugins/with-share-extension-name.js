@@ -1,5 +1,5 @@
 // expo-share-intent uses one name for both the Xcode target and the label in the share sheet.
-// "Save Fit" would clash with the app's own SaveFit target, so the target keeps its default
+// "wodstash" would clash with the app's own wodstash target, so the target keeps its default
 // name (ShareExtension) and this sets the label people see under the icon, once prebuild has written the files.
 const fs = require('fs');
 const path = require('path');

@@ -48,7 +48,7 @@ export default function SettingsScreen() {
         <SettingsList>
           <AccountRow />
           <NavRow icon={Coins} title="Plan" description={account ? allowanceText(account) : 'Your plan and purchases'} value={account?.planName} onPress={() => router.push('/plan')} />
-          {account && !paid ? <NavRow icon={Sparkles} accent title="Upgrade to Save Fit Plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
+          {account && !paid ? <NavRow icon={Sparkles} accent title="Upgrade to wodstash plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
         </SettingsList>
 
         <Section title="During workouts">
@@ -127,7 +127,7 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Privacy">
-          <SettingsList footer="Sends the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.">
+          <SettingsList footer="Sends the workouts you import and your fixes, without your name or account, to help wodstash read videos better. No personal data is stored, and your videos are never shared.">
             {toggle('shareImports', ShieldCheck, 'Help improve imports')}
           </SettingsList>
         </Section>
@@ -142,7 +142,7 @@ export default function SettingsScreen() {
         </Section>
 
         <AppText variant="caption" className="text-center">
-          Save Fit {Constants.expoConfig?.version}
+          wodstash {Constants.expoConfig?.version}
           {IS_EXPO_GO ? ' · Expo Go (share sheet needs a dev build)' : ''}
         </AppText>
       </ScrollView>
@@ -233,7 +233,7 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
     onChange(ok);
   };
   const name = app ? HEALTH_NAME[app] : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
-  const description = !app ? (Platform.OS === 'ios' ? 'Not in this build' : 'Needs Health Connect') : denied ? `Allow Save Fit in ${name}` : 'Logs each finished workout';
+  const description = !app ? (Platform.OS === 'ios' ? 'Not in this build' : 'Needs Health Connect') : denied ? `Allow wodstash in ${name}` : 'Logs each finished workout';
   return <SwitchRow icon={Heart} title={`Save to ${name}`} description={description} value={on} disabled={!app} onChange={(v) => void set(v)} />;
 }
 

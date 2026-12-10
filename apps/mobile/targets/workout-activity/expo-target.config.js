@@ -8,7 +8,7 @@
 module.exports = {
   type: 'widget',
   name: 'WorkoutActivity',
-  displayName: 'Save Fit',
+  displayName: 'wodstash',
   bundleIdentifier: '.workoutactivity',
   // Interactive Live Activity buttons (LiveActivityIntent) need iOS 17.
   deploymentTarget: '17.0',

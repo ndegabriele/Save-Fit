@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'savefit-sync-'));
+process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'wodstash-sync-'));
 process.env.ANTHROPIC_API_KEY ||= 'sk-test';
 
 // An old accounts.json is moved into the database on first start.
@@ -91,7 +91,7 @@ test('pictures are private per account and go with the account', async () => {
   await sync.deleteLibrary('E');
   assert.equal(await sync.getFile('E', 'covers/abc.jpg'), null);
   assert.equal(sync.pullChanges('E', 0).changes.length, 0);
-  assert.ok(db.databaseFile().endsWith('savefit.db'));
+  assert.ok(db.databaseFile().endsWith('wodstash.db'));
 });
 
 test('HTTP: only signed-in accounts sync; two phones on one account see each other’s changes', async () => {

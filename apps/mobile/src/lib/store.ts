@@ -40,7 +40,7 @@ export interface Settings {
   apiUrl: string;
   /** Home's workouts as big video cards or a compact list. */
   homeLayout: 'cards' | 'list';
-  /** Imports and fixes may be sent, anonymously, to train Save Fit's own model. Off until the user says yes. */
+  /** Imports and fixes may be sent, anonymously, to train wodstash's own model. Off until the user says yes. */
   shareImports: boolean;
 }
 
@@ -265,7 +265,7 @@ export const useStore = create<State>()(
       setSettings: (patch) => set({ settings: { ...get().settings, ...patch } }),
     }),
     {
-      name: 'save-fit',
+      name: 'wodstash',
       version: 4,
       storage: debouncedJSONStorage(kv),
       // v1 had a single `sound` switch: it now drives the sound effects.

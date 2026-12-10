@@ -5,10 +5,10 @@ import type { Category, Session } from './types';
 
 /**
  * Saves finished workouts to the phone's health app: Apple Health on iPhone, Health Connect on Android.
- * Write-only: Save Fit never reads health data.
+ * Write-only: wodstash never reads health data.
  *
- * Both are native modules, so they need the Save Fit app build (not Expo Go). Apple Health is also
- * opt-in at build time (SAVEFIT_IOS_HEALTH=1, see app.config.ts), so the modules are required lazily
+ * Both are native modules, so they need the wodstash app build (not Expo Go). Apple Health is also
+ * opt-in at build time (WODSTASH_IOS_HEALTH=1, see app.config.ts), so the modules are required lazily
  * and every call fails soft: a workout is always logged in History even if saving to Health doesn't work.
  */
 

@@ -58,7 +58,7 @@ export default function DeveloperScreen() {
         <TextField>
           <Label>Server address</Label>
           <Input value={server} onChangeText={setServer} placeholder="http://192.168.1.20:8787" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-          <Description>The Save Fit server turns what the phone reads from the post into a workout.</Description>
+          <Description>The wodstash server turns what the phone reads from the post into a workout.</Description>
         </TextField>
         <Button variant="secondary" onPress={testServer} isDisabled={testing || !server.trim()}>
           <Icon icon={Server} size={20} />
@@ -72,8 +72,8 @@ export default function DeveloperScreen() {
 }
 
 /**
- * TEMPORARY: bring-your-own Claude key until Save Fit has real accounts.
- * The key stays in the phone's secure storage and is sent only to your Save Fit server with each import.
+ * TEMPORARY: bring-your-own Claude key until wodstash has real accounts.
+ * The key stays in the phone's secure storage and is sent only to your wodstash server with each import.
  */
 function AiAccount() {
   const key = useAiKey();
@@ -123,7 +123,7 @@ function AiAccount() {
           </View>
         </View>
         <AppText variant="caption" className="text-foreground/80">
-          Until Save Fit has its own accounts, imports run on your personal Claude API key. Create one at console.anthropic.com → API keys. It is stored only in this phone’s secure storage, sent to your server with each import, and never saved there.
+          Until wodstash has its own accounts, imports run on your personal Claude API key. Create one at console.anthropic.com → API keys. It is stored only in this phone’s secure storage, sent to your server with each import, and never saved there.
         </AppText>
         {key ? (
           <View className="flex-row items-center gap-3 rounded-2xl bg-surface p-3">

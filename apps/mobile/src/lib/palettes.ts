@@ -8,7 +8,7 @@ export type Palette = 'default' | 'galactic' | 'bone' | 'mouse' | 'obsidian';
 export type Mode = 'system' | 'light' | 'dark';
 
 export const PALETTES: readonly { id: Palette; name: string; blurb: string; swatch: readonly [string, string, string] }[] = [
-  { id: 'default', name: 'Save Fit', blurb: 'White and graphite', swatch: ['#F5F5F7', '#FFFFFF', '#1D1D22'] },
+  { id: 'default', name: 'wodstash', blurb: 'White and graphite', swatch: ['#F5F5F7', '#FFFFFF', '#1D1D22'] },
   { id: 'galactic', name: 'Galactic', blurb: 'Eggplant and violet', swatch: ['#1A081D', '#3A1640', '#D6B4FC'] },
   { id: 'bone', name: 'Bone', blurb: 'Warm paper', swatch: ['#F3EDE2', '#FDFBF7', '#C0603A'] },
   { id: 'mouse', name: 'Mouse grey', blurb: 'Grey and blue', swatch: ['#E2E5E9', '#F6F7F9', '#2F6FDB'] },

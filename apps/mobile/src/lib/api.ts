@@ -78,11 +78,11 @@ export async function json<T>(res: Response): Promise<T> {
   try {
     return (await res.json()) as T;
   } catch {
-    throw new Error('That address answered, but not like a Save Fit server.');
+    throw new Error('That address answered, but not like a wodstash server.');
   }
 }
 
-/** The user lets imports be used, anonymously, to train Save Fit's own model (Settings → Help improve imports). */
+/** The user lets imports be used, anonymously, to train wodstash's own model (Settings → Help improve imports). */
 const sharing = () => useStore.getState().settings.shareImports === true;
 
 export async function startImport(input: { url?: string | null; text?: string | null }): Promise<ImportJob> {
@@ -144,7 +144,7 @@ function uploadJson<T>(res: { status: number; body: string }): T {
     const message = typeof body?.error === 'string' ? body.error : `Server error (${res.status})`;
     throw new ApiError(message, res.status, typeof body?.code === 'string' ? body.code : null, body ?? {});
   }
-  if (!body) throw new Error('That address answered, but not like a Save Fit server.');
+  if (!body) throw new Error('That address answered, but not like a wodstash server.');
   return body as T;
 }
 
@@ -210,7 +210,7 @@ export async function startStreamImport(input: StreamedPostInput): Promise<Impor
 }
 
 /**
- * Sends the user's fix of an imported workout, for training Save Fit's own model. Anonymous: no
+ * Sends the user's fix of an imported workout, for training wodstash's own model. Anonymous: no
  * account header, no title or notes. Best effort, never throws.
  */
 export async function sendCorrection(body: unknown): Promise<void> {

@@ -74,7 +74,7 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => {
       if (!useStore.getState().hydrated) {
-        console.warn('Save Fit: saved data took too long to load; opening anyway.');
+        console.warn('wodstash: saved data took too long to load; opening anyway.');
         useStore.setState({ hydrated: true });
       }
     }, 4000);

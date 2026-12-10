@@ -1,8 +1,8 @@
 /*
- * Save Fit design tokens.
+ * wodstash design tokens.
  * HeroUI Native supplies the component styles; this file only re-skins its
  * semantic tokens (background, surface, accent ...) and adds the few tokens
- * Save Fit needs on top (display font, category pastels, player palette).
+ * wodstash needs on top (display font, category pastels, player palette).
  * Anything custom we build must use these tokens so it reads as HeroUI.
  */
 @import 'tailwindcss';

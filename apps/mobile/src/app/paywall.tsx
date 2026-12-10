@@ -19,7 +19,7 @@ import { FALLBACK_PRICES, introPercentOff, introSpan, introTerms, PRODUCTS, STOR
 import { buy, loadPrices, restore, storeAvailable } from '@/lib/purchases';
 
 /**
- * Save Fit Plus. Opened from Account, or when an import is refused because the free allowance is used
+ * wodstash plus. Opened from Account, or when an import is refused because the free allowance is used
  * up (?reason=limit). Holds everything Apple asks of a subscription screen: what you get, the price and
  * period, how renewal works, Restore purchases, Terms and Privacy.
  */
@@ -55,13 +55,13 @@ export default function PaywallScreen() {
     try {
       const { result, confirmed } = await buy(choice);
       if (result === 'pending') {
-        toast.show({ variant: 'default', label: 'Waiting for approval', description: 'Save Fit Plus starts as soon as the purchase is approved.' });
+        toast.show({ variant: 'default', label: 'Waiting for approval', description: 'wodstash plus starts as soon as the purchase is approved.' });
         router.back();
       } else if (result === 'bought') {
         haptic.success();
         toast.show(
           confirmed
-            ? { variant: 'success', label: 'Welcome to Save Fit Plus', description: `${allowance} workouts a month are yours.` }
+            ? { variant: 'success', label: 'Welcome to wodstash plus', description: `${allowance} workouts a month are yours.` }
             : { variant: 'success', label: 'Thanks for subscribing', description: 'Your plan can take a minute to show. Nothing more to do.' },
         );
         router.back();
@@ -163,7 +163,7 @@ export default function PaywallScreen() {
                     : 'Can’t reach the store. Try again'
                   : chosen.introPrice
                     ? `Start for ${chosen.introPrice}`
-                    : 'Start Save Fit Plus'
+                    : 'Start wodstash plus'
           }
           onPress={purchase}
           isDisabled={busy || (!sellable && loading)}

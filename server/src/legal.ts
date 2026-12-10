@@ -9,7 +9,7 @@ import type { Hono } from 'hono';
  * SUPPORT_EMAIL (a Fly secret or env) is the contact address shown on both pages.
  */
 
-const APP = 'Save Fit';
+const APP = 'wodstash';
 const UPDATED = '10 December 2026';
 const email = () => process.env.SUPPORT_EMAIL?.trim() || '';
 

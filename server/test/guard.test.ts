@@ -12,7 +12,7 @@ process.env.DAILY_SPEND_CAP_USD = '1';
 process.env.IMPORTS_PER_MINUTE = '2';
 process.env.ACCOUNTS_PER_IP_PER_DAY = '3';
 delete process.env.ANTHROPIC_API_KEY;
-process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'savefit-guard-'));
+process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'wodstash-guard-'));
 
 const guard = await import('../src/guard.ts');
 const { default: app } = await import('../src/index.ts');

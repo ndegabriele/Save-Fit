@@ -83,7 +83,7 @@ export default function RecordScreen() {
         <View className="gap-3">
           <AppText variant="display">Film your workout</AppText>
           <AppText variant="body" className="text-muted">
-            Save Fit needs the camera to film you and the microphone to hear what you say about each move.
+            wodstash needs the camera to film you and the microphone to hear what you say about each move.
           </AppText>
         </View>
         <ActionButton

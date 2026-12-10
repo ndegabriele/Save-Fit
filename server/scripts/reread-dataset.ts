@@ -34,7 +34,7 @@ if (!todo.length) {
 console.log(`Reading on-screen text for ${todo.length} example${todo.length === 1 ? '' : 's'}...`);
 let updated = 0;
 for (const [i, ex] of todo.entries()) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'savefit-ocr-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'wodstash-ocr-'));
   try {
     const media = await fetchMedia(ex.sourceUrl!, dir, () => {});
     const hasText = ex.input.includes(ON_SCREEN_HEADING);
