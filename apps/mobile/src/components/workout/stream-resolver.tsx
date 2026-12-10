@@ -42,7 +42,16 @@ export function StreamResolver({ host = 'root' }: { host?: string }) {
   if (!current) return null;
   const [post, finding] = current;
   // A new key for each try loads the page afresh.
-  return <Finder key={`${post}#${finding.tries ?? 1}${finding.carousel ? '#carousel' : ''}`} post={post} asking={finding.state === 'ask'} carousel={!!finding.carousel} tries={finding.tries ?? 1} />;
+  return (
+    <Finder
+      key={`${post}#${finding.tries ?? 1}${finding.carousel ? '#carousel' : ''}${finding.pageOnly ? '#page' : ''}`}
+      post={post}
+      asking={finding.state === 'ask'}
+      carousel={!!finding.carousel}
+      tries={finding.tries ?? 1}
+      pageOnly={!!finding.pageOnly}
+    />
+  );
 }
 
 /**
@@ -51,12 +60,12 @@ export function StreamResolver({ host = 'root' }: { host?: string }) {
  * background, and only on the last try the post's own page, which shows a login form to people who
  * aren't signed in once Instagram has seen many views from their connection.
  */
-function Finder({ post, asking, carousel, tries }: { post: string; asking: boolean; carousel: boolean; tries: number }) {
+function Finder({ post, asking, carousel, tries, pageOnly }: { post: string; asking: boolean; carousel: boolean; tries: number; pageOnly: boolean }) {
   const insets = useSafeAreaInsets();
   const code = instagramCode(post);
   const embedFirst = !!code && tries === 1 && !asking;
   // A Facebook post's pages name its video's address when the phone reads them: no page needs to load.
-  const facebookFirst = !code && postPlatform(post) === 'facebook' && tries === 1 && !asking;
+  const facebookFirst = !code && postPlatform(post) === 'facebook' && tries === 1 && !asking && !pageOnly;
   /** The phone's read of the embed page came back with no video: now a page loads. */
   const [loadPage, setLoadPage] = useState(!embedFirst && !facebookFirst);
   const source = useMemo(() => {

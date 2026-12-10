@@ -173,7 +173,7 @@ export function withCreator(w: Workout, read: { name?: string | null; handle?: s
   const give = (c: Creator): Creator => {
     let out = c;
     if (read.avatarUrl && !out.avatarUrl) out = { ...out, avatarUrl: read.avatarUrl };
-    if (name && out.name !== name) out = { ...out, name, handle: read.handle || null };
+    if (name && (out.name !== name || (read.handle && out.handle !== read.handle))) out = { ...out, name, handle: read.handle || null };
     return out;
   };
   return {

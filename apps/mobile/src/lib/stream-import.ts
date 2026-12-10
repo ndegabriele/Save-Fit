@@ -189,7 +189,7 @@ async function readFacebookPost(link: string): Promise<Read> {
     // The address its page named didn't open on the phone: the page in the background finds the one it plays.
     if (!data?.video) throw e;
     streamLog(`${shortPost(link)}: the address its page named didn’t open (${(e as Error).message}); finding the one its page plays`);
-    return readPage(link, known, null);
+    return readPage(link, known, null, true);
   }
 }
 
@@ -225,9 +225,9 @@ async function readPhotos(urls: string[]): Promise<{ uri: string }[]> {
 }
 
 /** Waits for the page in the background (components/workout/stream-resolver) to find a post's video. */
-function findAddress(post: string, carousel = false): Promise<{ address: string | null; items: (string | null)[] | null }> {
+function findAddress(post: string, carousel = false, pageOnly = false): Promise<{ address: string | null; items: (string | null)[] | null }> {
   const store = useStreamAddresses;
-  store.getState().want(post, false, carousel);
+  store.getState().want(post, false, carousel, pageOnly);
   return new Promise((resolve, reject) => {
     const check = () => {
       const f = store.getState().posts[post];
@@ -371,14 +371,14 @@ async function readCarousel(url: string, data: PostData, caption: string | null,
  * A post whose video our own player streams from its address (an Instagram reel, a Facebook video): the
  * address its data named, else the one its page plays, found in the background.
  */
-async function readPage(url: string, known: { caption: string | null; handle: string | null; avatar: string | null; creator?: string | null } | null, address: string | null): Promise<Read> {
+async function readPage(url: string, known: { caption: string | null; handle: string | null; avatar: string | null; creator?: string | null } | null, address: string | null, pageOnly = false): Promise<Read> {
   let caption = known?.caption ?? null;
   if (!known) {
     // Facebook and other pages: their preview text is the caption.
     const page = await fetchPage(url).catch(() => null);
     caption = page ? captionFromHtml(page.html) : null;
   }
-  const video = address ?? (await findAddress(url)).address;
+  const video = address ?? (await findAddress(url, false, pageOnly)).address;
   if (!video) throw new Error('The post’s page didn’t show its video.');
   const v = await readVideo(video);
   return {

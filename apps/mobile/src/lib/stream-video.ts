@@ -83,12 +83,14 @@ export type Finding = {
   quiet?: boolean;
   show?: boolean;
   carousel?: boolean;
+  /** Only the post's page will do: what the phone read of it (a Facebook post's address) didn't open. */
+  pageOnly?: boolean;
 };
 
 type StreamAddresses = {
   posts: Record<string, Finding>;
   /** Find this post's video, unless a fresh enough address is already known. `quiet`: for a library tile. `carousel`: every video of it. */
-  want: (post: string, quiet?: boolean, carousel?: boolean) => void;
+  want: (post: string, quiet?: boolean, carousel?: boolean, pageOnly?: boolean) => void;
   found: (post: string, address: string, items?: (string | null)[]) => void;
   ask: (post: string) => void;
   /** The person chose to open the post's page to answer it (the workout page's button). */
@@ -226,8 +228,14 @@ export const useStreamAddresses = create<StreamAddresses>()(
       const put = (post: string, f: Finding) => set({ posts: { ...get().posts, [post]: f } });
       return {
         posts: {},
-        want: (post, quiet = false, carousel = false) => {
+        want: (post, quiet = false, carousel = false, pageOnly = false) => {
           const f = get().posts[post];
+          // The address read before didn't open: the post's page finds the one it plays, whatever is known.
+          if (pageOnly) {
+            streamLog(`Finding the video of ${shortPost(post)} from its page`);
+            put(post, { state: 'finding', at: Date.now(), tries: 1, quiet, pageOnly, ...(carousel ? { carousel } : {}) });
+            return;
+          }
           // A carousel needs every video's address: one found for its first video only isn't enough.
           if (f?.state === 'ready' && fresh(f) && (!carousel || f.items)) return;
           if (f?.state === 'finding' || f?.state === 'ask') {

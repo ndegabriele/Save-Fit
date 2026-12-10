@@ -83,6 +83,9 @@ test('the coach the phone read from the post gets the credit', () => {
   const w = { creators: [coach('Unknown coach')], source: { url: 'x', creator: coach('apapakle') }, blocks: [{ source: { creator: coach('apapakle') } }] };
   const out = withCreator(w, { name: 'Vadim Firsov', handle: '@kbmhvadimf', avatarUrl: 'local:avatars/v.jpg' });
   for (const c of [out.creators[0], out.source.creator, out.blocks[0].source.creator]) assert.deepEqual(c, { name: 'Vadim Firsov', handle: '@kbmhvadimf', platform: 'other', avatarUrl: 'local:avatars/v.jpg' });
+  // The import named the coach right but guessed their handle from the caption: the handle read wins.
+  const named = withCreator({ ...w, creators: [{ name: 'Vadim Firsov', handle: '@apapakle' }] }, { name: 'Vadim Firsov', handle: '@kbmhvadimf' });
+  assert.equal(named.creators[0].handle, '@kbmhvadimf');
   // Only a picture read (Instagram): the import's name stays.
   const ig = withCreator(w, { name: '', avatarUrl: 'local:avatars/a.jpg' });
   assert.equal(ig.source.creator.name, 'apapakle');
