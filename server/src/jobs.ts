@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { convertToWorkout } from './convert.ts';
 import { convertLocally } from './local.ts';
@@ -39,8 +39,36 @@ const CONCURRENCY = Number(process.env.CONCURRENCY || 2);
 let running = 0;
 
 export const jobDir = (id: string) => path.join(DATA_DIR, 'jobs', id);
+/** One empty file per import still running, so a restart can find, fail and refund them (see recoverInterrupted). */
+const pendingDir = () => path.join(DATA_DIR, 'pending');
+/** Finished imports stay in memory this long for the app's polling, then are read from disk when asked for. */
+const KEEP_FINISHED_MS = 15 * 60_000;
+let draining = false;
+/** Each account's import ids, one per line, so deleting an account deletes everything it sent us. */
+const ownersDir = () => path.join(DATA_DIR, 'owners');
+const ownerFile = (accountId: string) => path.join(ownersDir(), `${accountId.replace(/[^\w-]/g, '')}.txt`);
+
+/**
+ * Deletes every import an account made: the job records, its notes and workouts, and the user's own
+ * videos stored for playback (App Store 5.1.1(v): deleting the account deletes its data).
+ */
+export async function deleteJobsOf(accountId: string): Promise<number> {
+  const ids = (await readFile(ownerFile(accountId), 'utf8').catch(() => '')).split('\n').filter((id) => /^[0-9a-f-]{36}$/.test(id));
+  for (const id of ids) {
+    // A running import finishes in memory but is never written back (see save).
+    deletedJobs.add(id);
+    jobs.delete(id);
+    await rm(jobDir(id), { recursive: true, force: true }).catch(() => {});
+  }
+  await rm(ownerFile(accountId), { force: true }).catch(() => {});
+  return ids.length;
+}
+
+/** Imports of deleted accounts: never written to disk again, even if one was still running. */
+const deletedJobs = new Set<string>();
 
 async function save(job: Job) {
+  if (deletedJobs.has(job.id)) return;
   jobs.set(job.id, job);
   await mkdir(jobDir(job.id), { recursive: true });
   await writeFile(path.join(jobDir(job.id), 'job.json'), JSON.stringify(job));
@@ -78,6 +106,12 @@ export async function createJob(
   if (stream) await stream.write(jobDir(job.id));
   if (apiKey) keys.set(job.id, apiKey);
   await save(job);
+  await mkdir(pendingDir(), { recursive: true });
+  await writeFile(path.join(pendingDir(), job.id), '');
+  if (charge?.accountId) {
+    await mkdir(ownersDir(), { recursive: true });
+    await appendFile(ownerFile(charge.accountId), `${job.id}\n`);
+  }
   queue.push(job.id);
   void pump();
   return job;
@@ -91,6 +125,47 @@ export async function uploadFromJob(id: string): Promise<{ name: string; write: 
   const exists = (await readdir(jobDir(id)).catch(() => [] as string[])).includes(old.upload);
   if (!exists) return null;
   return { name: old.upload, write: (dir) => copyFile(from, path.join(dir, old.upload as string)) };
+}
+
+/** Imports waiting or running in this process. */
+export const activeImports = () => running + queue.length;
+/** True once the server is shutting down: new imports are refused so the running ones can finish. */
+export const isDraining = () => draining;
+
+/**
+ * Stops taking imports and waits (up to timeoutMs) for the queued and running ones to finish,
+ * so a deploy or restart doesn't throw away imports people are waiting on.
+ */
+export async function drain(timeoutMs: number): Promise<number> {
+  draining = true;
+  const until = Date.now() + timeoutMs;
+  while (activeImports() > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
+  return activeImports();
+}
+
+/**
+ * Imports that were running when the server last stopped (a crash, or a deploy that outlasted the
+ * drain) will never finish: mark them failed and give the conversion back. Run once at startup.
+ */
+export async function recoverInterrupted(): Promise<number> {
+  const ids = await readdir(pendingDir()).catch(() => [] as string[]);
+  let n = 0;
+  for (const id of ids) {
+    if (jobs.has(id)) continue;
+    try {
+      const job = JSON.parse(await readFile(path.join(jobDir(id), 'job.json'), 'utf8')) as Job;
+      if (job.status === 'pending') {
+        await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ ...job, status: 'failed', stage: 'failed', error: 'The server restarted. Try again.' }));
+        await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
+        n++;
+      }
+    } catch {
+      // No job file: nothing to recover.
+    }
+    await rm(path.join(pendingDir(), id), { force: true }).catch(() => {});
+  }
+  if (n) console.warn(`[jobs] ${n} import(s) were interrupted by a restart: marked failed and refunded.`);
+  return n;
 }
 
 async function pump() {
@@ -141,6 +216,11 @@ async function runJob(id: string) {
     await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
   } finally {
     keys.delete(id);
+    await rm(path.join(pendingDir(), id), { force: true }).catch(() => {});
+    // Memory holds only running imports and recent results: at scale the map would otherwise grow forever.
+    setTimeout(() => {
+      if (jobs.get(id)?.status !== 'pending') jobs.delete(id);
+    }, KEEP_FINISHED_MS).unref();
     // The phone's stills were only for writing the workout: nothing of a streamed post stays here.
     if (job.stream) {
       const sent = [...job.stream.frames.map((f) => f.file), ...(job.stream.photos ?? [])];

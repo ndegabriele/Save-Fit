@@ -61,3 +61,13 @@ Save Fit can save each workout you finish to Apple Health (start time, length an
 4. In the app: **Settings → Save to Apple Health**, then allow Save Fit to write **Workouts** when iOS asks.
 
 Every workout is logged in History either way; Apple Health is an extra copy.
+
+## TestFlight and App Store builds
+
+Build what testers get with `npm run prebuild:ios:store` (or `eas build -p ios --profile production`). It sets
+`SAVEFIT_STORE=1`, which:
+- hides the developer tools and ignores Settings → Server (the app always uses the hosted server),
+- drops the Local Network permission and every plain-HTTP exception,
+- refuses to build unless `EXPO_PUBLIC_API_URL` is the hosted https server.
+
+Your everyday `npm run prebuild:ios` Release builds keep the developer tools.

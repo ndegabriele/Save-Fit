@@ -16,6 +16,7 @@ import {
 } from './accounts.ts';
 import { verifyAppleToken } from './apple.ts';
 import { clientIp, registerLimit } from './guard.ts';
+import { deleteJobsOf } from './jobs.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
 import { handleWebhook, revenueCatConfigured, syncAccount, WEBHOOK_AUTH } from './revenuecat.ts';
 
@@ -74,7 +75,8 @@ export function mountAccountRoutes(app: Hono) {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
-    console.log(`[account] deleted ${a.id}`);
+    const removed = await deleteJobsOf(a.id);
+    console.log(`[account] deleted ${a.id} and ${removed} import(s)`);
     return c.json({ ok: true });
   });
 

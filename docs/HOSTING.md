@@ -92,6 +92,11 @@ Settings → Server can still point at your Mac for testing.
   post's stills) in `/data/dataset` for the small on-device model. Download it with
   `fly ssh sftp get /data/dataset/<file>` or ask Claude for a script. Set `"off"` to stop.
 - **Backups**: Fly snapshots the disk daily and keeps 14 days (`fly volumes snapshots list`).
+- **Deploys**: `fly deploy` lets running imports finish first (up to 100 s; new ones get "Save Fit is updating,
+  try again in a minute"). Anything cut off anyway is marked failed and refunded when the server starts again.
+- **Privacy policy and support pages**: https://wod-api.fly.dev/privacy and /support (text in `src/legal.ts`). Set the
+  contact address they show with `fly secrets set SUPPORT_EMAIL=you@example.com`. Use these URLs in App Store Connect.
+- **Deleting an account** deletes its imports and uploaded videos from `/data` too.
 - **Size up**: `fly scale memory 2048` if imports start queuing (about +$6/month).
 
 ## What the server protects against (src/guard.ts)

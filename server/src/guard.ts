@@ -78,6 +78,9 @@ export const importHourLimit = new RateLimit(num(process.env.IMPORTS_PER_HOUR, 1
 /** Every /v1 request from one address, to stop a script hammering the server (polling included). */
 export const requestLimit = new RateLimit(num(process.env.REQUESTS_PER_IP_PER_MINUTE, 240), MIN);
 
+/** Anonymous training fixes from one address (default 60 an hour), so nobody can fill the disk with them. */
+export const correctionLimit = new RateLimit(num(process.env.CORRECTIONS_PER_IP_PER_HOUR, 60), HOUR);
+
 /** Takes one import from the caller's limits. Returns a message when they're over, else null. */
 export function takeImport(who: string): string | null {
   if (!importBurstLimit.take(who)) return 'Slow down a little: try that again in a minute.';
