@@ -15,8 +15,9 @@ import Animated, {
 import { EquipmentReel } from '@/components/ui/equipment-reel';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage } from '@/lib/api';
-import { fitnessWords, WORD_EVERY } from '@/lib/fitness-words';
+import { fitnessWords } from '@/lib/fitness-words';
 import { EASE_IN_OUT } from '@/lib/motion';
+import { REEL_SLIDE, useReelStep } from '@/lib/reel-clock';
 
 /** How the workout comes in: a downloaded link, a streamed post (the phone sends stills) or the user's own video. */
 export type BuildKind = 'link' | 'stream' | 'own';
@@ -132,7 +133,8 @@ function SheenBand({ p, band, opacity, w, h, text }: { p: SharedValue<number>; b
 /* Rolling fitness words                                                */
 /* ------------------------------------------------------------------ */
 
-const LINE_MOVE = 650;
+/** The roll takes as long as the icon's slide, so the word and its icon arrive together. */
+const LINE_MOVE = REEL_SLIDE;
 /** A gentle ease for the roll: starts and stops softly, without the sharp rush in the middle. */
 const SOFT = Easing.bezier(0.37, 0, 0.63, 1);
 const LINE_H = 28;
@@ -149,16 +151,15 @@ function RollingLines({ stage }: { stage: ImportStage }) {
   // One shuffled supply for the whole import, so no word comes back while it works, whatever step it's on.
   const [nextWord] = useState(fitnessWords);
 
+  // A new word on every beat of the equipment circle, so each word comes in with its icon.
+  const step = useReelStep(!done);
+  const pushedStep = useRef(-1);
   useEffect(() => {
-    if (done) return;
-    const push = () => {
-      const text = nextWord();
-      setLines((ls) => [...ls, { id: nextId.current++, text }].slice(-(VISIBLE + 1)));
-    };
-    if (nextId.current === 0) push();
-    const t = setInterval(push, WORD_EVERY);
-    return () => clearInterval(t);
-  }, [done, nextWord]);
+    if (done || pushedStep.current === step) return;
+    pushedStep.current = step;
+    const text = nextWord();
+    setLines((ls) => [...ls, { id: nextId.current++, text }].slice(-(VISIBLE + 1)));
+  }, [step, done, nextWord]);
 
   // Always two rows tall while it works, so the centred stack never shifts; folds away when it's ready.
   const height = useSharedValue(VISIBLE * LINE_H);
