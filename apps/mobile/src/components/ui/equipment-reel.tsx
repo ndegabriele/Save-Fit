@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { BoldCheck } from '@/components/ui/bold-check';
 import { EquipmentIcon } from '@/components/ui/equipment-icon';
 import { EQUIPMENT_ICONS } from '@/lib/equipment-icons';
 import { EASE_IN_OUT } from '@/lib/motion';
+import { REEL_SLIDE, useReelStep } from '@/lib/reel-clock';
 
 /** Every drawn piece of equipment (not the generic one), in the app's own order. */
 const ICONS = Object.keys(EQUIPMENT_ICONS).filter((k) => k !== 'Other');
-const ICON_HOLD = 850;
-const ICON_SLIDE = 550;
 
 export interface EquipmentReelProps {
   /** The circle's width and height. */
@@ -31,17 +30,11 @@ export interface EquipmentReelProps {
  */
 export function EquipmentReel({ size, iconSize, done, halo = false, settled = false }: EquipmentReelProps) {
   const reduceMotion = useReducedMotion();
-  const [index, setIndex] = useState(0);
+  // One icon a beat, on the same beat as the fitness words, so each word comes with its icon.
+  const index = useReelStep(!done);
   const x = useSharedValue(0);
   const tick = useSharedValue(done && settled ? 1 : 0);
   const ring = useSharedValue(0);
-
-  // One icon at a time: it holds, then the strip slides on to the next.
-  useEffect(() => {
-    if (done) return;
-    const t = setInterval(() => setIndex((i) => i + 1), ICON_HOLD + ICON_SLIDE);
-    return () => clearInterval(t);
-  }, [done]);
 
   useEffect(() => {
     const at = index % ICONS.length;
@@ -51,7 +44,7 @@ export function EquipmentReel({ size, iconSize, done, halo = false, settled = fa
     }
     // The strip ends with the first icon again, so the loop jumps back to the start unseen.
     const target = at === 0 && index > 0 ? ICONS.length : at;
-    x.value = withTiming(-target * size, { duration: ICON_SLIDE, easing: EASE_IN_OUT }, (finished) => {
+    x.value = withTiming(-target * size, { duration: REEL_SLIDE, easing: EASE_IN_OUT }, (finished) => {
       if (finished && target === ICONS.length) x.value = 0;
     });
   }, [index, reduceMotion, x, size]);

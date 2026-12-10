@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useReelStep } from './reel-clock';
 
 /**
  * Fun fitness words that roll by while a workout is being prepared, on the Preparing screen and on
  * Home's preparing card and rows (Nick, Dec 9). They say nothing about what the app is really doing.
- * 48 words at one every 2 s is over a minute and a half before any word comes back, longer than an import.
+ * Each word comes with an equipment icon, on the reel's beat (one every 1.4 s, Nick Dec 10): 48 words
+ * is over a minute before any word comes back, longer than most imports.
  */
 export const FITNESS_WORDS = [
   'Squatting',
@@ -56,9 +58,6 @@ export const FITNESS_WORDS = [
   'Cooling down',
 ] as const;
 
-/** How long each word stays before the next rolls in. */
-export const WORD_EVERY = 2000;
-
 function shuffle<T>(items: readonly T[]): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -86,15 +85,14 @@ export function fitnessWords(): () => string {
   };
 }
 
-/** The current word, changing every WORD_EVERY while `active`. */
+/** The current word, changing on every beat of the equipment reel while `active`. */
 export function useFitnessWord(active = true): string {
   // Both run as initialisers: the first makes this caller's word supply, the second takes its first word.
   const [next] = useState(fitnessWords);
   const [word, setWord] = useState(next);
+  const step = useReelStep(active);
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setWord(next()), WORD_EVERY);
-    return () => clearInterval(t);
-  }, [active, next]);
+    if (step > 0) setWord(next());
+  }, [step, next]);
   return word;
 }

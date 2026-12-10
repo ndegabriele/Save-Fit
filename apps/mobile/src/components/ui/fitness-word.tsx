@@ -5,8 +5,9 @@ import { AppText, type AppTextProps } from './text';
 
 /** A soft ease for the word swap: no sharp start or stop. */
 const SOFT = Easing.bezier(0.37, 0, 0.63, 1);
-const OUT_MS = 200;
-const IN_MS = 260;
+/** Out and back in over the icon's slide, so the word changes with its icon. */
+const OUT_MS = 250;
+const IN_MS = 300;
 
 /**
  * A fun fitness word that changes by itself, fading out and the next one fading in (Home's preparing
