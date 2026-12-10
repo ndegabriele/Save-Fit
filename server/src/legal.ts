@@ -75,7 +75,7 @@ function privacy(): string {
 <p>Our server keeps short logs (errors and the cost of each import) for a limited time to keep the service running. Network addresses are used for rate limits in memory and aren't stored with your data.</p>
 
 <h2>Deleting your data</h2>
-<p>Open <b>Settings → Account → Delete account</b>. This deletes your account, your saved imports on our server and any videos you uploaded, right away. Deleting the app alone doesn't delete your account. Deleting your account doesn't cancel a subscription: cancel it in your App Store or Google Play subscriptions.</p>
+<p>Open <b>Settings → Profile → Delete account</b>. This deletes your account, your saved imports on our server and any videos you uploaded, right away. Deleting the app alone doesn't delete your account. Deleting your account doesn't cancel a subscription: cancel it in your App Store or Google Play subscriptions.</p>
 <p>You can also ask us to see, correct or delete your data by writing to ${contact()}. If you're in the EU or UK, you can complain to your data protection authority.</p>
 
 <h2>Children</h2>
@@ -93,9 +93,9 @@ function support(): string {
 <p>Questions, a workout that didn't come out right, or a purchase problem: write to ${contact()} and we'll get back to you.</p>
 <h2>Common questions</h2>
 <p><b>A post didn't turn into a workout.</b> Check the post is public and is a workout, then tap Try again on its card. A failed import never uses up one of your workouts.</p>
-<p><b>Restoring a purchase.</b> Open Settings → Account and tap Restore purchases, signed in with the same Apple ID you bought with.</p>
+<p><b>Restoring a purchase.</b> Open Settings → Plan and tap Restore purchases, signed in with the same Apple ID you bought with.</p>
 <p><b>Cancelling a subscription.</b> Open your iPhone's Settings → your name → Subscriptions → ${APP}.</p>
-<p><b>Deleting your account.</b> Settings → Account → Delete account. See the <a href="/privacy">privacy policy</a> for what it deletes.</p>`,
+<p><b>Deleting your account.</b> Settings → Profile → Delete account. See the <a href="/privacy">privacy policy</a> for what it deletes.</p>`,
   );
 }
 
