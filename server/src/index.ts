@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
+import { backfillOwners, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
 import { CorrectionBody, recordCorrection } from './dataset.ts';
 import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
@@ -320,6 +320,7 @@ if (process.env.NODE_TEST_CONTEXT == null) {
     process.exit(1);
   });
   await recoverInterrupted();
+  await backfillOwners();
   const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
   // Fly stops a machine with SIGINT (kill_signal) on deploys and restarts: finish the running imports first.
   let stopping = false;

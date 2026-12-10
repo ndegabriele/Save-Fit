@@ -57,3 +57,16 @@ test('an oversized upload is refused before it is read', async () => {
   const res = await app.request('/v1/imports/upload', { method: 'POST', headers: { 'Content-Length': String(2 * 1024 ** 3), 'Content-Type': 'multipart/form-data; boundary=x' }, body: '' });
   assert.equal(res.status, 413);
 });
+
+test('imports made before the owner index existed, and ones moved by Apple sign-in, are deleted with the account', async () => {
+  const { backfillOwners, moveJobsTo } = await import('../src/jobs.ts');
+  const old = '44444444-4444-4444-8444-444444444444';
+  await mkdir(jobDir(old), { recursive: true });
+  await writeFile(path.join(jobDir(old), 'job.json'), JSON.stringify({ id: old, status: 'done', charge: { accountId: 'anon-1', kind: 'allowance', periodStart: 0 } }));
+  assert.ok((await backfillOwners()) >= 1);
+  assert.equal(await backfillOwners(), 0);
+  await moveJobsTo('anon-1', 'apple-1');
+  assert.equal(await deleteJobsOf('anon-1'), 0);
+  assert.equal(await deleteJobsOf('apple-1'), 1);
+  assert.equal(await exists(jobDir(old)), false);
+});

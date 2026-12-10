@@ -64,6 +64,49 @@ export async function deleteJobsOf(accountId: string): Promise<number> {
   return ids.length;
 }
 
+/**
+ * When signing in with Apple moves a phone onto an existing account, that account takes over the
+ * anonymous one's imports, so deleting it deletes those too.
+ */
+export async function moveJobsTo(fromAccountId: string, toAccountId: string): Promise<void> {
+  if (fromAccountId === toAccountId) return;
+  const ids = await readFile(ownerFile(fromAccountId), 'utf8').catch(() => '');
+  if (!ids) return;
+  await mkdir(ownersDir(), { recursive: true });
+  await appendFile(ownerFile(toAccountId), ids.endsWith('\n') ? ids : `${ids}\n`);
+  await rm(ownerFile(fromAccountId), { force: true });
+}
+
+/**
+ * Builds the owner index from imports made before it existed (their job.json names the account).
+ * Runs once at startup; a marker file stops it running again.
+ */
+export async function backfillOwners(): Promise<number> {
+  const marker = path.join(ownersDir(), '.backfilled');
+  if (await readFile(marker).then(() => true, () => false)) return 0;
+  const byAccount = new Map<string, string[]>();
+  for (const id of await readdir(path.join(DATA_DIR, 'jobs')).catch(() => [] as string[])) {
+    try {
+      const job = JSON.parse(await readFile(path.join(jobDir(id), 'job.json'), 'utf8')) as Job;
+      const owner = job.charge?.accountId;
+      if (owner) byAccount.set(owner, [...(byAccount.get(owner) ?? []), id]);
+    } catch {
+      // Not an import folder.
+    }
+  }
+  await mkdir(ownersDir(), { recursive: true });
+  let n = 0;
+  for (const [owner, ids] of byAccount) {
+    const known = new Set((await readFile(ownerFile(owner), 'utf8').catch(() => '')).split('\n'));
+    const missing = ids.filter((id) => !known.has(id));
+    if (missing.length) await appendFile(ownerFile(owner), `${missing.join('\n')}\n`);
+    n += missing.length;
+  }
+  await writeFile(marker, '');
+  if (n) console.log(`[jobs] indexed ${n} earlier import(s) by account, so deleting an account deletes them too.`);
+  return n;
+}
+
 /** Imports of deleted accounts: never written to disk again, even if one was still running. */
 const deletedJobs = new Set<string>();
 
