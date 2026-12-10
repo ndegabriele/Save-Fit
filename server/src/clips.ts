@@ -58,6 +58,16 @@ export function refineClip(start: number, end: number, media: ClipMedia): { star
   const frames = media.frames.map((f) => f.t).sort((a, b) => a - b);
   let s = Math.max(0, start);
   let e = Math.min(duration, end);
+  // One frame showed the move (a fast flow, frames seconds apart): the move runs from halfway to the frame
+  // before to halfway to the frame after, as far as Claude can tell. edges.ts then places those edges.
+  if (e - s < MIN_CLIP_SEC && e >= s) {
+    const before = [...frames].reverse().find((f) => f < s - 0.05);
+    const after = frames.find((f) => f > e + 0.05);
+    s = before != null ? Math.max(before + 0.1, (before + s) / 2) : Math.max(0, s - 1);
+    e = after != null ? Math.min(after - 0.1, (e + after) / 2) : Math.min(duration, e + 1);
+    start = s;
+    end = e;
+  }
   if (!(e > s)) return null;
 
   const sCut = nearestCut(s, cuts, 1) ?? cutInGap(s, cuts, frames, -1);

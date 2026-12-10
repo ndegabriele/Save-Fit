@@ -71,3 +71,8 @@ test('a carousel: each move plays the whole video Claude named for it', async ()
   // Not a carousel: nothing changes.
   assert.equal(slideClips(plan, { duration: 25 }), plan);
 });
+
+test('a move only one frame showed still gets a clip, around that frame', () => {
+  const oneTake = { duration: 30, cuts: [], frames: [2, 4, 6, 8].map((t) => ({ t })) };
+  assert.deepEqual(refineClip(4, 4, oneTake), { start: 3, end: 5 });
+});

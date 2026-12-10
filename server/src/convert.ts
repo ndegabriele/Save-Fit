@@ -4,6 +4,7 @@ import path from 'node:path';
 import { stillForClaude, type Media } from './media.ts';
 import { z } from 'zod';
 import { refineClips } from './clips.ts';
+import { EDGE_PROMPT, EdgeAnswerSchema, refineEdges } from './edges.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
@@ -119,7 +120,7 @@ How to structure it:
 - Set clipStartSec/clipEndSec to the part of the video that shows ONLY that exercise. The clip loops on the user's screen while they do the move, so it must never include the end of the previous move, a transition or the start of the next one. Each frame is labelled with the shot it belongs to:
   - When the move fills whole shots, start at the first of those shots' start and end at the last one's end (the scene cuts).
   - When one shot holds several moves (filmed in one take), start at the first frame that clearly shows this move and end at the last frame that clearly shows it. When unsure, keep the tighter range: a slightly shorter clip is fine, a clip with part of another move is not.
-  - Leave both null if no frame shows the move on its own.
+  - When only one frame clearly shows the move, give that frame's time for both clipStartSec and clipEndSec: the clip is widened around it afterwards. Leave both null only if no frame shows the move on its own.
   - Some posts are carousels: pictures labelled "Photo N of the post", and/or several videos (slides) played one after another, each frame labelled with its video. A photo often names one exercise and its numbers, so use it, but clips only ever come from video frames: a move shown only in a photo has null clip times.
   - In a carousel with several videos, set clipVideo for every exercise to the video that shows it (1 for the first video, 2 for the second…). Coaches usually give each exercise its own video: then the clip is that whole video, so leave clipStartSec and clipEndSec null. Only when one video shows several moves, also give clipStartSec/clipEndSec for this move, using the "Frame at" times. Leave clipVideo null for a move no video shows.
 - Write for the user directly, in plain English, without hashtags or emojis. Keep the creator's original intent; don't invent extra exercises.
@@ -351,7 +352,11 @@ export async function convertToWorkout(
   try {
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
-    const plan = slideClips(refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media), media);
+    // Then edges inside one take (no cut to snap to) are checked by the small model and placed with the marks (edges.ts).
+    const answer = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
+    const checkEdges = (edgeContent: Anthropic.Beta.BetaContentBlockParam[]) =>
+      askJson(client, { model: COACH_MODEL, system: EDGE_PROMPT, content: edgeContent, schema: EdgeAnswerSchema, effort: 'low', maxTokens: 4000, serverFallback: false }, calls);
+    const plan = slideClips(answer.isWorkout ? await refineEdges(answer, media, dir, checkEdges) : answer, media);
     // Only shared imports of public posts: never the user's own video, and never their notes.
     if (share && sourceUrl && !media.ownVideo) {
       const link = cleanSourceUrl(sourceUrl);
