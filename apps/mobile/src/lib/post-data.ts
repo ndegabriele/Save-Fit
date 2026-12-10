@@ -319,6 +319,106 @@ export function instagramEmbedData(html: string, code: string | null): PostData 
   return data;
 }
 
+/**
+ * What a Facebook video's or reel's page says about it, read as Safari on an iPhone gets it. A share
+ * link's page is a small one: its preview tags (the video's address, its cover, the post's address)
+ * and its title, which holds the whole caption and the coach's name ("caption | Name | Facebook").
+ * The post's own page adds the coach's picture and handle, and the video's address in its data.
+ */
+export type FacebookPost = {
+  /** The post's own address (og:url), not the share link. */
+  url: string | null;
+  caption: string | null;
+  /** The coach's name as Facebook shows it ("Vadim Firsov - Kettlebell Workouts"). */
+  name: string | null;
+  /** Their profile's address name (facebook.com/kbmhvadimf), when the page names one. */
+  handle: string | null;
+  avatar: string | null;
+  /** A plain MP4 our player can stream, the best the page names. */
+  video: string | null;
+  cover: string | null;
+  /** Seconds. */
+  duration: number | null;
+};
+
+/** A string value in a page's script, written as JSON ("key":"…") or as a script object (key:"…"), unescaped. */
+function scriptString(html: string, key: string, from = 0): string | null {
+  const re = new RegExp(`["']?\\b${key}["']?\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, 'g');
+  re.lastIndex = from;
+  const m = re.exec(html);
+  if (!m?.[1]) return null;
+  try {
+    return JSON.parse(`"${m[1]}"`) as string;
+  } catch {
+    return m[1].replace(/\\\//g, '/');
+  }
+}
+
+/** Facebook's own name for any profile it doesn't let a handle stand for. */
+const NOT_HANDLE = /^(?:profile\.php|watch|reel|reels|share|videos|groups|story\.php|permalink\.php|people|pages|login|plugins|[0-9]+)$/i;
+
+/** The profile name in a Facebook address (facebook.com/kbmhvadimf/videos/…), or null. */
+export function facebookHandle(address: string | null | undefined): string | null {
+  const h = address ? /facebook\.com\/([A-Za-z0-9.]{2,50})\/(?:videos|reels?|posts)\b/i.exec(address)?.[1] : undefined;
+  return h && !NOT_HANDLE.test(h) ? h : null;
+}
+
+/** The caption and the coach's name in a Facebook page's title ("caption | Name | Facebook"). */
+export function facebookTitle(title: string | null | undefined): { caption: string | null; name: string | null } {
+  const t = title?.replace(/\s*\|\s*Facebook\s*$/i, '').trim() ?? '';
+  if (!t || /^(?:Facebook|Log in|Log into Facebook)$/i.test(t)) return { caption: null, name: null };
+  const cut = t.lastIndexOf(' | ');
+  if (cut < 0) return { caption: t, name: null };
+  return { caption: t.slice(0, cut).trim() || null, name: t.slice(cut + 3).trim() || null };
+}
+
+export function facebookPageData(html: string, address?: string | null): FacebookPost | null {
+  const meta = (name: string) => {
+    const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name.replace(/[.:]/g, '\\$&')}["'][^>]*>`, 'i').exec(html)?.[0];
+    const raw = tag ? (/content="([^"]*)"/i.exec(tag)?.[1] ?? null) : null;
+    return raw ? decodeHtml(raw).trim() || null : null;
+  };
+  const rawTitle = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const fromTitle = facebookTitle(rawTitle ? decodeHtml(rawTitle) : null);
+  const url = meta('og:url') ?? (/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i.exec(html)?.[1] ?? null);
+  // The coach's name and picture sit together in the page's data, just before the owner's id.
+  const owner = html.search(/["']?\bowner_id["']?\s*:/);
+  const near = owner > 0 ? Math.max(0, owner - 3000) : 0;
+  const before = (key: string) => {
+    if (owner < 0) return null;
+    let found: string | null = null;
+    const re = new RegExp(`["']?\\b${key}["']?\\s*:\\s*"`, 'g');
+    re.lastIndex = near;
+    for (let m = re.exec(html); m && m.index < owner; m = re.exec(html)) found = scriptString(html, key, m.index);
+    return found;
+  };
+  const labelled = /aria-label="Profile picture of ([^"]+)"/i.exec(html)?.[1];
+  const name = before('username') ?? (labelled ? decodeHtml(labelled).trim() : null) ?? fromTitle.name;
+  // A desktop page names the owner with their picture instead: "owner":{…"name":"…",…"profile_picture":{"uri":"…"}}.
+  const desk = /"owner":\{"__typename":"\w+","name":"/.exec(html);
+  const deskPicture = desk ? html.indexOf('"profile_picture":{"uri":"', desk.index) : -1;
+  const avatar = before('profile_pic_url') ?? scriptString(html, 'profile_pic_url') ?? (deskPicture > 0 && deskPicture - desk!.index < 3000 ? scriptString(html, 'uri', deskPicture) : null);
+  const handle = [scriptString(html, 'vanity'), scriptString(html, 'profile_token')].find((h): h is string => !!h && /^[A-Za-z0-9.]{2,50}$/.test(h) && !NOT_HANDLE.test(h)) ?? facebookHandle(address) ?? facebookHandle(url);
+  const video =
+    ['playable_url_quality_hd', 'browser_native_hd_url', 'playable_url', 'browser_native_sd_url'].map((k) => scriptString(html, k)).find((v): v is string => !!v && /^https:\/\//.test(v)) ??
+    meta('og:video:secure_url') ??
+    meta('og:video:url') ??
+    meta('og:video');
+  const ms = Number(/["']?\bvideo_duration["']?\s*:\s*(\d+)/.exec(html)?.[1] ?? NaN);
+  // The preview text stops after about 200 characters; the title holds the whole caption.
+  const caption = [meta('og:description'), fromTitle.caption].filter((c): c is string => !!c).sort((a, b) => b.length - a.length)[0] ?? null;
+  const post: FacebookPost = { url, caption, name, handle, avatar, video, cover: meta('og:image'), duration: Number.isFinite(ms) && ms > 0 ? Math.round(ms) / 1000 : null };
+  return Object.entries(post).some(([k, v]) => k !== 'url' && v != null) ? post : null;
+}
+
+/** Two reads of a Facebook post put together: the first's values, any gaps filled from the second. */
+export function moreFacebook(a: FacebookPost | null, b: FacebookPost | null): FacebookPost | null {
+  if (!a || !b) return a ?? b;
+  const out = { ...a };
+  for (const k of Object.keys(b) as (keyof FacebookPost)[]) if (out[k] == null) (out as Record<string, unknown>)[k] = b[k];
+  return out;
+}
+
 /** A profile picture the page shows, with what it says it is ("maya.moves's profile picture"). */
 export type ShownAvatar = { url: string; alt: string };
 

@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { uid } from './id';
 import { keepFile } from './local-files';
 import { thinned } from './player-shots';
-import { cookieNames, instagramEmbedData, instagramEmbedUrl, moreYouTube, storyboardFrames, tiktokPageData, tiktokPlayAddresses, tiktokVisitorCookie, youtubeOEmbedData, youtubePageData, type PostData, type Storyboard, type TikTokPage, type YouTubePage } from './post-data';
+import { cookieNames, facebookPageData, instagramEmbedData, moreFacebook, type FacebookPost, instagramEmbedUrl, moreYouTube, storyboardFrames, tiktokPageData, tiktokPlayAddresses, tiktokVisitorCookie, youtubeOEmbedData, youtubePageData, type PostData, type Storyboard, type TikTokPage, type YouTubePage } from './post-data';
 import { captionFromHtml, imageFromHtml } from './stream';
 
 /**
@@ -146,6 +146,55 @@ export async function readInstagramEmbed(code: string, agent = SAFARI): Promise<
   } catch (e) {
     return { data: null, line: `couldn’t load it: ${(e as Error).message}` };
   }
+}
+
+/** Chrome on a Mac: Facebook's desktop page names a video's HD address, which its phone page leaves out. */
+const DESKTOP_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+/** "caption 950 characters, coach Vadim Firsov (picture, @kbmhvadimf), video address (720p)" */
+export function describeFacebook(p: FacebookPost | null): string {
+  if (!p) return 'nothing about this post';
+  const quality = p.video ? /_(\d{3,4}p)\b/.exec(p.video)?.[1] : null;
+  const coach = p.name || p.avatar || p.handle ? `coach ${p.name ?? 'unnamed'} (${[p.avatar ? 'picture' : 'no picture', p.handle ? `@${p.handle}` : null].filter(Boolean).join(', ')})` : 'no coach';
+  return `caption ${p.caption ? `${p.caption.length} characters` : 'none'}, ${coach}, ${p.video ? `video address${quality ? ` (${quality})` : ''}` : 'no video address'}`;
+}
+
+/**
+ * A Facebook video or reel, read on the phone the way a link preview reads it: the link's own page
+ * (a share link's holds the caption, the coach's name and the video), the post's page for the coach's
+ * picture and handle, and the post's desktop page for its HD address. Each read fills only what the
+ * ones before it left out (the HD address replaces a smaller one). Nothing is kept but what's returned.
+ */
+export async function readFacebook(link: string): Promise<{ data: FacebookPost | null; line: string }> {
+  const lines: string[] = [];
+  const read = async (url: string, agent: string, what: string) => {
+    try {
+      const page = await fetchPage(url, agent);
+      const data = facebookPageData(page.html, page.url);
+      lines.push(`${what}: ${page.status}, ${kb(page.html)}, ${describeFacebook(data)}`);
+      return { data, url: page.url };
+    } catch (e) {
+      lines.push(`${what}: couldn’t load it (${(e as Error).message})`);
+      return { data: null, url };
+    }
+  };
+  const first = await read(link, SAFARI, 'its page');
+  let data = first.data;
+  // A share link's page has no coach picture: the post's own page does.
+  const post = data?.url && data.url !== link ? data.url : null;
+  let at = first.url;
+  if (post && (!data?.avatar || !data.handle)) {
+    const second = await read(post, SAFARI, 'the post’s page');
+    data = moreFacebook(data, second.data);
+    at = second.url;
+  }
+  // The desktop page of the video (facebook.com/{coach}/videos/{id}) names its HD address.
+  const videos = /facebook\.com\/[A-Za-z0-9.]+\/videos\/\d+/i.test(at) ? at : null;
+  if (videos && data?.video && !/_720p|_1080p/.test(data.video)) {
+    const hd = (await read(videos, DESKTOP_CHROME, 'its desktop page')).data;
+    if (hd?.video && /_720p|_1080p/.test(hd.video)) data = { ...moreFacebook(data, hd)!, video: hd.video };
+  }
+  return { data, line: lines.join('; ') };
 }
 
 /** "title, description 412 characters, coach picture, a cover, 16 s, by @coachsam" */

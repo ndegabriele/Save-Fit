@@ -7,8 +7,8 @@ import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
 import { StreamPlayer, type StreamPlayerHandle } from '@/components/workout/stream-player';
 import { postFromTexts } from '@/lib/post-data';
-import { OLD_SAFARI, readInstagramEmbed } from '@/lib/post-info';
-import { instagramCode, instagramPageUrl, streamSource, type StreamMessage } from '@/lib/stream';
+import { OLD_SAFARI, readFacebook, readInstagramEmbed } from '@/lib/post-info';
+import { instagramCode, instagramPageUrl, postPlatform, streamSource, type StreamMessage } from '@/lib/stream';
 import { shortPost, streamLog, useResolverHost, useStreamAddresses, useStreamFinding } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 
@@ -55,8 +55,10 @@ function Finder({ post, asking, carousel, tries }: { post: string; asking: boole
   const insets = useSafeAreaInsets();
   const code = instagramCode(post);
   const embedFirst = !!code && tries === 1 && !asking;
+  // A Facebook post's pages name its video's address when the phone reads them: no page needs to load.
+  const facebookFirst = !code && postPlatform(post) === 'facebook' && tries === 1 && !asking;
   /** The phone's read of the embed page came back with no video: now a page loads. */
-  const [loadPage, setLoadPage] = useState(!embedFirst);
+  const [loadPage, setLoadPage] = useState(!embedFirst && !facebookFirst);
   const source = useMemo(() => {
     const s = streamSource(post);
     // Before the last try, Instagram's embed page plays the video: no "Continue on web", no login form.
@@ -110,6 +112,17 @@ function Finder({ post, asking, carousel, tries }: { post: string; asking: boole
       const items = data?.items?.map((i) => (i.kind === 'video' ? (i.video ?? null) : null));
       const video = items ? items.find((a): a is string => !!a) : data?.video;
       if (video) return useStreamAddresses.getState().found(post, video, items);
+      setLoadPage(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!facebookFirst) return;
+    void readFacebook(post).then(({ data, line }) => {
+      if (!live.current) return;
+      streamLog(`${shortPost(post)}: Facebook, read by the phone before loading any page: ${line}`);
+      if (data?.video) return useStreamAddresses.getState().found(post, data.video);
       setLoadPage(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

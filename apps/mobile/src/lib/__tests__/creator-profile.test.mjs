@@ -24,7 +24,8 @@ test('tiktok and youtube use their web profiles, which open the app when install
 });
 
 test('no link without a known site and a real handle', () => {
-  assert.equal(profileLinks('facebook', 'maya'), null);
+  assert.deepEqual(profileLinks('facebook', 'kbmhvadimf'), { app: null, web: 'https://www.facebook.com/kbmhvadimf' });
+  assert.equal(profileLinks('other', 'maya'), null);
   assert.equal(profileLinks(null, 'maya'), null);
   assert.equal(profileLinks('instagram', null), null);
 });
