@@ -5,7 +5,7 @@ import { Platform, useColorScheme, View } from 'react-native';
 import { AccountAvatar, signInText } from '@/components/account/account-row';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
-import { AppleLogo, SignOut, Trash2 } from '@/components/ui/icons';
+import { AppleLogo, RefreshCw, SignOut, Trash2 } from '@/components/ui/icons';
 import { NavRow } from '@/components/ui/nav-row';
 import { Page } from '@/components/ui/page';
 import { Section } from '@/components/ui/section';
@@ -13,6 +13,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { deleteAccount, ensureAccount, signOut, updateName, useAccount } from '@/lib/account';
 import { appleSignInAvailable, signInWithApple } from '@/lib/apple-sign-in';
+import { forgetSync, syncNow, useSyncStatus } from '@/lib/cloud-sync';
 import { resolveTheme } from '@/lib/palettes';
 import { STORE_NAME } from '@/lib/plans';
 import { useStore } from '@/lib/store';
@@ -25,6 +26,7 @@ export default function ProfileScreen() {
   const { toast } = useToast();
   const account = useAccount((s) => s.account);
   const offline = useAccount((s) => s.offline);
+  const sync = useSyncStatus();
   const [name, setName] = useState(account?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'signout' | null>(null);
@@ -56,7 +58,7 @@ export default function ProfileScreen() {
   const signIn = () =>
     void run(async () => {
       const a = await signInWithApple();
-      if (a) toast.show({ variant: 'success', label: 'Signed in', description: a.id === account?.id ? 'Your plan now follows your Apple ID.' : 'Welcome back. Your plan is on this phone now.' });
+      if (a) toast.show({ variant: 'success', label: 'Signed in', description: a.id === account?.id ? 'Your workouts and plan now sync to every device you sign in on.' : 'Welcome back. Your workouts and plan are coming to this device.' });
     }, 'Couldn’t sign in');
 
   return (
@@ -68,7 +70,7 @@ export default function ProfileScreen() {
             <>
               <AppleButton disabled={busy} onPress={signIn} />
               <AppText variant="caption" className="text-center">
-                Optional. Keeps your plan and extra workouts when you change phones.
+                Optional. Keeps your workouts, calendar, history and plan on every phone and iPad you sign in on.
               </AppText>
             </>
           ) : null
@@ -100,14 +102,15 @@ export default function ProfileScreen() {
             {account.signedIn ? (
               <Section title="Sign in">
                 <SettingsList>
-                  <NavRow icon={SignOut} title="Sign out" description="This phone goes back to a free account" onPress={() => setConfirm('signout')} />
+                  <NavRow icon={RefreshCw} title="Sync now" description={syncText(sync)} onPress={() => void syncNow({ retryPictures: true })} />
+                  <NavRow icon={SignOut} title="Sign out" description="This phone stops syncing and goes back to a free account" onPress={() => setConfirm('signout')} />
                 </SettingsList>
               </Section>
             ) : null}
 
             <Section title="Your data">
               <SettingsList>
-                <NavRow icon={Trash2} title="Delete account" description="Removes your account from Save Fit. Workouts on this phone stay." danger onPress={() => setConfirm('delete')} />
+                <NavRow icon={Trash2} title="Delete account" description="Removes your account and synced workouts from Save Fit. Workouts on this phone stay." danger onPress={() => setConfirm('delete')} />
               </SettingsList>
               <AppText variant="caption" className="text-center" selectable>
                 Account {account.id.slice(0, 8)}
@@ -120,13 +123,15 @@ export default function ProfileScreen() {
       <ConfirmDialog
         open={confirm === 'delete'}
         title="Delete your account?"
-        body={`This removes your account, plan details, extra workouts and the videos you uploaded from Save Fit’s server. Your workouts stay on this phone, but ones made from your own videos lose their video.${paid ? ` Deleting doesn’t cancel your subscription: cancel it in ${STORE_NAME} too.` : ''}`}
+        body={`This removes your account, plan details, extra workouts, your synced library and the videos you uploaded from Save Fit’s server. Your workouts stay on this phone (your other devices keep theirs too, but stop syncing), but ones made from your own videos lose their video.${paid ? ` Deleting doesn’t cancel your subscription: cancel it in ${STORE_NAME} too.` : ''}`}
         confirmLabel="Delete account"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
           setConfirm(null);
           void run(async () => {
+            const gone = account?.id;
             await deleteAccount();
+            if (gone) await forgetSync(gone);
             toast.show({ variant: 'default', label: 'Account deleted', description: 'You’re on a fresh free account.' });
           }, 'Couldn’t delete the account');
         }}
@@ -144,6 +149,15 @@ export default function ProfileScreen() {
       />
     </>
   );
+}
+
+/** "Synced just now", "Synced 5 min ago", "Syncing…", or why the last try failed. */
+function syncText(s: { lastSyncedAt: number | null; syncing: boolean; error: string | null }): string {
+  if (s.syncing) return 'Syncing your workouts…';
+  if (s.error) return `Couldn’t sync: ${s.error}`;
+  if (!s.lastSyncedAt) return 'Your workouts sync to every device you sign in on';
+  const min = Math.floor((Date.now() - s.lastSyncedAt) / 60_000);
+  return min < 1 ? 'Synced just now' : min < 60 ? `Synced ${min} min ago` : `Synced at ${new Date(s.lastSyncedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /**

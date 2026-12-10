@@ -82,7 +82,7 @@ export async function deleteSubscriber(appUserId: string): Promise<boolean> {
 export async function syncAccount(a: Account): Promise<boolean> {
   if (!SECRET) return false;
   applySubscriber(a, await fetchSubscriber(a.id));
-  await save();
+  await save(a);
   return true;
 }
 
@@ -119,7 +119,7 @@ export async function handleWebhook(event: WebhookEvent, now = Date.now()): Prom
     // plan until it lapses. Set REVENUECAT_SECRET_KEY in production.
     if (event.type === 'TRANSFER') {
       if (event.transferred_from?.includes(id) && a.planSource !== 'dev') setPlan(a, 'free', null, now);
-      await save();
+      await save(a);
       continue;
     }
     switch (event.type) {
@@ -142,7 +142,7 @@ export async function handleWebhook(event: WebhookEvent, now = Date.now()): Prom
         break;
       }
     }
-    await save();
+    await save(a);
   }
   return touched;
 }

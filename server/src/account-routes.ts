@@ -18,6 +18,7 @@ import { exchangeAppleCode, revokeAppleToken, verifyAppleToken } from './apple.t
 import { clientIp, registerLimit } from './guard.ts';
 import { deleteJobsOf, moveJobsTo } from './jobs.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
+import { deleteLibrary } from './sync.ts';
 import { deleteSubscriber, handleWebhook, revenueCatConfigured, syncAccount, webhookAuthorized } from './revenuecat.ts';
 
 /** The app sends its session token in this header with every request. */
@@ -82,6 +83,7 @@ export function mountAccountRoutes(app: Hono) {
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
     const removed = await deleteJobsOf(a.id);
+    await deleteLibrary(a.id);
     // Best effort, after the account is already gone, and not awaited: a slow Apple or RevenueCat
     // must never make the app's delete request time out (it would show a failure for a done delete).
     void Promise.all([a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null), deleteSubscriber(a.id)]).then(([revoked, rcDeleted]) =>
@@ -122,7 +124,7 @@ export function mountAccountRoutes(app: Hono) {
     } else {
       return c.json({ error: 'Unknown product.' }, 400);
     }
-    await save();
+    await save(a);
     return c.json({ account: publicAccount(a) });
   });
 

@@ -13,13 +13,14 @@ import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENS
 import { LOCAL_URL } from './local.ts';
 import { AllowanceError, BILLING, charge, publicAccount, refund, type Charge } from './accounts.ts';
 import { currentAccount, mountAccountRoutes, USER_HEADER } from './account-routes.ts';
+import { mountSyncRoutes } from './sync-routes.ts';
 import { mountLegalPages } from './legal.ts';
-import { clientIp, correctionLimit, DOWNLOADS, overDailyCap, requestLimit, REQUIRE_ACCOUNT, takeImport, USER_KEYS } from './guard.ts';
+import { clientIp, correctionLimit, DOWNLOADS, fileLimit, overDailyCap, requestLimit, REQUIRE_ACCOUNT, takeImport, USER_KEYS } from './guard.ts';
 
 const app = new Hono();
 const TOKEN = process.env.APP_TOKEN;
 
-app.use('*', cors({ origin: process.env.CORS_ORIGIN || '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use('*', cors({ origin: process.env.CORS_ORIGIN || '*', allowHeaders: ['Content-Type', 'Authorization', 'X-Anthropic-Key', USER_HEADER], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
 
 app.get('/health', (c) => c.json({ ok: true, engine: ENGINE, userKeys: USER_KEYS }));
 
@@ -28,12 +29,14 @@ mountLegalPages(app);
 
 // Optional shared-secret auth for the API (media stays public so the video player can stream it).
 app.use('/v1/*', async (c, next) => {
-  if (!requestLimit.take(clientIp(c))) return c.json({ error: 'Too many requests. Wait a moment and try again.', code: 'rate_limited' }, 429);
+  const limit = c.req.path.startsWith('/v1/sync/files/') ? fileLimit : requestLimit;
+  if (!limit.take(clientIp(c))) return c.json({ error: 'Too many requests. Wait a moment and try again.', code: 'rate_limited' }, 429);
   if (TOKEN && c.req.header('Authorization') !== `Bearer ${TOKEN}`) return c.json({ error: 'Unauthorized' }, 401);
   await next();
 });
 
 mountAccountRoutes(app);
+mountSyncRoutes(app);
 
 /**
  * Checks an import may start, then takes one conversion from the caller's allowance (or bought credits).
