@@ -96,7 +96,7 @@ test('askLocal explains when llama-server is not running', async () => {
 });
 
 test('recordExample saves workouts only, and loadExamples reads them back', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'savefit-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'wodstash-'));
   const label = expandPlan(mini, { uploader: null, handle: null });
   await recordExample(dir, { input: 'Caption: legs', frames: 12, label, model: 'claude-sonnet-5-5', sourceUrl: null });
   await recordExample(dir, { input: 'Caption: cat', frames: 3, label: { ...label, isWorkout: false }, model: 'claude-sonnet-5-5', sourceUrl: null });

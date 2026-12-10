@@ -1,12 +1,12 @@
 # Accounts, plans and billing
 
-How Save Fit sells conversions (a "conversion" is one video turned into a workout) and how the server enforces the allowance.
+How wodstash sells conversions (a "conversion" is one video turned into a workout) and how the server enforces the allowance.
 
 ## The pieces
 
 | Piece | Where | What it does |
 |---|---|---|
-| Account | `server/src/accounts.ts` | Every install gets an anonymous account on first launch (no sign-in needed). Holds the plan, this period's usage and bought credits. Stored in the server's SQLite database `DATA_DIR/savefit.db` (an old `accounts.json` is moved in on first start and renamed `.migrated`). |
+| Account | `server/src/accounts.ts` | Every install gets an anonymous account on first launch (no sign-in needed). Holds the plan, this period's usage and bought credits. Stored in the server's SQLite database `DATA_DIR/wodstash.db` (an old `accounts.json` is moved in on first start and renamed `.migrated`). |
 | Sign in with Apple (optional) | `server/src/apple.ts`, `apps/mobile/src/lib/apple-sign-in.ts` | Attaches an Apple ID to the account, so the plan and credits follow the person to a new phone. The server checks Apple's token signature itself. |
 | Plans and products | `server/src/plans.ts` (allowances, product ids), `apps/mobile/src/lib/plans.ts` (fallback prices, links) | **Placeholders** until pricing is final. Allowances come from the server, so changing them needs no app update. |
 | Purchases | `apps/mobile/src/lib/purchases.ts` (RevenueCat SDK), `server/src/revenuecat.ts` | RevenueCat handles the App Store and Google Play with one SDK, validates receipts and tells the server what each account owns (webhook + a sync after each purchase). |
@@ -19,10 +19,10 @@ Screens: Settings → account row → **Account** (`src/app/account.tsx`), **Pay
 | Plan | Price | Allowance |
 |---|---|---|
 | Free | — | 1 conversion a week (`FREE_CONVERSIONS`) |
-| Save Fit Plus monthly (`savefit.plus.monthly`) | €4.99 / month | 30 a month (`PLUS_CONVERSIONS`) |
-| Save Fit Plus yearly (`savefit.plus.yearly`) | €24.99 / year, first year €14.99 (introductory offer) | 30 a month, refilled on the purchase day each month |
-| Pack `savefit.credits.10` | €2.99 | +10, never expire |
-| Pack `savefit.credits.25` | €5.99 | +25, never expire |
+| wodstash plus monthly (`wodapp.plus.monthly`) | €4.99 / month | 30 a month (`PLUS_CONVERSIONS`) |
+| wodstash plus yearly (`wodapp.plus.yearly`) | €24.99 / year, first year €14.99 (introductory offer) | 30 a month, refilled on the purchase day each month |
+| Pack `wodapp.credits.10` | €2.99 | +10, never expire |
+| Pack `wodapp.credits.25` | €5.99 | +25, never expire |
 
 Real prices are set in App Store Connect / Play Console; the app shows the store's price in the buyer's currency. The euro amounts in `apps/mobile/src/lib/plans.ts` only show when the store can't be reached.
 
@@ -38,7 +38,7 @@ Real prices are set in App Store Connect / Play Console; the app shows the store
 
 - `EXPO_PUBLIC_REVENUECAT_IOS_KEY` / `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`: RevenueCat public keys (safe to ship). A Test Store key (`test_…`) works before App Store Connect is set up.
 - `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
-- Build flag `SAVEFIT_IOS_SIGNIN=1` adds the Sign in with Apple capability (needs a paid Apple account). `npm run prebuild:ios:store` turns on every paid-account capability (share sheet, Health, Sign in with Apple).
+- Build flag `WODSTASH_IOS_SIGNIN=1` adds the Sign in with Apple capability (needs a paid Apple account). `npm run prebuild:ios:store` turns on every paid-account capability (share sheet, Health, Sign in with Apple).
 
 ## API
 

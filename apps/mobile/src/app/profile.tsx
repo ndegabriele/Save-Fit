@@ -19,7 +19,7 @@ import { STORE_NAME } from '@/lib/plans';
 import { useStore } from '@/lib/store';
 
 /**
- * Profile: who you are on Save Fit (name, Sign in with Apple) and the account itself (sign out, delete).
+ * Profile: who you are on wodstash (name, Sign in with Apple) and the account itself (sign out, delete).
  * The plan lives on its own page (/plan); Terms and Privacy under Settings → About.
  */
 export default function ProfileScreen() {
@@ -78,7 +78,7 @@ export default function ProfileScreen() {
       >
         {!account ? (
           <AppText variant="body" className="text-muted">
-            {offline ? 'Can’t reach the Save Fit server right now. Your workouts are all still here; try again when you’re online.' : 'Setting up your account…'}
+            {offline ? 'Can’t reach the wodstash server right now. Your workouts are all still here; try again when you’re online.' : 'Setting up your account…'}
           </AppText>
         ) : (
           <>
@@ -110,7 +110,7 @@ export default function ProfileScreen() {
 
             <Section title="Your data">
               <SettingsList>
-                <NavRow icon={Trash2} title="Delete account" description="Removes your account and synced workouts from Save Fit. Workouts on this phone stay." danger onPress={() => setConfirm('delete')} />
+                <NavRow icon={Trash2} title="Delete account" description="Removes your account and synced workouts from wodstash. Workouts on this phone stay." danger onPress={() => setConfirm('delete')} />
               </SettingsList>
               <AppText variant="caption" className="text-center" selectable>
                 Account {account.id.slice(0, 8)}
@@ -123,7 +123,7 @@ export default function ProfileScreen() {
       <ConfirmDialog
         open={confirm === 'delete'}
         title="Delete your account?"
-        body={`This removes your account, plan details, extra workouts, your synced library and the videos you uploaded from Save Fit’s server. Your workouts stay on this phone (your other devices keep theirs too, but stop syncing), but ones made from your own videos lose their video.${paid ? ` Deleting doesn’t cancel your subscription: cancel it in ${STORE_NAME} too.` : ''}`}
+        body={`This removes your account, plan details, extra workouts, your synced library and the videos you uploaded from wodstash’s server. Your workouts stay on this phone (your other devices keep theirs too, but stop syncing), but ones made from your own videos lose their video.${paid ? ` Deleting doesn’t cancel your subscription: cancel it in ${STORE_NAME} too.` : ''}`}
         confirmLabel="Delete account"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {

@@ -75,7 +75,7 @@ export default function ImportScreen() {
     // (The server's downloading import lives on in Settings → Dev save workout → Downloads.)
     if (link && !video && !streamsOnPhone(link)) {
       setLinkError(true);
-      return setError('Save Fit works with links from Instagram, TikTok, YouTube and Facebook.');
+      return setError('wodstash works with links from Instagram, TikTok, YouTube and Facebook.');
     }
     if (!canImport(account)) return getMore(account);
     setBusy(true);
@@ -101,7 +101,7 @@ export default function ImportScreen() {
       const message = e instanceof Error ? e.message : 'Could not start the import.';
       setError(
         /fetch failed|could not connect|network request failed|failed to fetch/i.test(message)
-          ? "Can't reach the Save Fit server. Check that it's running and that your phone is on the same Wi-Fi."
+          ? "Can't reach the wodstash server. Check that it's running and that your phone is on the same Wi-Fi."
           : message,
       );
     } finally {

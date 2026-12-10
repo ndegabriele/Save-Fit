@@ -38,7 +38,7 @@ const BATCH = 100;
 const PICTURES_PER_ROUND = 60;
 const SAMPLE_TITLES = new Set(SAMPLE_WORKOUTS.map((w) => w.title).filter((t): t is string => Boolean(t)));
 
-const stateKey = (accountId: string) => `savefit-sync:${accountId}`;
+const stateKey = (accountId: string) => `wodstash-sync:${accountId}`;
 
 async function loadState(accountId: string): Promise<SyncState> {
   const raw = await kv.getItem(stateKey(accountId)).catch(() => null);
@@ -238,7 +238,7 @@ export function syncNow(opts: { retryPictures?: boolean } = {}): Promise<void> {
       } catch (e) {
         const message = e instanceof ApiError || e instanceof Error ? e.message : 'Couldn’t sync';
         useSyncStatus.setState({ error: message });
-        console.warn(`Save Fit sync: ${message}`);
+        console.warn(`wodstash sync: ${message}`);
         return;
       }
     } while (again);

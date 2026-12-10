@@ -46,7 +46,7 @@ export default function PlanScreen() {
     <ActionButton icon={Coins} label="Get more workouts" onPress={() => router.push('/credits')} />
   ) : (
     <>
-      <ActionButton icon={Sparkles} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />
+      <ActionButton icon={Sparkles} label="Upgrade to wodstash plus" onPress={() => router.push('/paywall')} />
       <AppText variant="caption" className="text-center">
         {account.plusAllowance} workouts a month. Cancel any time.
       </AppText>
@@ -57,7 +57,7 @@ export default function PlanScreen() {
     <Page title="Plan" bottom={bottom}>
       {!account ? (
         <AppText variant="body" className="text-muted">
-          {offline ? 'Can’t reach the Save Fit server right now. Your workouts are all still here; try again when you’re online.' : 'Loading your plan…'}
+          {offline ? 'Can’t reach the wodstash server right now. Your workouts are all still here; try again when you’re online.' : 'Loading your plan…'}
         </AppText>
       ) : (
         <>

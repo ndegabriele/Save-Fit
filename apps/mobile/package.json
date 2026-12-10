@@ -1,5 +1,5 @@
 {
-  "name": "save-fit-mobile",
+  "name": "wodstash-mobile",
   "version": "0.1.0",
   "private": true,
   "main": "index.ts",
@@ -9,11 +9,11 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild:ios": "expo prebuild -p ios --clean",
-    "prebuild:ios:dev": "SAVEFIT_IOS_DEBUG=1 expo prebuild -p ios --clean",
-    "prebuild:ios:share": "SAVEFIT_IOS_SHARE=1 expo prebuild -p ios --clean",
-    "prebuild:ios:health": "SAVEFIT_IOS_HEALTH=1 expo prebuild -p ios --clean",
-    "prebuild:ios:full": "SAVEFIT_IOS_SHARE=1 SAVEFIT_IOS_HEALTH=1 SAVEFIT_IOS_SIGNIN=1 expo prebuild -p ios --clean",
-    "prebuild:ios:store": "SAVEFIT_STORE=1 SAVEFIT_IOS_SHARE=1 SAVEFIT_IOS_HEALTH=1 SAVEFIT_IOS_SIGNIN=1 expo prebuild -p ios --clean",
+    "prebuild:ios:dev": "WODSTASH_IOS_DEBUG=1 expo prebuild -p ios --clean",
+    "prebuild:ios:share": "WODSTASH_IOS_SHARE=1 expo prebuild -p ios --clean",
+    "prebuild:ios:health": "WODSTASH_IOS_HEALTH=1 expo prebuild -p ios --clean",
+    "prebuild:ios:full": "WODSTASH_IOS_SHARE=1 WODSTASH_IOS_HEALTH=1 WODSTASH_IOS_SIGNIN=1 expo prebuild -p ios --clean",
+    "prebuild:ios:store": "WODSTASH_STORE=1 WODSTASH_IOS_SHARE=1 WODSTASH_IOS_HEALTH=1 WODSTASH_IOS_SIGNIN=1 expo prebuild -p ios --clean",
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types --no-warnings src/lib/__tests__/*.test.mjs",
     "verify": "expo export --platform android --output-dir dist"

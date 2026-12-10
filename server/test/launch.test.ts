@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 // Each test file runs in its own process: point the data folder at a temporary one before loading the server.
-const dir = await mkdtemp(path.join(tmpdir(), 'savefit-launch-'));
+const dir = await mkdtemp(path.join(tmpdir(), 'wodstash-launch-'));
 process.env.DATA_DIR = dir;
 const { createAccount, getAccount, charge } = await import('../src/accounts.ts');
 const { recoverInterrupted, deleteJobsOf, jobDir } = await import('../src/jobs.ts');
@@ -49,7 +49,7 @@ test('privacy policy and support pages are served for the App Store listing', as
     const res = await app.request(p);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('Content-Type') ?? '', /text\/html/);
-    assert.match(await res.text(), /Save Fit/);
+    assert.match(await res.text(), /wodstash/);
   }
 });
 

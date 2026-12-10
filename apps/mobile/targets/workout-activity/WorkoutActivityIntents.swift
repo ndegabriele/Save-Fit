@@ -8,7 +8,7 @@ import Foundation
 // on-screen button was pressed. In the widget's process the post goes nowhere, which is fine.
 
 enum WorkoutActivityAction {
-  static let notification = Notification.Name("SaveFitWorkoutActivityAction")
+  static let notification = Notification.Name("wodstashWorkoutActivityAction")
 
   static func send(_ action: String) {
     NotificationCenter.default.post(name: notification, object: nil, userInfo: ["action": action])

@@ -119,8 +119,8 @@ test('the helper plays TikTok’s video at the speed our page asks for, and keep
   const f = inFrame('www.tiktok.com', { videos: ['https://v16-webapp-prime.tiktok.com/video/tos/a/'], read: false });
   const [video] = f.tags;
   f.tick();
-  assert.deepEqual(f.toPage.at(-1), { type: 'time', t: 2, d: 30, paused: false, r: 1, 'x-savefit': true });
-  f.say({ 'x-savefit': true, type: 'rate', r: 4 });
+  assert.deepEqual(f.toPage.at(-1), { type: 'time', t: 2, d: 30, paused: false, r: 1, 'x-wodstash': true });
+  f.say({ 'x-wodstash': true, type: 'rate', r: 4 });
   assert.equal(video.playbackRate, 4);
   assert.equal(f.toPage.at(-1).r, 4);
   // TikTok's player sets its own speed back: ours goes back on.
@@ -128,20 +128,20 @@ test('the helper plays TikTok’s video at the speed our page asks for, and keep
   video.fire('ratechange');
   assert.equal(video.playbackRate, 4);
   // Normal speed again: the helper lets TikTok's player be.
-  f.say({ 'x-savefit': true, type: 'rate', r: 1 });
+  f.say({ 'x-wodstash': true, type: 'rate', r: 1 });
   assert.equal(video.playbackRate, 1);
   video.playbackRate = 1.5;
   video.fire('ratechange');
   assert.equal(video.playbackRate, 1.5);
   // Nobody but our page sets its speed.
-  f.say({ 'x-savefit': true, type: 'rate', r: 8 }, {});
+  f.say({ 'x-wodstash': true, type: 'rate', r: 8 }, {});
   f.say({ type: 'rate', r: 8 });
   assert.equal(video.playbackRate, 1.5);
 });
 
 test('the helper does nothing in our own page or in any other site’s frame', () => {
   for (const [host, top] of [
-    ['savefit.app', true],
+    ['wodstash.app', true],
     ['www.tiktok.com', true],
     ['ads.example.com', false],
     ['nottiktok.com', false],
@@ -149,7 +149,7 @@ test('the helper does nothing in our own page or in any other site’s frame', (
     const f = inFrame(host, { top, videos: ['https://cdn.example/a.mp4'] });
     f.lookAll();
     f.tick();
-    f.say({ 'x-savefit': true, type: 'rate', r: 4 });
+    f.say({ 'x-wodstash': true, type: 'rate', r: 4 });
     assert.deepEqual([f.toApp, f.toPage, f.tags[0].playbackRate], [[], [], 1], host);
   }
 });

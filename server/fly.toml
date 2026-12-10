@@ -1,4 +1,4 @@
-# Fly.io settings for the Save Fit server (codename wod). Steps: docs/HOSTING.md.
+# Fly.io settings for the wodstash server (codename wod). Steps: docs/HOSTING.md.
 # Secrets (ANTHROPIC_API_KEY, REVENUECAT_SECRET_KEY, REVENUECAT_WEBHOOK_AUTH) are NOT here:
 # set them with `fly secrets set`, never in this file or the repo.
 app = "wod-api"
@@ -55,6 +55,8 @@ kill_timeout = 120
     timeout = "5s"
 
 [[mounts]]
+  # The volume keeps the name it was created with before the app was called wodstash: Fly volumes
+  # can't be renamed, and a new volume would start empty.
   source = "savefit_data"
   destination = "/data"
   initial_size = "10gb"

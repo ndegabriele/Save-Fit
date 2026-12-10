@@ -109,9 +109,9 @@ export default function CreditsScreen() {
         </View>
 
         {account?.plan === 'free' ? (
-          <Tappable onPress={() => router.replace('/paywall')} accessibilityLabel="See Save Fit Plus">
+          <Tappable onPress={() => router.replace('/paywall')} accessibilityLabel="See wodstash plus">
             <AppText variant="label" className="text-center text-violet">
-              Save often? Save Fit Plus gives you {account.plusAllowance} a month
+              Save often? wodstash plus gives you {account.plusAllowance} a month
             </AppText>
           </Tappable>
         ) : null}

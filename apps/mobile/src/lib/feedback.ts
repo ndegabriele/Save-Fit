@@ -292,7 +292,7 @@ export const countdown = {
  * the way interval-timer apps work. It's silent and mixes with other apps, so it never changes their sound.
  */
 let silence: AudioPlayer | null = null;
-/** The Save Fit build's own native silent loop (modules/workout-activity); missing in Expo Go. */
+/** The wodstash build's own native silent loop (modules/workout-activity); missing in Expo Go. */
 const nativeLoop =
   Platform.OS === 'ios' ? requireOptionalNativeModule<NativeModule & { setKeepAlive?: (on: boolean) => Promise<void> }>('WorkoutActivity') : null;
 export const keepAlive = {

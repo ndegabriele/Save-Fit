@@ -9,10 +9,10 @@ import { Platform } from 'react-native';
  */
 
 export const PRODUCTS = {
-  yearly: 'savefit.plus.yearly',
-  monthly: 'savefit.plus.monthly',
-  credits10: 'savefit.credits.10',
-  credits25: 'savefit.credits.25',
+  yearly: 'wodapp.plus.yearly',
+  monthly: 'wodapp.plus.monthly',
+  credits10: 'wodapp.credits.10',
+  credits25: 'wodapp.credits.25',
 } as const;
 
 export type ProductId = (typeof PRODUCTS)[keyof typeof PRODUCTS];

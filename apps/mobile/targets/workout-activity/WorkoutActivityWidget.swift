@@ -143,7 +143,7 @@ private struct BottomBar: View {
 
 // MARK: - Pieces
 
-/// The still from the coach's clip, or the Save Fit logo when there isn't one.
+/// The still from the coach's clip, or the wodstash logo when there isn't one.
 private struct Thumb: View {
   let state: State
   let size: CGFloat
@@ -156,7 +156,7 @@ private struct Thumb: View {
           .resizable()
           .aspectRatio(contentMode: .fill)
       } else {
-        // No still yet (no clip, still loading, or dropped for size): the Save Fit logo tile.
+        // No still yet (no clip, still loading, or dropped for size): the wodstash logo tile.
         // The arrow is transparent around it, so it sits on the same tinted tile as before.
         ZStack {
           state.tint.opacity(0.18)

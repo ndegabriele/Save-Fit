@@ -1,5 +1,5 @@
 /**
- * Save Fit's icon set: Phosphor, exported under the names the app already uses.
+ * wodstash's icon set: Phosphor, exported under the names the app already uses.
  * Every icon goes through <Icon>, which draws it filled; only the few in LINE_ICONS use "bold".
  */
 import type { Icon as PhosphorIcon } from 'phosphor-react-native';

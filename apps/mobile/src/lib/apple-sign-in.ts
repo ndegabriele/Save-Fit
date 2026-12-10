@@ -5,7 +5,7 @@ import { carryPurchasesTo, identify } from './purchases';
 
 /**
  * (Shown on web too, for the design preview.) Sign in with Apple needs a paid Apple developer account (the capability can't be signed with a free
- * Apple ID), so it's only in builds made with SAVEFIT_IOS_SIGNIN=1 (see app.config.ts).
+ * Apple ID), so it's only in builds made with WODSTASH_IOS_SIGNIN=1 (see app.config.ts).
  */
 export const appleSignInAvailable = () => Platform.OS !== 'android' && Boolean(Constants.expoConfig?.extra?.appleSignIn);
 

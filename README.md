@@ -1,8 +1,8 @@
-# Save Fit
+# wodstash
 
 Save workouts from Instagram, TikTok and YouTube Shorts and turn them into structured, playable workouts.
 
-Share a reel to Save Fit → the server downloads it, samples frames, reads the caption → Claude writes a structured workout (parts, exercises, sets, reps, timings, three short how-to steps, form cues, one mistake to avoid, equipment) → it lands in your library with the coach's name and thumbnail. Press play and the player runs it: timed moves count down after a get-ready countdown and move on by themselves, rep moves show the count and wait for you to tap **Done**.
+Share a reel to wodstash → the server downloads it, samples frames, reads the caption → Claude writes a structured workout (parts, exercises, sets, reps, timings, three short how-to steps, form cues, one mistake to avoid, equipment) → it lands in your library with the coach's name and thumbnail. Press play and the player runs it: timed moves count down after a get-ready countdown and move on by themselves, rep moves show the count and wait for you to tap **Done**.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ Share a reel to Save Fit → the server downloads it, samples frames, reads the 
 
 ## Features
 
-- **Share sheet import** (Android and iOS): share a post to Save Fit and it starts converting right away. You can also paste a link, or paste/write the workout text.
+- **Share sheet import** (Android and iOS): share a post to wodstash and it starts converting right away. You can also paste a link, or paste/write the workout text.
 - **Library** of pastel workout cards: title, coach, thumbnail, big minutes number, filter by type.
 - **Workout detail**: duration, exercise count, equipment, target muscles, parts (warm-up / circuit / cool-down) with rounds, and a short how-to card per exercise (three steps, what to focus on, what to avoid). "Worth a quick check" lists anything the AI had to guess.
 - **Player**: always dark, big buttons (104 pt main button, 72 pt prev/next), countdown ring, rep counter, rest screens with +15 s / skip, beeps for the last 3 seconds, haptics, keeps the screen awake, loops the coach's video clip for the current move, celebration at the end.
@@ -32,7 +32,7 @@ npm install
 npm run dev               # http://0.0.0.0:8787
 ```
 
-Or with Docker: `docker build -t save-fit-server server && docker run -p 8787:8787 -v savefit:/data save-fit-server`.
+Or with Docker: `docker build -t wodstash-server server && docker run -p 8787:8787 -v wodstash:/data wodstash-server`.
 
 No API key goes on the server. **Temporary:** each user adds their own Claude API key in the app under **Settings → AI account**. The key is kept in the phone's secure storage (Keychain / Keystore) and sent with each import as the `X-Anthropic-Key` header. The server holds it in memory only for that import, and never writes it to disk or logs it. Setting `ANTHROPIC_API_KEY` in `server/.env` is still supported as a shared fallback.
 
@@ -61,7 +61,7 @@ eas build --profile development --platform android   # installable APK, no Play 
 npx expo start --dev-client
 ```
 
-Then share any reel/TikTok → **Save Fit**. iOS builds need an Apple Developer account (the share extension needs an App Group); the config is already in `app.config.ts`.
+Then share any reel/TikTok → **wodstash**. iOS builds need an Apple Developer account (the share extension needs an App Group); the config is already in `app.config.ts`.
 
 ## Checks
 

@@ -55,7 +55,7 @@ export async function retryImport(workoutId: string): Promise<void> {
   // A streamed post has to be read on the phone again (the server never fetches it).
   if (w.source?.streamed) {
     if (w.source.url) retryStreamImport(workoutId);
-    else useStore.getState().failImport(workoutId, 'This post can’t be read again. Share it to Save Fit once more.');
+    else useStore.getState().failImport(workoutId, 'This post can’t be read again. Share it to wodstash once more.');
     return;
   }
   try {
@@ -102,7 +102,7 @@ export function ImportRunner() {
                 completeImport(w.id, job.workout);
               } catch {
                 // A malformed result would otherwise be fetched (and fail) forever.
-                failImport(w.id, 'The workout came back in a shape Save Fit can’t read. Try again.');
+                failImport(w.id, 'The workout came back in a shape wodstash can’t read. Try again.');
                 dropHeldStills(w.id);
                 return;
               }

@@ -1,7 +1,7 @@
 // Pressing Run in Xcode installs a Release build by default: the JavaScript is bundled into the
 // app, so it opens straight away like a normal app (no "Finding dev servers" screen, no Metro on
 // the Mac, much faster to launch and run). For development with live reload, prebuild with
-// SAVEFIT_IOS_DEBUG=1 (npm run prebuild:ios:dev) and start Metro with npm run start:dev.
+// WODSTASH_IOS_DEBUG=1 (npm run prebuild:ios:dev) and start Metro with npm run start:dev.
 //
 // Run also launches the app WITHOUT Xcode's debugger ("Debug executable" off). With the debugger
 // attached, iOS runs the app much slower: launch drags, the workout timer stalls and its sounds
@@ -12,7 +12,7 @@ const path = require('path');
 const { withFinalizedMod } = require('expo/config-plugins');
 
 module.exports = function withReleaseScheme(config) {
-  if (process.env.SAVEFIT_IOS_DEBUG === '1') return config;
+  if (process.env.WODSTASH_IOS_DEBUG === '1') return config;
   return withFinalizedMod(config, [
     'ios',
     async (cfg) => {

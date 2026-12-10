@@ -48,7 +48,7 @@ export async function identify(accountId: string): Promise<void> {
     configuredFor = accountId;
     markConfigured();
   } catch (e) {
-    console.warn('Save Fit: RevenueCat setup failed', e);
+    console.warn('wodstash: RevenueCat setup failed', e);
   }
 }
 
@@ -99,7 +99,7 @@ export async function loadPrices(): Promise<Record<ProductId, Price>> {
       };
     }
   } catch (e) {
-    console.warn('Save Fit: store prices unavailable', e);
+    console.warn('wodstash: store prices unavailable', e);
   }
   return out;
 }
@@ -185,7 +185,7 @@ export async function carryPurchasesTo(accountId: string): Promise<void> {
   const P = sdk();
   if (!P) return;
   await identify(accountId);
-  await P.syncPurchases().catch((e) => console.warn('Save Fit: purchase sync after sign-in failed', e));
+  await P.syncPurchases().catch((e) => console.warn('wodstash: purchase sync after sign-in failed', e));
 }
 
 /** Restore purchases: asks the store for everything this Apple ID / Google account bought. */

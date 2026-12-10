@@ -246,7 +246,7 @@ export default function Library() {
           <EmptyState
             icon={Link2}
             title="Save your first workout"
-            body="Share a reel or TikTok to Save Fit, or paste its link. We’ll turn it into a step-by-step workout with timers."
+            body="Share a reel or TikTok to wodstash, or paste its link. We’ll turn it into a step-by-step workout with timers."
           />
           )
         }
