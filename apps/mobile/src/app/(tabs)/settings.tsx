@@ -178,9 +178,9 @@ function AudioControl({
   return (
     <View>
       <SwitchRow icon={icon} title={title} value={enabled} onChange={onEnabled} />
-      {enabled && children ? <View className="pb-3 pl-[58px] pr-4">{children}</View> : null}
+      {enabled && children ? <View className="px-4 pb-3">{children}</View> : null}
       {enabled ? (
-        <View className="flex-row items-center gap-3 pb-4 pl-[58px] pr-4">
+        <View className="flex-row items-center gap-3 px-4 pb-4">
           <Slider
             className="flex-1"
             value={draft}
