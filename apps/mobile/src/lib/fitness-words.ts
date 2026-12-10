@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-import { useReelStep } from './reel-clock';
 
 /**
  * Fun fitness words that roll by while a workout is being prepared, on the Preparing screen and on
@@ -83,16 +81,4 @@ export function fitnessWords(): () => string {
     }
     return order[i++]!;
   };
-}
-
-/** The current word, changing on every beat of the equipment reel while `active`. */
-export function useFitnessWord(active = true): string {
-  // Both run as initialisers: the first makes this caller's word supply, the second takes its first word.
-  const [next] = useState(fitnessWords);
-  const [word, setWord] = useState(next);
-  const step = useReelStep(active);
-  useEffect(() => {
-    if (step > 0) setWord(next());
-  }, [step, next]);
-  return word;
 }
