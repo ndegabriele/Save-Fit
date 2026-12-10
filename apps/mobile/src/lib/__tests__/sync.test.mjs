@@ -91,3 +91,23 @@ test('kept pictures are found on covers, coaches and stills; fingerprints follow
   assert.equal(fingerprint({ a: 1 }), fingerprint({ a: 1 }));
   assert.notEqual(fingerprint({ a: 1 }), fingerprint({ a: 2 }));
 });
+
+test('a change made offline keeps the time it was first seen across failed rounds, and is cleared once synced', async () => {
+  const { settledDirty } = await import('../sync-core.ts');
+  let state = settle(lib([wk('a')]), emptyState());
+  const edited = lib([wk('a', { title: 'Offline edit' })]);
+  const first = localChanges(edited, state, 100);
+  assert.equal(first.changes[0].modifiedAt, 100);
+  state = { ...state, dirty: first.dirty };
+  // The request failed; an hour later it's tried again with the same edit.
+  const retry = localChanges(edited, state, 3_600_100);
+  assert.equal(retry.changes[0].modifiedAt, 100);
+  // Edited again: the newer edit gets the newer time.
+  const again = localChanges(lib([wk('a', { title: 'Second' })]), { ...state, dirty: retry.dirty }, 5000);
+  assert.equal(again.changes[0].modifiedAt, 5000);
+  // Deletes too.
+  const del = localChanges(lib([]), state, 200);
+  assert.equal(localChanges(lib([]), { ...state, dirty: del.dirty }, 9999).changes[0].modifiedAt, 200);
+  // Synced: nothing left waiting.
+  assert.deepEqual(settledDirty(retry.dirty, retry.hashes), {});
+});

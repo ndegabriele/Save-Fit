@@ -35,9 +35,23 @@ export interface SyncState {
   uploaded: string[];
   /** The first sync with this account has finished (its library and the phone's were merged). */
   merged: boolean;
+  /**
+   * Changes not on the server yet: their fingerprint (GONE for a delete) and when the phone first saw
+   * them. A change made offline keeps that time, so it doesn't beat a later change made on another phone.
+   */
+  dirty?: Record<string, [string, number]>;
 }
 
-export const emptyState = (): SyncState => ({ cursor: 0, hashes: {}, uploaded: [], merged: false });
+export const GONE = '-';
+
+export const emptyState = (): SyncState => ({ cursor: 0, hashes: {}, uploaded: [], merged: false, dirty: {} });
+
+/** Drops the waiting changes that the server now has (or that were overtaken). */
+export function settledDirty(dirty: SyncState['dirty'], hashes: Record<string, string>): Record<string, [string, number]> {
+  const out: Record<string, [string, number]> = {};
+  for (const [k, v] of Object.entries(dirty ?? {})) if (v[0] !== (hashes[k] ?? GONE)) out[k] = v;
+  return out;
+}
 
 export const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 
@@ -93,16 +107,28 @@ const split = (key: string): [Kind, string] => {
 };
 
 /** What changed on this phone since the last sync: edits, new records and deletes. */
-export function localChanges(lib: Library, state: SyncState, now: number): { changes: Change[]; hashes: Record<string, string> } {
+export function localChanges(
+  lib: Library,
+  state: SyncState,
+  now: number,
+): { changes: Change[]; hashes: Record<string, string>; dirty: Record<string, [string, number]> } {
   const { records, held } = recordsOf(lib);
   const changes: Change[] = [];
   const hashes: Record<string, string> = {};
+  const dirty: Record<string, [string, number]> = {};
+  /** When this version was first seen (kept across failed rounds). */
+  const since = (key: string, h: string) => {
+    const seen = state.dirty?.[key];
+    const at = seen && seen[0] === h ? seen[1] : now;
+    dirty[key] = [h, at];
+    return at;
+  };
   for (const [key, data] of records) {
     const h = fingerprint(data);
     hashes[key] = h;
     if (state.hashes[key] !== h) {
       const [kind, id] = split(key);
-      changes.push({ kind, id, data, modifiedAt: now });
+      changes.push({ kind, id, data, modifiedAt: since(key, h) });
     }
   }
   for (const key of Object.keys(state.hashes)) {
@@ -113,9 +139,9 @@ export function localChanges(lib: Library, state: SyncState, now: number): { cha
       continue;
     }
     const [kind, id] = split(key);
-    changes.push({ kind, id, data: null, modifiedAt: now });
+    changes.push({ kind, id, data: null, modifiedAt: since(key, GONE) });
   }
-  return { changes, hashes };
+  return { changes, hashes, dirty };
 }
 
 /** Newest first by a time, keeping the phone's order otherwise. */

@@ -10,7 +10,7 @@ import { SAMPLE_WORKOUTS } from './samples';
 import { flushStorage } from './persist';
 import { loadSession } from './session';
 import { useStore } from './store';
-import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, type Change, type Library, type SyncState } from './sync-core';
+import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, settledDirty, type Change, type Library, type SyncState } from './sync-core';
 
 /**
  * Cloud sync: a signed-in account's workouts (with favourites, edits and trims), calendar plans and
@@ -174,6 +174,9 @@ async function round(): Promise<void> {
     if (!initial) {
       await uploadPictures(state);
       const local = localChanges(libraryOf(), state, Date.now());
+      // Remember when each waiting change was first seen before trying to send it (offline, this round fails).
+      state = { ...state, dirty: local.dirty };
+      await saveState(account.id, state);
       changes = local.changes.slice(0, BATCH);
       pending = local.changes.length - changes.length;
       expected = { ...state.hashes };
@@ -201,7 +204,7 @@ async function round(): Promise<void> {
     const still = new Set(applied.lib.workouts.flatMap(keptPictures));
     for (const w of applied.removed) for (const p of keptPictures(w)) if (!still.has(p)) dropFile(p);
 
-    state = { ...state, cursor: res.cursor, hashes: applied.hashes };
+    state = { ...state, cursor: res.cursor, hashes: applied.hashes, dirty: settledDirty(state.dirty, applied.hashes) };
     if (initial && !res.more) state.merged = true;
     await saveState(account.id, state);
 
