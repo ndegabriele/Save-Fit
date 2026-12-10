@@ -1,0 +1,88 @@
+import { useRouter } from 'expo-router';
+import { ListGroup, useToast } from 'heroui-native';
+import { useEffect, useState } from 'react';
+import { PlanCard } from '@/components/account/plan-card';
+import { ActionButton } from '@/components/ui/action-button';
+import { Coins, RotateCcw, Settings2, Sparkles } from '@/components/ui/icons';
+import { NavRow } from '@/components/ui/nav-row';
+import { Page } from '@/components/ui/page';
+import { Section } from '@/components/ui/section';
+import { AppText } from '@/components/ui/text';
+import { ensureAccount, useAccount } from '@/lib/account';
+import { STORE_NAME } from '@/lib/plans';
+import { manageSubscription, restore } from '@/lib/purchases';
+
+/**
+ * Plan: what you're on, what's left, and everything you can buy or manage.
+ * The main action is pinned to the bottom: Upgrade on the free plan, Get more workouts on Plus.
+ */
+export default function PlanScreen() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const account = useAccount((s) => s.account);
+  const offline = useAccount((s) => s.offline);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void ensureAccount();
+  }, []);
+
+  const paid = Boolean(account && account.plan !== 'free');
+
+  const restorePurchases = async () => {
+    setBusy(true);
+    try {
+      const a = await restore();
+      toast.show({ variant: 'success', label: 'Purchases checked', description: a.plan !== 'free' ? `You’re on ${a.planName}.` : 'No subscription found. Packs you bought are in your total.' });
+    } catch (e) {
+      toast.show({ variant: 'danger', label: 'Couldn’t restore', description: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const bottom = !account ? null : paid ? (
+    <ActionButton icon={Coins} label="Get more workouts" onPress={() => router.push('/credits')} />
+  ) : (
+    <>
+      <ActionButton icon={Sparkles} label="Upgrade to Save Fit Plus" onPress={() => router.push('/paywall')} />
+      <AppText variant="caption" className="text-center">
+        {account.plusAllowance} workouts a month. Cancel any time.
+      </AppText>
+    </>
+  );
+
+  return (
+    <Page title="Plan" bottom={bottom}>
+      {!account ? (
+        <AppText variant="body" className="text-muted">
+          {offline ? 'Can’t reach the Save Fit server right now. Your workouts are all still here; try again when you’re online.' : 'Loading your plan…'}
+        </AppText>
+      ) : (
+        <>
+          <PlanCard account={account} />
+          {paid && account.willRenew === false ? (
+            <AppText variant="caption" className="-mt-4">
+              Your subscription won’t renew. It keeps working until the date above, then you’re back on the free plan.
+            </AppText>
+          ) : null}
+
+          {paid ? null : (
+            <Section title="Extra workouts">
+              <ListGroup>
+                <NavRow icon={Coins} title="Get more workouts" description="One-off packs that never expire" onPress={() => router.push('/credits')} />
+              </ListGroup>
+            </Section>
+          )}
+
+          <Section title="Purchases">
+            <ListGroup>
+              {paid ? <NavRow icon={Settings2} title="Manage subscription" description={`Change plan or cancel in ${STORE_NAME}`} external onPress={() => void manageSubscription()} /> : null}
+              <NavRow icon={RotateCcw} title={busy ? 'Checking…' : 'Restore purchases'} description="Bought on another phone?" onPress={() => !busy && void restorePurchases()} />
+            </ListGroup>
+          </Section>
+        </>
+      )}
+    </Page>
+  );
+}

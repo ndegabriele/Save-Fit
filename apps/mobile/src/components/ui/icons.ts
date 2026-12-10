@@ -78,6 +78,7 @@ export {
   UserCircle,
   CalendarCheck,
   CalendarPlus,
+  Code,
   // Intro slides: the social apps people save from (Phosphor's simplified marks, drawn in our ink).
   InstagramLogo as Instagram,
   TiktokLogo as TikTok,

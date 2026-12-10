@@ -76,7 +76,8 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | The person's plan and what's left (Account, Get more workouts): plan name, big remaining number, bar, refill date, extra credits; lime tile when paid | `PlanCard` |
 | One thing to buy, picked like a radio (paywall plans, packs): title, detail, price (+ struck-through regular price), note, lime badge | `PriceOption` |
 | Restore purchases · Terms · Privacy under every buy button | `LegalLinks` |
-| The account at the top of Settings, and the person's lime initials | `AccountRow` + `AccountAvatar` |
+| The account at the top of Settings (opens Profile), and the person's lime initials | `AccountRow` + `AccountAvatar` |
+| A page pushed from Settings (Profile, Plan, Developer): back button, hero title, sections, main action pinned in a `BottomBar` | `Page` |
 | iPad: a screen's content in one centred column (680 pt max) so rows and buttons don't run edge to edge; adds nothing on a phone | `Column` (built into `Screen`; `wide` opts out), widths from `src/lib/layout.ts` |
 
 ## iPad (`src/lib/layout.ts`)
@@ -109,3 +110,15 @@ Following Emil Kowalski's design-engineering skills:
 ## Colour themes
 
 Four palettes, each with a light and a dark variant: Save Fit (default), Bone, Mouse grey and Obsidian (dark in both: a lifted "dim" and a near-black). They are Uniwind themes in `apps/mobile/global.css`, registered in `metro.config.js` and resolved in `src/lib/palettes.ts`. Neutrals, the secondary colour (`--violet`) and the six category colours (`--cat-*`, fill + ink) change between palettes; the lime accent and status colours are shared. Don't use `dark:` classes: they only match the default dark theme. Use a token instead (for example `bg-veil`).
+
+## Settings, Profile, Plan and Developer
+
+Each job has its own page, so nothing about money or the account sits among the app's preferences:
+
+- **Settings** (tab): `AccountRow` → Profile, a Plan row (plan + what's left) → Plan, and an Upgrade row on the free plan → paywall. Then the app's preferences (During workouts, Appearance, Privacy), Help, About (Terms, Privacy policy), and Developer.
+- **Profile** (`/profile`): avatar, name, sign-in state; Sign out when signed in; Delete account. Sign in with Apple is the pinned main action when the person isn't signed in.
+- **Plan** (`/plan`): `PlanCard`, packs, Manage subscription, Restore purchases. Pinned main action: Upgrade (free) or Get more workouts (Plus).
+- **Paywall** (`/paywall`) and **Get more workouts** (`/credits`) stay modals with the buy button pinned in a `BottomBar` over `LegalLinks`.
+- **Developer** (`/developer`): Dev save workout, sample workouts, server address, Claude key. Hidden in store builds (`isStoreBuild`), never behind `__DEV__` alone, because Release builds from Xcode still need it.
+
+Every main call to action on these pages sits in a `BottomBar`, never in the scrolling content.

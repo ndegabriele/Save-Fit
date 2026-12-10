@@ -116,7 +116,9 @@ export default function RootLayout() {
             <Stack.Screen name="import" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="record" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="merge" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="account" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="profile" />
+            <Stack.Screen name="plan" />
+            <Stack.Screen name="developer" />
             <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="credits" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="stream-test" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
