@@ -30,7 +30,7 @@ export function signInText(account: Account): string {
   return account.email ? `Signed in with Apple · ${account.email}` : 'Signed in with Apple';
 }
 
-/** Top of Settings: who you are and how you're signed in; opens Profile. */
+/** Top of Settings, first row of its list: who you are and how you're signed in; opens Profile. */
 export function AccountRow() {
   const router = useRouter();
   const account = useAccount((s) => s.account);
@@ -38,7 +38,7 @@ export function AccountRow() {
   const subtitle = account ? signInText(account) : offline ? 'Can’t reach the server right now' : 'Setting up…';
   return (
     <Tappable onPress={() => router.push('/profile')} accessibilityLabel="Profile">
-      <View className="flex-row items-center gap-4 rounded-[22px] bg-surface p-4 shadow-surface">
+      <View className="flex-row items-center gap-4 pb-4">
         <AccountAvatar account={account} />
         <View className="min-w-0 flex-1 gap-1">
           <AppText variant="headline" numberOfLines={1}>

@@ -1,4 +1,5 @@
-import { Input, Label, ListGroup, TextField, useToast } from 'heroui-native';
+import { SettingsList } from '@/components/ui/settings-list';
+import { Input, Label, TextField, useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { Platform, useColorScheme, View } from 'react-native';
 import { AccountAvatar, signInText } from '@/components/account/account-row';
@@ -98,16 +99,16 @@ export default function ProfileScreen() {
 
             {account.signedIn ? (
               <Section title="Sign in">
-                <ListGroup>
+                <SettingsList>
                   <NavRow icon={SignOut} title="Sign out" description="This phone goes back to a free account" onPress={() => setConfirm('signout')} />
-                </ListGroup>
+                </SettingsList>
               </Section>
             ) : null}
 
             <Section title="Your data">
-              <ListGroup>
+              <SettingsList>
                 <NavRow icon={Trash2} title="Delete account" description="Removes your account from Save Fit. Workouts on this phone stay." danger onPress={() => setConfirm('delete')} />
-              </ListGroup>
+              </SettingsList>
               <AppText variant="caption" className="text-center" selectable>
                 Account {account.id.slice(0, 8)}
               </AppText>

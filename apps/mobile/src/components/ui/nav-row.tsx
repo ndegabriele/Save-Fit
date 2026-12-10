@@ -11,7 +11,7 @@ import type { AppIcon } from './icons';
  */
 export function NavRow({ icon, title, description, onPress, external, danger }: { icon: AppIcon; title: string; description?: string; onPress: () => void; external?: boolean; danger?: boolean }) {
   return (
-    <ListGroup.Item onPress={onPress} accessibilityRole={external ? 'link' : 'button'}>
+    <ListGroup.Item className="px-0 py-4" onPress={onPress} accessibilityRole={external ? 'link' : 'button'}>
       <ListGroup.ItemContent>
         <View className="flex-row items-center gap-2">
           <Icon icon={icon} size={20} color={danger ? 'danger' : 'foreground'} />

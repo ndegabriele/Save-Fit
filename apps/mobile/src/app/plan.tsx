@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { ListGroup, useToast } from 'heroui-native';
+import { SettingsList } from '@/components/ui/settings-list';
+import { useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { PlanCard } from '@/components/account/plan-card';
 import { ActionButton } from '@/components/ui/action-button';
@@ -69,17 +70,17 @@ export default function PlanScreen() {
 
           {paid ? null : (
             <Section title="Extra workouts">
-              <ListGroup>
+              <SettingsList>
                 <NavRow icon={Coins} title="Get more workouts" description="One-off packs that never expire" onPress={() => router.push('/credits')} />
-              </ListGroup>
+              </SettingsList>
             </Section>
           )}
 
           <Section title="Purchases">
-            <ListGroup>
+            <SettingsList>
               {paid ? <NavRow icon={Settings2} title="Manage subscription" description={`Change plan or cancel in ${STORE_NAME}`} external onPress={() => void manageSubscription()} /> : null}
               <NavRow icon={RotateCcw} title={busy ? 'Checking…' : 'Restore purchases'} description="Bought on another phone?" onPress={() => !busy && void restorePurchases()} />
-            </ListGroup>
+            </SettingsList>
           </Section>
         </>
       )}

@@ -59,6 +59,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A full-width row that opens a sheet of tips (Coach tips, Worth a quick check, Save a workout tips), and the dotted list inside it | `InfoButton` + `BulletList` |
 | Small-caps heading over a group | `Section` |
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
+| A group of settings rows: plain list on the page, hairline between rows, no card (Nick: a card per setting looks busy) | `SettingsList` |
 | Settings row with a switch | `SwitchRow` |
 | Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
 | A workout in a list (Home list view, Merge): 64 px picture, two-line title, type · min · coach, 44 px control | `WorkoutListTile` (plain surface on Home, category colour in Merge) |
@@ -121,4 +122,4 @@ Each job has its own page, so nothing about money or the account sits among the 
 - **Paywall** (`/paywall`) and **Get more workouts** (`/credits`) stay modals with the buy button pinned in a `BottomBar` over `LegalLinks`.
 - **Developer** (`/developer`): Dev save workout, sample workouts, server address, Claude key. Hidden in store builds (`isStoreBuild`), never behind `__DEV__` alone, because Release builds from Xcode still need it.
 
-Every main call to action on these pages sits in a `BottomBar`, never in the scrolling content.
+Every main call to action on these pages sits in a `BottomBar`, never in the scrolling content. Settings rows are flat `SettingsList` rows, not cards; cards are kept for content (PlanCard, theme previews, the temporary Claude key warning).

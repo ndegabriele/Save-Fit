@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { cn, ListGroup, Slider, Tabs } from 'heroui-native';
+import { SettingsList } from '@/components/ui/settings-list';
+import { cn, Slider, Tabs } from 'heroui-native';
 import { Check, Code, Coins, FileText, Heart, Lock, Play, Microphone, Moon, Palette, ShieldCheck, Sparkles, Timer, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
@@ -44,69 +45,67 @@ export default function SettingsScreen() {
       <ScrollView contentContainerClassName="gap-8 px-5 pb-36 pt-4">
         <AppText variant="hero">Settings</AppText>
 
-        <View className="gap-3">
+        <SettingsList>
           <AccountRow />
-          <ListGroup>
-            <NavRow icon={Coins} title="Plan" description={account ? `${account.planName} · ${allowanceText(account)}` : 'Your plan and purchases'} onPress={() => router.push('/plan')} />
-            {account && !paid ? <NavRow icon={Sparkles} title="Upgrade to Save Fit Plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
-          </ListGroup>
-        </View>
+          <NavRow icon={Coins} title="Plan" description={account ? `${account.planName} · ${allowanceText(account)}` : 'Your plan and purchases'} onPress={() => router.push('/plan')} />
+          {account && !paid ? <NavRow icon={Sparkles} title="Upgrade to Save Fit Plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
+        </SettingsList>
 
         <Section title="During workouts">
           <View className="gap-3">
             <FieldLabel icon={Timer} label="Get-ready countdown before timed moves" />
             <Stepper label="seconds" value={settings.countdownSec} min={0} max={15} onChange={(v) => setSettings({ countdownSec: v })} />
           </View>
-          <AudioControl
-            icon={Volume2}
-            title="Sound effects"
-            description="Electronic bleeps for the last 5 seconds, a boop on each move"
-            enabled={settings.sfx}
-            volume={settings.sfxVolume}
-            onEnabled={(sfx) => {
-              setSettings({ sfx });
-              if (sfx) play('go');
-            }}
-            onVolume={(sfxVolume) => setSettings({ sfxVolume })}
-            preview={() => play('tick')}
-          />
-          <AudioControl
-            icon={UserSound}
-            title="Coach voice"
-            description="Before a move: ready, set, then the beep is go. As a move ends: 5 to 1."
-            enabled={settings.voice}
-            volume={settings.voiceVolume}
-            onEnabled={(voice) => {
-              setSettings({ voice });
-              if (voice) previewAudio.voice();
-            }}
-            onVolume={(voiceVolume) => setSettings({ voiceVolume })}
-            preview={previewAudio.voice}
-          >
-            <Tabs
-              value={settings.coach}
-              onValueChange={(coach) => {
-                setSettings({ coach: coach as Settings['coach'] });
-                preloadAudio();
-                previewAudio.voice();
+          <SettingsList>
+            <AudioControl
+              icon={Volume2}
+              title="Sound effects"
+              description="Electronic bleeps for the last 5 seconds, a boop on each move"
+              enabled={settings.sfx}
+              volume={settings.sfxVolume}
+              onEnabled={(sfx) => {
+                setSettings({ sfx });
+                if (sfx) play('go');
               }}
+              onVolume={(sfxVolume) => setSettings({ sfxVolume })}
+              preview={() => play('tick')}
+            />
+            <AudioControl
+              icon={UserSound}
+              title="Coach voice"
+              description="Before a move: ready, set, then the beep is go. As a move ends: 5 to 1."
+              enabled={settings.voice}
+              volume={settings.voiceVolume}
+              onEnabled={(voice) => {
+                setSettings({ voice });
+                if (voice) previewAudio.voice();
+              }}
+              onVolume={(voiceVolume) => setSettings({ voiceVolume })}
+              preview={previewAudio.voice}
             >
-              <Tabs.List className="w-full">
-                <Tabs.Indicator />
-                {COACHES.map((c) => (
-                  <Tabs.Trigger key={c.id} value={c.id} className="flex-1">
-                    <Tabs.Label>{c.name}</Tabs.Label>
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-            </Tabs>
-          </AudioControl>
-          <ListGroup>
+              <Tabs
+                value={settings.coach}
+                onValueChange={(coach) => {
+                  setSettings({ coach: coach as Settings['coach'] });
+                  preloadAudio();
+                  previewAudio.voice();
+                }}
+              >
+                <Tabs.List className="w-full">
+                  <Tabs.Indicator />
+                  {COACHES.map((c) => (
+                    <Tabs.Trigger key={c.id} value={c.id} className="flex-1">
+                      <Tabs.Label>{c.name}</Tabs.Label>
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+              </Tabs>
+            </AudioControl>
             {toggle('haptics', Vibrate, 'Haptics', 'Taps you feel on each transition')}
             {toggle('showVideo', Video, 'Coach video', 'Loop the coach’s clip for each move when available')}
             <VoiceCommandsRow on={settings.voiceCommands} onChange={(voiceCommands) => setSettings({ voiceCommands })} />
             <HealthRow on={settings.health} onChange={(health) => setSettings({ health })} />
-          </ListGroup>
+          </SettingsList>
         </Section>
 
         <Section title="Appearance">
@@ -126,34 +125,34 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Privacy">
-          <ListGroup>
+          <SettingsList>
             {toggle(
               'shareImports',
               ShieldCheck,
               'Help improve imports',
               'Send the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.',
             )}
-          </ListGroup>
+          </SettingsList>
         </Section>
 
         <Section title="Help">
-          <ListGroup>
+          <SettingsList>
             <NavRow icon={Play} title="Play intro" description="How saving a workout works, in six slides" onPress={() => router.push('/intro')} />
-          </ListGroup>
+          </SettingsList>
         </Section>
 
         <Section title="About">
-          <ListGroup>
+          <SettingsList>
             <NavRow icon={FileText} title="Terms of use" external onPress={() => void Linking.openURL(TERMS_URL)} />
             <NavRow icon={Lock} title="Privacy policy" external onPress={() => void Linking.openURL(PRIVACY_URL)} />
-          </ListGroup>
+          </SettingsList>
         </Section>
 
         {isStoreBuild ? null : (
           <Section title="Developer">
-            <ListGroup>
+            <SettingsList>
               <NavRow icon={Code} title="Developer tools" description="Test imports, server, Claude key, sample workouts" onPress={() => router.push('/developer')} />
-            </ListGroup>
+            </SettingsList>
           </Section>
         )}
 
@@ -194,11 +193,11 @@ function AudioControl({
   useEffect(() => preloadAudio(), []);
 
   return (
-    <ListGroup>
+    <View>
       <SwitchRow icon={icon} title={title} description={description} value={enabled} onChange={onEnabled} />
-      {enabled && children ? <View className="px-4 pb-3">{children}</View> : null}
+      {enabled && children ? <View className="pb-3">{children}</View> : null}
       {enabled ? (
-        <View className="flex-row items-center gap-3 px-4 pb-4">
+        <View className="flex-row items-center gap-3 pb-4">
           <Slider
             className="flex-1"
             value={draft}
@@ -222,7 +221,7 @@ function AudioControl({
           </AppText>
         </View>
       ) : null}
-    </ListGroup>
+    </View>
   );
 }
 

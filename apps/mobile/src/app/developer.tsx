@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { Button, Description, Input, Label, ListGroup, TextField, useToast } from 'heroui-native';
+import { SettingsList } from '@/components/ui/settings-list';
+import { Button, Description, Input, Label, TextField, useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
@@ -39,7 +40,7 @@ export default function DeveloperScreen() {
   return (
     <Page title="Developer" caption="Test tools. Not in App Store builds.">
       <Section title="Imports">
-        <ListGroup>
+        <SettingsList>
           <NavRow icon={Video} title="Dev save workout" description="Streaming and downloading imports side by side, with every step shown" onPress={() => router.push('/stream-test')} />
           <NavRow
             icon={RefreshCw}
@@ -50,7 +51,7 @@ export default function DeveloperScreen() {
               toast.show({ variant: added ? 'success' : 'default', label: added ? `${added === 1 ? 'Sample workout' : 'Sample workouts'} added` : 'The samples are already in your library' });
             }}
           />
-        </ListGroup>
+        </SettingsList>
       </Section>
 
       <Section title="Server">

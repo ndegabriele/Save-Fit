@@ -23,7 +23,7 @@ export function SwitchRow({
   disabled?: boolean;
 }) {
   return (
-    <ListGroup.Item onPress={disabled ? undefined : () => onChange(!value)}>
+    <ListGroup.Item className="px-0 py-4" onPress={disabled ? undefined : () => onChange(!value)}>
       <ListGroup.ItemContent>
         <View className="flex-row items-center gap-2">
           <Icon icon={icon} size={20} color={disabled ? 'muted' : 'foreground'} />
