@@ -1,4 +1,4 @@
-# Save Fit design system
+# wodstash design system
 
 Built on **HeroUI Native** (free, Apache-2.0) with **Uniwind** (Tailwind v4 for React Native). HeroUI Native supplies Button, Card, Chip, Tabs, Switch, TextField/Input/TextArea, ListGroup, Accordion, Dialog, Toast and PressableFeedback. Components HeroUI Native doesn't have yet are built from the **same semantic tokens**, so they read as part of the kit.
 
@@ -110,7 +110,7 @@ Following Emil Kowalski's design-engineering skills:
 
 ## Colour themes
 
-Four palettes, each with a light and a dark variant: Save Fit (default), Bone, Mouse grey and Obsidian (dark in both: a lifted "dim" and a near-black). They are Uniwind themes in `apps/mobile/global.css`, registered in `metro.config.js` and resolved in `src/lib/palettes.ts`. Neutrals, the secondary colour (`--violet`) and the six category colours (`--cat-*`, fill + ink) change between palettes; the lime accent and status colours are shared. Don't use `dark:` classes: they only match the default dark theme. Use a token instead (for example `bg-veil`).
+Four palettes, each with a light and a dark variant: wodstash (default), Bone, Mouse grey and Obsidian (dark in both: a lifted "dim" and a near-black). They are Uniwind themes in `apps/mobile/global.css`, registered in `metro.config.js` and resolved in `src/lib/palettes.ts`. Neutrals, the secondary colour (`--violet`) and the six category colours (`--cat-*`, fill + ink) change between palettes; the lime accent and status colours are shared. Don't use `dark:` classes: they only match the default dark theme. Use a token instead (for example `bg-veil`).
 
 ## Settings, Profile, Plan and Developer
 

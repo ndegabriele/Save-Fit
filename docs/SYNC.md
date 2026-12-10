@@ -15,11 +15,11 @@ Own-video workouts keep playing on every device: their video is on the server al
 
 ## How it works
 
-- **Server** (`server/src/sync.ts`, `sync-routes.ts`): one row per record (`sync_items`) in `DATA_DIR/savefit.db`, keyed by account, kind and id, with the record's JSON, when it was changed (the phone's clock) and a revision number. A delete is a row with no data (a tombstone).
+- **Server** (`server/src/sync.ts`, `sync-routes.ts`): one row per record (`sync_items`) in `DATA_DIR/wodstash.db`, keyed by account, kind and id, with the record's JSON, when it was changed (the phone's clock) and a revision number. A delete is a row with no data (a tombstone).
 - `POST /v1/sync { since, changes }` saves the phone's changes, then answers with everything after revision `since` (500 at a time, `more` when there's another page). The phone's own changes aren't echoed back.
 - **Conflicts**: the change made last wins, per record. A change older than the stored one is refused and the stored one comes back instead.
 - `PUT/GET /v1/sync/files/<folder>/<name>`: pictures kept on a phone, private to the account (2 MB each, 500 MB an account).
-- **App** (`apps/mobile/src/lib/cloud-sync.tsx`, rules in `sync-core.ts`, tests in `__tests__/sync.test.mjs`): remembers a fingerprint of each record as last synced (`savefit-sync:<accountId>` in the kv store). A round sends records whose fingerprint changed and deletes for fingerprints with no record, then applies the server's changes, unless the phone changed that record while the request was out (its newer change goes next round and wins). Rounds run 2 s after a change, on returning to the app, on leaving it, and right after signing in. Offline, changes simply wait.
+- **App** (`apps/mobile/src/lib/cloud-sync.tsx`, rules in `sync-core.ts`, tests in `__tests__/sync.test.mjs`): remembers a fingerprint of each record as last synced (`wodstash-sync:<accountId>` in the kv store). A round sends records whose fingerprint changed and deletes for fingerprints with no record, then applies the server's changes, unless the phone changed that record while the request was out (its newer change goes next round and wins). Rounds run 2 s after a change, on returning to the app, on leaving it, and right after signing in. Offline, changes simply wait.
 - **First sign-in on a phone that has workouts**: the account's library comes in first (it wins on the same record), then the phone's own records go up. Untouched sample workouts the account already has are dropped so they aren't listed twice.
 - **Sign out**: the phone stops syncing; its workouts stay. **Delete account**: the synced library and pictures are deleted from the server; workouts stay on each device.
 

@@ -23,7 +23,7 @@ export interface TappableProps {
 }
 
 /**
- * HeroUI PressableFeedback with Save Fit's press rules: scale 0.97 over
+ * HeroUI PressableFeedback with wodstash's press rules: scale 0.97 over
  * ~140 ms and a light haptic. Used for cards, rows and custom controls.
  */
 export function Tappable({

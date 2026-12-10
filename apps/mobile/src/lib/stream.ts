@@ -84,7 +84,7 @@ export type StreamMessage =
  * Origin our own wrapper pages claim: our own domain. YouTube's and TikTok's players check where they are
  * embedded (YouTube refuses to load without a referrer; TikTok's gave error 2001 under "localhost").
  */
-export const WRAPPER_ORIGIN = 'https://savefit.app';
+export const WRAPPER_ORIGIN = 'https://wodstash.app';
 
 /** How TikTok's official player is set up: muted autoplay, its own controls, no extras. */
 const TIKTOK_PARAMS = 'autoplay=1&muted=1&loop=0&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=0&timestamp=1&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
@@ -803,7 +803,7 @@ export function tiktokFrameScript(read = false): string {
   window.__sfFrame = true;
   var read = ${read ? 'true' : 'false'};
   // To our page, which holds this player.
-  var up = function (m) { m['x-savefit'] = true; try { window.parent.postMessage(m, '*'); } catch (e) {} };
+  var up = function (m) { m['x-wodstash'] = true; try { window.parent.postMessage(m, '*'); } catch (e) {} };
   // Straight to the app (only Dev save workout asks for it).
   var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ReactNativeWebView;
   var toApp = function (m) { try { if (handler) { handler.postMessage(JSON.stringify(m)); } } catch (e) {} };
@@ -833,7 +833,7 @@ export function tiktokFrameScript(read = false): string {
   };
   window.addEventListener('message', function (e) {
     var m = e.data;
-    if (!m || m['x-savefit'] !== true || e.source !== window.parent) { return; }
+    if (!m || m['x-wodstash'] !== true || e.source !== window.parent) { return; }
     if (m.type === 'rate' && m.r > 0) {
       wanted = Math.abs(m.r - 1) < 0.01 ? 0 : m.r;
       fights = 0;
@@ -971,7 +971,7 @@ frame.addEventListener('load', function () { send({ type: 'log', message: "TikTo
 setTimeout(function () { if (!ready) { send({ type: 'error', message: "TikTok's player hasn't said it's ready after 10 s" + (other ? '' : ', and sent no messages at all') }); } }, 10000);
 window.addEventListener('message', function (e) {
   var m = e.data;
-  if (m && m['x-savefit'] === true && e.source === frame.contentWindow) {
+  if (m && m['x-wodstash'] === true && e.source === frame.contentWindow) {
     if (m.type !== 'time') { return; }
     var n0 = Date.now();
     if (!helped++) { send({ type: 'log', message: 'Our helper inside TikTok’s player reports its video (' + secs() + ')' }); }
@@ -1026,7 +1026,7 @@ window.__sf = { cmd: function (c) {
   else if (c.type === 'rate') {
     // TikTok's player has no speed of its own: our helper inside it sets its video's, where there is one.
     asked = c.r;
-    try { frame.contentWindow.postMessage({ 'x-savefit': true, type: 'rate', r: c.r }, '*'); } catch (x) {}
+    try { frame.contentWindow.postMessage({ 'x-wodstash': true, type: 'rate', r: c.r }, '*'); } catch (x) {}
     setTimeout(function () { if (Math.abs(rate - asked) > 0.01) { send({ type: 'log', message: 'TikTok’s player didn’t change speed: it plays at ' + rate + '×' }); } }, 2000);
   }
 } };

@@ -45,13 +45,13 @@ mountSyncRoutes(app);
  */
 async function chargeImport(c: Context): Promise<Charge | Response | null> {
   // A deploy is under way: the running imports are finishing and a new machine takes over in a moment.
-  if (isDraining()) return c.json({ error: 'Save Fit is updating. Try again in a minute.', code: 'busy' }, 503);
+  if (isDraining()) return c.json({ error: 'wodstash is updating. Try again in a minute.', code: 'busy' }, 503);
   const account = await currentAccount(c);
-  if (!account && (BILLING || REQUIRE_ACCOUNT)) return c.json({ error: 'Your session ended. Reopen Save Fit and try again.', code: 'signed_out' }, 401);
+  if (!account && (BILLING || REQUIRE_ACCOUNT)) return c.json({ error: 'Your session ended. Reopen wodstash and try again.', code: 'signed_out' }, 401);
   const limited = takeImport(account ? `a:${account.id}` : `ip:${clientIp(c)}`);
   if (limited) return c.json({ error: limited, code: 'rate_limited' }, 429);
   if (!userKey(c.req.header('X-Anthropic-Key')) && (await overDailyCap()))
-    return c.json({ error: 'Save Fit is very busy right now. Try again in a few hours.', code: 'busy' }, 503);
+    return c.json({ error: 'wodstash is very busy right now. Try again in a few hours.', code: 'busy' }, 503);
   if (!account) return null;
   try {
     return await charge(account);
@@ -85,7 +85,7 @@ app.post('/v1/imports', async (c) => {
   if (!url && !text?.trim()) return c.json({ error: 'Send a link or some text.' }, 400);
   if (url && !/^https?:/i.test(url)) return c.json({ error: 'Only http(s) links are supported.' }, 400);
   // The phone streams posts now (/v1/imports/stream); a hosted server never downloads them.
-  if (url && !DOWNLOADS) return c.json({ error: 'Update Save Fit to import this link.', code: 'update_app' }, 410);
+  if (url && !DOWNLOADS) return c.json({ error: 'Update wodstash to import this link.', code: 'update_app' }, 410);
   const apiKey = userKey(c.req.header('X-Anthropic-Key'));
   const missing = noKey(c, apiKey);
   if (missing) return missing;
@@ -120,7 +120,7 @@ app.post('/v1/imports/upload', async (c) => {
   const video = body.video;
   if (video instanceof File) {
     const ext = path.extname(video.name || '').toLowerCase() || '.mp4';
-    if (!UPLOAD_EXTENSIONS.includes(ext)) return c.json({ error: 'That file isn’t a video Save Fit can read.' }, 400);
+    if (!UPLOAD_EXTENSIONS.includes(ext)) return c.json({ error: 'That file isn’t a video wodstash can read.' }, 400);
     if (video.size > MAX_UPLOAD_MB * 1024 * 1024) return c.json({ error: `That video is too big (over ${MAX_UPLOAD_MB} MB). Try a shorter one.` }, 413);
     const name = `upload${ext}`;
     const bytes = Buffer.from(await video.arrayBuffer());
@@ -325,7 +325,7 @@ if (process.env.NODE_TEST_CONTEXT == null) {
   });
   await recoverInterrupted();
   await backfillOwners();
-  const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`Save Fit server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
+  const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, () => console.log(`wodstash server on http://0.0.0.0:${port} (${ENGINE === 'local' ? `local model at ${LOCAL_URL}` : `model ${MODEL}`})`));
   // Fly stops a machine with SIGINT (kill_signal) on deploys and restarts: finish the running imports first.
   let stopping = false;
   const stop = async (signal: string) => {

@@ -32,10 +32,10 @@ struct ActivityStateInput: Record {
 
 /// Same name as WorkoutActivityAction.notification in targets/workout-activity/WorkoutActivityIntents.swift,
 /// which the app target also compiles: the Live Activity's buttons post it from inside the app.
-private let actionNotification = Notification.Name("SaveFitWorkoutActivityAction")
+private let actionNotification = Notification.Name("wodstashWorkoutActivityAction")
 
 /// Where the silent keep-alive player is started and stopped (off the main thread; one at a time).
-private let keepAliveQueue = DispatchQueue(label: "app.savefit.keepalive", qos: .userInitiated)
+private let keepAliveQueue = DispatchQueue(label: "app.wodapp.keepalive", qos: .userInitiated)
 
 /// Starts, updates and ends the workout Live Activity, and passes its button taps to JavaScript.
 public class WorkoutActivityModule: Module {

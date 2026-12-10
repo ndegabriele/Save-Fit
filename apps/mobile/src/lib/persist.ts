@@ -35,9 +35,9 @@ export function debouncedJSONStorage<S>(store: StringStore): PersistStorage<S> {
     for (const [k, v] of pending) {
       pending.delete(k);
       try {
-        writes.push(Promise.resolve(store.setItem(k, JSON.stringify(v))).catch((e) => console.warn('Save Fit: could not save', e)));
+        writes.push(Promise.resolve(store.setItem(k, JSON.stringify(v))).catch((e) => console.warn('wodstash: could not save', e)));
       } catch (e) {
-        console.warn('Save Fit: could not save', e);
+        console.warn('wodstash: could not save', e);
       }
     }
     await Promise.all(writes);

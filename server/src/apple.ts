@@ -9,7 +9,7 @@ const ISSUER = 'https://appleid.apple.com';
 const KEYS_URL = 'https://appleid.apple.com/auth/keys';
 
 /** Bundle ids allowed as the token's audience (comma-separated). Must match the app's bundle id. */
-export const APPLE_AUDIENCES = (process.env.APPLE_BUNDLE_ID || 'app.savefit.mobile').split(',').map((s) => s.trim()).filter(Boolean);
+export const APPLE_AUDIENCES = (process.env.APPLE_BUNDLE_ID || 'app.wodapp.mobile').split(',').map((s) => s.trim()).filter(Boolean);
 
 type Jwk = { kty: string; kid?: string; n?: string; e?: string; [k: string]: unknown };
 let cache: { at: number; keys: Jwk[] } | null = null;

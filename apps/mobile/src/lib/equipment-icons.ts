@@ -1,5 +1,5 @@
 /**
- * One filled icon per standard equipment type (src/lib/equipment.ts), drawn for Save Fit to sit
+ * One filled icon per standard equipment type (src/lib/equipment.ts), drawn for wodstash to sit
  * beside the app's Phosphor Fill icons (redrawn 2026-12-08). Rules, so new icons stay in the set:
  * - 256 grid, artwork inside 16–240 and centred; balls and round bodies are r 104 like Phosphor.
  * - Every line (bars, cables, ropes, straps) is 16 wide with round caps and joins.

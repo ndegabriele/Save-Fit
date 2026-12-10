@@ -1,14 +1,14 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 /**
- * The server's database: one SQLite file on the data volume (DATA_DIR/savefit.db).
+ * The server's database: one SQLite file on the data volume (DATA_DIR/wodstash.db).
  * Holds accounts, their session tokens and every signed-in account's synced library.
  * SQLite is built into Node (node:sqlite), so there's nothing to install or host.
  */
 
-let file = path.join(path.resolve(process.env.DATA_DIR || './data'), 'savefit.db');
+let file = path.join(path.resolve(process.env.DATA_DIR || './data'), 'wodstash.db');
 let db: DatabaseSync | null = null;
 
 /** Tests point the database at a temporary file. */
@@ -22,9 +22,20 @@ export function databaseFile() {
   return file;
 }
 
+/**
+ * Before the app was called wodstash the file was savefit.db: move it (with its WAL files) to the
+ * new name the first time, so existing accounts and synced libraries carry over.
+ */
+function adoptOldFile(to: string) {
+  const from = path.join(path.dirname(to), 'savefit.db');
+  if (path.basename(to) !== 'wodstash.db' || existsSync(to) || !existsSync(from)) return;
+  for (const ext of ['', '-wal', '-shm']) if (existsSync(from + ext)) renameSync(from + ext, to + ext);
+}
+
 export function database(): DatabaseSync {
   if (db) return db;
   mkdirSync(path.dirname(file), { recursive: true });
+  adoptOldFile(file);
   db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;

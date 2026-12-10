@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 export const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 /**
- * When the user shares a reel / TikTok / link to Save Fit from another app,
+ * When the user shares a reel / TikTok / link to wodstash from another app,
  * open the import screen pre-filled with it. The import screen starts the
  * conversion straight away so the share is truly "one tap".
  */

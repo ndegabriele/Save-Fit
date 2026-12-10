@@ -1,9 +1,9 @@
-# Hosting the Save Fit server on Fly.io
+# Hosting the wodstash server on Fly.io
 
 The server runs on one always-on Fly.io machine in Frankfurt (1 GB memory, 10 GB disk), about $8–10 a month
 before Claude usage. Your keys live in Fly's encrypted secrets store: never in the app, the repo, or a chat.
 
-Plan and reasons: "Putting the Save Fit server online" (project doc). Settings: `server/fly.toml`.
+Plan and reasons: "Putting the wodstash server online" (project doc). Settings: `server/fly.toml`.
 Protections: `server/src/guard.ts`.
 
 ## What you need
@@ -14,7 +14,7 @@ Protections: `server/src/guard.ts`.
 
 ## 1. Make a production Claude key with a spending limit
 
-1. console.anthropic.com → **Workspaces** → **Create workspace** → name it `Save Fit production`.
+1. console.anthropic.com → **Workspaces** → **Create workspace** → name it `wodstash production`.
 2. In that workspace: **Limits** → set a **monthly spend limit** (for example $50). The bill can't go past it,
    whatever happens on the server.
 3. **API keys** → **Create key** in that workspace. Copy it; you'll paste it in step 4 only.
@@ -37,6 +37,8 @@ cd server
 fly launch --no-deploy --copy-config --name wod-api --region fra
 fly volumes create savefit_data --region fra --size 10 --snapshot-retention 14
 ```
+
+The volume name `savefit_data` predates the name wodstash. Fly volumes can't be renamed, so it stays (it must match `source` in `fly.toml`).
 
 If `wod-api` is taken, pick another name (e.g. `wod-api-nick`) and change `app = ` in `fly.toml` to match.
 If `fly launch` asks to tweak settings or add a database, say **no**: `fly.toml` already has everything.
@@ -84,7 +86,7 @@ Settings → Server can still point at your Mac for testing.
 
 - **Logs**: `fly logs`. Each import prints a `[cost]` line. `[spend] Daily cap reached` means imports paused.
 - **Daily cap**: `DAILY_SPEND_CAP_USD` in `fly.toml` (default $15/day of Claude on the server's key). Past it, the
-  app says "Save Fit is very busy right now" until midnight UTC. Change it and `fly deploy`.
+  app says "wodstash is very busy right now" until midnight UTC. Change it and `fly deploy`.
 - **Limits**: per account 3 imports a minute and 15 an hour; 20 new accounts a day per network address; 240
   requests a minute per address. All in `fly.toml`.
 - **Allowances**: `BILLING = "off"` while you test (counted, never blocked). Turn it on before the App Store.
@@ -92,7 +94,7 @@ Settings → Server can still point at your Mac for testing.
   post's stills) in `/data/dataset` for the small on-device model. Download it with
   `fly ssh sftp get /data/dataset/<file>` or ask Claude for a script. Set `"off"` to stop.
 - **Backups**: Fly snapshots the disk daily and keeps 14 days (`fly volumes snapshots list`).
-- **Deploys**: `fly deploy` lets running imports finish first (up to 100 s; new ones get "Save Fit is updating,
+- **Deploys**: `fly deploy` lets running imports finish first (up to 100 s; new ones get "wodstash is updating,
   try again in a minute"). Anything cut off anyway is marked failed and refunded when the server starts again.
 - **Privacy policy and support pages**: https://wod-api.fly.dev/privacy and /support (text in `src/legal.ts`). Set the
   contact address they show with `fly secrets set SUPPORT_EMAIL=you@example.com`. Use these URLs in App Store Connect.

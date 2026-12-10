@@ -304,7 +304,7 @@ export const useStreamAddresses = create<StreamAddresses>()(
       };
     },
     {
-      name: 'save-fit-stream-addresses',
+      name: 'wodstash-stream-addresses',
       storage: debouncedJSONStorage(kv),
       // Only addresses that still work: a search under way or a failure starts over on the next launch.
       partialize: ({ posts }) => ({ posts: keepable(posts) }),

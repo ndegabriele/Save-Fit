@@ -1,5 +1,5 @@
 /**
- * Save Fit data model.
+ * wodstash data model.
  *
  * A Workout is made of Blocks (warm-up, main circuit, cool-down ...).
  * Each Block keeps its own `source`, so a merged workout can mix videos and
@@ -24,7 +24,7 @@ export interface Creator {
 export interface Source {
   /** Original post link (Instagram / TikTok / YouTube ...). */
   url?: string | null;
-  /** Video we can stream for clips (served by the Save Fit server). Never stored for a streamed post. */
+  /** Video we can stream for clips (served by the wodstash server). Never stored for a streamed post. */
   videoUrl?: string | null;
   /**
    * The post plays from the original, never a copy of ours: the phone finds its video each time

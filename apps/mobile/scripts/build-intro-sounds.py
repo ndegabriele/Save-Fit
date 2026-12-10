@@ -1,5 +1,5 @@
 # Builds the intro slides' two extra sounds, in the same family as the workout bleeps (plain sines,
-# soft attack, short smooth decay; see /mnt/project-files/save-fit/audio/build-sounds.py).
+# soft attack, short smooth decay; see audio/build-sounds.py in the project files).
 # The intro otherwise uses the app's own done chime, go beep and Samantha's count.
 # Nick (2026-12-04): only taps, a celebration and the hearts popping; nothing for things appearing.
 # Run: python3 scripts/build-intro-sounds.py assets/sounds

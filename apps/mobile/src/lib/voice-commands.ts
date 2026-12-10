@@ -10,7 +10,7 @@ export { parseCommand, type VoiceCommand };
  * Hands-free control in the player: say "play", "pause", "next" or "previous".
  * Uses the phone's own speech recogniser (Apple Speech on iOS, Google on Android), on-device
  * where the phone supports it, through expo-speech-recognition. That's a native module, so it
- * needs the Save Fit app build: in Expo Go it reports unavailable and the player works as before.
+ * needs the wodstash app build: in Expo Go it reports unavailable and the player works as before.
  */
 
 type SpeechModule = typeof import('expo-speech-recognition');
@@ -49,7 +49,7 @@ export async function requestVoicePermission(): Promise<boolean> {
 export function useVoiceCommands(enabled: boolean, onCommand: (c: VoiceCommand) => void) {
   const handler = useRef(onCommand);
   handler.current = onCommand;
-  // Only listen while Save Fit is on screen. The workout keeps running in the background now
+  // Only listen while wodstash is on screen. The workout keeps running in the background now
   // (Lock Screen / Dynamic Island), and a recogniser restarting there would fight a phone call
   // for the microphone.
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
