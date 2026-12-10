@@ -64,7 +64,7 @@ All under `/v1`, with `X-User-Token: <session>`:
 
 - `fly secrets set BILLING=on REVENUECAT_SECRET_KEY=… REVENUECAT_WEBHOOK_AUTH=… APPLE_TEAM_ID=… APPLE_KEY_ID=… APPLE_PRIVATE_KEY=…`; make sure `BILLING_DEV_PURCHASES` is NOT set.
 - RevenueCat → Webhooks → `https://<server>/webhooks/revenuecat` with the same Authorization value. Keep "Restore behavior" on *Transfer to new App User ID* (anonymous accounts rely on Restore to get a plan back).
-- Real `EXPO_PUBLIC_PRIVACY_URL` and Terms (the privacy default `savefit.app/privacy` is a placeholder) in the app, and the same privacy URL in App Store Connect.
+- Real `EXPO_PUBLIC_PRIVACY_URL` and Terms (the privacy default is now the server page `wod-api.fly.dev/privacy`) in the app, and the same privacy URL in App Store Connect.
 - Store build with `npm run prebuild:ios:store` (Sign in with Apple capability).
 
 ## Known limits

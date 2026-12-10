@@ -36,7 +36,7 @@ export const FALLBACK_PRICES: Record<ProductId, Price> = {
 
 /** Paywall links. Apple needs both on any screen that sells a subscription. */
 export const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL || 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
-export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || 'https://savefit.app/privacy';
+export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || 'https://wod-api.fly.dev/privacy';
 
 /** Where subscriptions are managed on this phone. */
 export const STORE_NAME = Platform.OS === 'android' ? 'Google Play' : 'App Store';

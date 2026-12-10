@@ -3,6 +3,10 @@
 # set them with `fly secrets set`, never in this file or the repo.
 app = "wod-api"
 primary_region = "fra"
+# Deploys and restarts send SIGINT, then wait up to kill_timeout before killing the machine. The server
+# stops taking new imports and finishes the running ones in that time (DRAIN_SECONDS, kept below it).
+kill_signal = "SIGINT"
+kill_timeout = 120
 
 [build]
   dockerfile = "Dockerfile"
@@ -30,6 +34,10 @@ primary_region = "fra"
   # Keeps each import's caption, notes and resulting workout (never a streamed post's stills) as
   # training data for the small on-device model. Set "off" to stop.
   DATASET = "on"
+  DRAIN_SECONDS = "100"
+  # Uploads are read into memory: keep this well under the machine's memory.
+  MAX_UPLOAD_MB = "200"
+  CORRECTIONS_PER_IP_PER_HOUR = "60"
 
 [http_service]
   internal_port = 8787

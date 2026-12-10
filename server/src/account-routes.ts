@@ -16,6 +16,7 @@ import {
 } from './accounts.ts';
 import { exchangeAppleCode, revokeAppleToken, verifyAppleToken } from './apple.ts';
 import { clientIp, registerLimit } from './guard.ts';
+import { deleteJobsOf, moveJobsTo } from './jobs.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
 import { deleteSubscriber, handleWebhook, revenueCatConfigured, syncAccount, webhookAuthorized } from './revenuecat.ts';
 
@@ -65,6 +66,8 @@ export function mountAccountRoutes(app: Hono) {
     // Kept only so deleting the account can revoke Apple's tokens (Apple requires it). Null when not set up.
     const refreshToken = body.data.authorizationCode ? await exchangeAppleCode(body.data.authorizationCode) : null;
     const { account, token, switched } = await linkApple(a, { sub: apple.sub, email: apple.email, name: body.data.name ?? null, refreshToken });
+    // Moved onto an existing account: it takes over this phone's imports (for account deletion).
+    if (account.id !== a.id) await moveJobsTo(a.id, account.id);
     return c.json({ token, switched, account: publicAccount(account) });
   });
 
@@ -78,10 +81,11 @@ export function mountAccountRoutes(app: Hono) {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
+    const removed = await deleteJobsOf(a.id);
     // Best effort, after the account is already gone, and not awaited: a slow Apple or RevenueCat
     // must never make the app's delete request time out (it would show a failure for a done delete).
     void Promise.all([a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null), deleteSubscriber(a.id)]).then(([revoked, rcDeleted]) =>
-      console.log(`[account] deleted ${a.id}${a.appleSub ? ` (Apple tokens revoked: ${revoked ?? 'no token'})` : ''} (RevenueCat: ${rcDeleted})`),
+      console.log(`[account] deleted ${a.id} and ${removed} import(s)${a.appleSub ? ` (Apple tokens revoked: ${revoked ?? 'no token'})` : ''} (RevenueCat: ${rcDeleted})`),
     );
     return c.json({ ok: true });
   });
