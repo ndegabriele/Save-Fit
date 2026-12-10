@@ -128,6 +128,7 @@ export default function WorkoutDetail() {
         <ClipTrimmer
           uri={trimVideo}
           clip={trimming.ex.clip}
+          title={trimming.ex.name}
           visible
           onClose={() => setTrimKey(null)}
           onSave={(clip) => {
