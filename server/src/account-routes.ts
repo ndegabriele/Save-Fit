@@ -14,10 +14,10 @@ import {
   updateProfile,
   type Account,
 } from './accounts.ts';
-import { verifyAppleToken } from './apple.ts';
+import { exchangeAppleCode, revokeAppleToken, verifyAppleToken } from './apple.ts';
 import { clientIp, registerLimit } from './guard.ts';
 import { CREDIT_PACKS, planForProduct } from './plans.ts';
-import { handleWebhook, revenueCatConfigured, syncAccount, WEBHOOK_AUTH } from './revenuecat.ts';
+import { deleteSubscriber, handleWebhook, revenueCatConfigured, syncAccount, webhookAuthorized } from './revenuecat.ts';
 
 /** The app sends its session token in this header with every request. */
 export const USER_HEADER = 'X-User-Token';
@@ -51,7 +51,9 @@ export function mountAccountRoutes(app: Hono) {
   app.post('/v1/account/apple', async (c) => {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
-    const body = z.object({ identityToken: z.string().min(20).max(5000), name: z.string().max(200).nullish() }).safeParse(await c.req.json().catch(() => ({})));
+    const body = z
+      .object({ identityToken: z.string().min(20).max(5000), name: z.string().max(200).nullish(), authorizationCode: z.string().max(2000).nullish() })
+      .safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return c.json({ error: 'Send the identity token from Sign in with Apple.' }, 400);
     let apple;
     try {
@@ -60,8 +62,10 @@ export function mountAccountRoutes(app: Hono) {
       console.warn(`[account] Apple sign-in refused: ${(e as Error).message}`);
       return c.json({ error: 'Apple didn’t confirm that sign-in. Try again.' }, 401);
     }
-    const { account, token } = await linkApple(a, { sub: apple.sub, email: apple.email, name: body.data.name ?? null });
-    return c.json({ token, account: publicAccount(account) });
+    // Kept only so deleting the account can revoke Apple's tokens (Apple requires it). Null when not set up.
+    const refreshToken = body.data.authorizationCode ? await exchangeAppleCode(body.data.authorizationCode) : null;
+    const { account, token, switched } = await linkApple(a, { sub: apple.sub, email: apple.email, name: body.data.name ?? null, refreshToken });
+    return c.json({ token, switched, account: publicAccount(account) });
   });
 
   app.post('/v1/account/sign-out', async (c) => {
@@ -74,7 +78,12 @@ export function mountAccountRoutes(app: Hono) {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
     await deleteAccount(a);
-    console.log(`[account] deleted ${a.id}`);
+    // Best effort, after the account is already gone: neither may keep the person from deleting.
+    const [revoked, rcDeleted] = await Promise.all([
+      a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null),
+      deleteSubscriber(a.id),
+    ]);
+    console.log(`[account] deleted ${a.id}${a.appleSub ? ` (Apple tokens revoked: ${revoked ?? 'no token'})` : ''} (RevenueCat: ${rcDeleted})`);
     return c.json({ ok: true });
   });
 
@@ -116,7 +125,7 @@ export function mountAccountRoutes(app: Hono) {
 
   // RevenueCat → Integrations → Webhooks. Outside /v1 so it doesn't need the app's token.
   app.post('/webhooks/revenuecat', async (c) => {
-    if (!WEBHOOK_AUTH || c.req.header('Authorization') !== WEBHOOK_AUTH) return c.json({ error: 'Unauthorized' }, 401);
+    if (!webhookAuthorized(c.req.header('Authorization'))) return c.json({ error: 'Unauthorized' }, 401);
     const body = (await c.req.json().catch(() => null)) as { event?: Record<string, unknown> } | null;
     if (!body?.event) return c.json({ error: 'No event' }, 400);
     try {

@@ -16,16 +16,8 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { useAccount } from '@/lib/account';
 import { haptic } from '@/lib/feedback';
-import { CREDIT_PACKS, FALLBACK_PRICES, type Price, type ProductId } from '@/lib/plans';
+import { CREDIT_PACKS, eachPrice, FALLBACK_PRICES, type Price, type ProductId } from '@/lib/plans';
 import { buy, loadPrices, restore, storeAvailable } from '@/lib/purchases';
-
-/** "€0.30 each" from the store's price string, when it parses. */
-function each(price: string, count: number): string | null {
-  const n = Number(price.replace(/[^\d.,]/g, '').replace(',', '.'));
-  if (!(n > 0)) return null;
-  const symbol = price.replace(/[\d.,\s]/g, '');
-  return `${price.startsWith(symbol) ? symbol : ''}${(n / count).toFixed(2)}${price.startsWith(symbol) ? '' : ` ${symbol}`} each`;
-}
 
 /** Packs of extra conversions: one-off purchases that never expire, used after the plan's allowance. */
 export default function CreditsScreen() {
@@ -35,21 +27,36 @@ export default function CreditsScreen() {
   const [prices, setPrices] = useState<Record<ProductId, Price>>(FALLBACK_PRICES);
   const [choice, setChoice] = useState<ProductId>(CREDIT_PACKS[0]!.id);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    void loadPrices().then(setPrices);
-  }, []);
+  const reloadPrices = () => {
+    setLoading(true);
+    void loadPrices()
+      .then(setPrices)
+      .finally(() => setLoading(false));
+  };
+  useEffect(reloadPrices, []);
 
   const pack = CREDIT_PACKS.find((p) => p.id === choice)!;
   const testMode = !storeAvailable() && account?.devPurchases;
+  // A store build only sells at the store's own price, never at a placeholder.
+  const sellable = !storeAvailable() || Boolean(prices[choice].fromStore);
 
   const purchase = async () => {
+    if (!sellable) return reloadPrices();
     setBusy(true);
     try {
-      const { result } = await buy(choice);
-      if (result === 'bought') {
+      const { result, confirmed } = await buy(choice);
+      if (result === 'pending') {
+        toast.show({ variant: 'default', label: 'Waiting for approval', description: `Your ${pack.conversions} workouts are added as soon as the purchase is approved.` });
+        router.back();
+      } else if (result === 'bought') {
         haptic.success();
-        toast.show({ variant: 'success', label: `${pack.conversions} workouts added`, description: 'They’re used once your plan’s run out, and never expire.' });
+        toast.show(
+          confirmed
+            ? { variant: 'success', label: `${pack.conversions} workouts added`, description: 'They’re used once your plan’s run out, and never expire.' }
+            : { variant: 'success', label: 'Thanks for your purchase', description: `Your ${pack.conversions} workouts can take a minute to show.` },
+        );
         router.back();
       }
     } catch (e) {
@@ -85,14 +92,14 @@ export default function CreditsScreen() {
 
         <View className="gap-4">
           {CREDIT_PACKS.map((p, i) => {
-            const price = prices[p.id].price;
+            const price = prices[p.id];
             return (
               <PriceOption
                 key={p.id}
                 title={`${p.conversions} workouts`}
                 detail="Links or your own videos"
-                price={price}
-                note={each(price, p.conversions)}
+                price={price.price}
+                note={eachPrice(price, p.conversions)}
                 badge={i === CREDIT_PACKS.length - 1 ? 'Best value' : null}
                 selected={choice === p.id}
                 onPress={() => setChoice(p.id)}
@@ -111,7 +118,21 @@ export default function CreditsScreen() {
       </ScrollView>
 
       <BottomBar>
-        <ActionButton label={busy ? 'One moment…' : testMode ? `Test purchase: ${pack.conversions} workouts` : `Buy ${pack.conversions} workouts for ${prices[choice].price}`} onPress={purchase} isDisabled={busy} />
+        <ActionButton
+          label={
+            busy
+              ? 'One moment…'
+              : testMode
+                ? `Test purchase: ${pack.conversions} workouts`
+                : !sellable
+                  ? loading
+                    ? 'Loading prices…'
+                    : 'Can’t reach the store. Try again'
+                  : `Buy ${pack.conversions} workouts for ${prices[choice].price}`
+          }
+          onPress={purchase}
+          isDisabled={busy || (!sellable && loading)}
+        />
         <AppText variant="caption" className="text-center">
           A one-off purchase. Nothing renews.
         </AppText>

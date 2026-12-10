@@ -20,6 +20,8 @@ export interface Account {
   /** sha256 of each live session token (one per signed-in device). Tokens themselves are never stored. */
   tokens: string[];
   appleSub?: string | null;
+  /** Apple refresh token from Sign in with Apple, kept only so deleting the account can revoke it (Apple requires that). */
+  appleRefreshToken?: string | null;
   email?: string | null;
   name?: string | null;
   plan: PlanId;
@@ -86,9 +88,12 @@ async function load() {
   return loaded;
 }
 
-/** Writes are queued so two requests never interleave; each write is a temp file then a rename. */
+/**
+ * Writes are queued so two requests never interleave; each write is a temp file then a rename.
+ * A failed write (full disk) fails only its own caller: the next write still runs and saves everything.
+ */
 function persist(): Promise<void> {
-  writing = writing.then(async () => {
+  writing = writing.catch(() => {}).then(async () => {
     await mkdir(path.dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify([...accounts.values()]));
@@ -145,24 +150,30 @@ export async function updateProfile(a: Account, patch: { name?: string | null })
  * this phone switches to it: the anonymous account's bought credits move across and it is removed.
  * Otherwise the Apple ID is attached to the current account.
  */
-export async function linkApple(current: Account, apple: { sub: string; email?: string | null; name?: string | null }): Promise<{ account: Account; token: string | null }> {
+export async function linkApple(
+  current: Account,
+  apple: { sub: string; email?: string | null; name?: string | null; refreshToken?: string | null },
+): Promise<{ account: Account; token: string | null; switched: boolean }> {
   const existing = await findByApple(apple.sub);
   if (existing && existing.id !== current.id) {
+    if (apple.refreshToken) existing.appleRefreshToken = apple.refreshToken;
     existing.credits += current.credits;
     existing.creditedTx = [...new Set([...existing.creditedTx, ...current.creditedTx])].slice(-500);
     if (apple.email) existing.email = apple.email;
     if (!existing.name && apple.name) existing.name = apple.name;
     // The anonymous account only goes if nothing paid is tied to it; otherwise it stays (RevenueCat may still point at it).
     if (current.plan === 'free' && !current.appleSub) removeAccount(current);
+    else current.credits = 0;
     const token = newToken(existing);
     await persist();
-    return { account: existing, token };
+    return { account: existing, token, switched: true };
   }
   current.appleSub = apple.sub;
+  if (apple.refreshToken) current.appleRefreshToken = apple.refreshToken;
   if (apple.email) current.email = apple.email;
   if (!current.name && apple.name) current.name = apple.name;
   await persist();
-  return { account: current, token: null };
+  return { account: current, token: null, switched: false };
 }
 
 export async function signOut(a: Account, token: string) {

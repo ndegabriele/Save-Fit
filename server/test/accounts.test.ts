@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ process.env.ANTHROPIC_API_KEY ||= 'sk-test';
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'savefit-accounts-'));
 
 const acc = await import('../src/accounts.ts');
-const { verifyAppleToken } = await import('../src/apple.ts');
+const { appleClientSecret, verifyAppleToken } = await import('../src/apple.ts');
 const { applySubscriber, handleWebhook } = await import('../src/revenuecat.ts');
 
 const DAY = 86_400_000;
@@ -101,6 +101,43 @@ test('signing in with an Apple ID that already has an account switches to it and
   assert.ok(token);
   assert.equal(first.credits, 10);
   assert.equal(await acc.getAccount(phone2.id), null);
+});
+
+test('a paid anonymous account that switches to an existing Apple account hands its credits over once, not twice', async () => {
+  const { account: first } = await acc.createAccount();
+  await acc.linkApple(first, { sub: 'apple-2' });
+  const { account: paidPhone } = await acc.createAccount();
+  acc.setPlan(paidPhone, 'monthly', Date.now() + 30 * DAY);
+  acc.addCredits(paidPhone, 'pp', 10);
+  const { account, switched } = await acc.linkApple(paidPhone, { sub: 'apple-2', refreshToken: 'r1' });
+  assert.equal(switched, true);
+  assert.equal(account.id, first.id);
+  assert.equal(first.credits, 10);
+  assert.equal(first.appleRefreshToken, 'r1');
+  // The paid account stays (RevenueCat still points at it) but no longer holds the credits.
+  assert.equal((await acc.getAccount(paidPhone.id))?.credits, 0);
+});
+
+test('webhook TRANSFER without a secret key takes the plan off the old owner', async () => {
+  const { account: from } = await acc.createAccount();
+  const { account: to } = await acc.createAccount();
+  acc.setPlan(from, 'yearly', Date.now() + 300 * DAY);
+  await handleWebhook({ type: 'TRANSFER', transferred_from: [from.id], transferred_to: [to.id] });
+  assert.equal(from.plan, 'free');
+});
+
+test('Apple client secret is an ES256 JWT for our bundle id that verifies with the key', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+  const jwt = appleClientSecret('app.savefit.mobile', Date.UTC(2026, 0, 1), pem, 'KEY123', 'TEAM123');
+  const [h, p, s] = jwt.split('.') as [string, string, string];
+  assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url').toString()), { alg: 'ES256', kid: 'KEY123' });
+  const claims = JSON.parse(Buffer.from(p, 'base64url').toString());
+  assert.equal(claims.iss, 'TEAM123');
+  assert.equal(claims.sub, 'app.savefit.mobile');
+  assert.equal(claims.aud, 'https://appleid.apple.com');
+  assert.equal(claims.exp - claims.iat, 300);
+  assert.ok(verify('sha256', Buffer.from(`${h}.${p}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')));
 });
 
 test('HTTP: register, see the allowance, get refused with 402 once it is used, buy a test pack', async () => {

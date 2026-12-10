@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { addCredits, getAccount, save, setPlan, type Account } from './accounts.ts';
 import { CREDIT_PACKS, ENTITLEMENT, planForProduct } from './plans.ts';
 
@@ -48,6 +49,35 @@ export function applySubscriber(a: Account, sub: Subscriber, now = Date.now()) {
   }
 }
 
+/** Checks the webhook's Authorization header in constant time. */
+export function webhookAuthorized(header: string | undefined | null): boolean {
+  if (!WEBHOOK_AUTH || !header) return false;
+  const a = createHash('sha256').update(header).digest();
+  const b = createHash('sha256').update(WEBHOOK_AUTH).digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
+ * Removes the customer from RevenueCat when the account is deleted (their purchase history is personal
+ * data). The store receipt stays with the Apple ID / Google account, so Restore purchases on a new
+ * account still brings an active subscription back. Never throws.
+ */
+export async function deleteSubscriber(appUserId: string): Promise<boolean> {
+  if (!SECRET) return false;
+  try {
+    const res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${SECRET}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok && res.status !== 404) console.warn(`[revenuecat] delete ${appUserId} refused: ${res.status}`);
+    return res.ok || res.status === 404;
+  } catch (e) {
+    console.warn(`[revenuecat] delete failed: ${(e as Error).message}`);
+    return false;
+  }
+}
+
 /** Pulls the latest purchases for an account from RevenueCat. No-op without a secret key. */
 export async function syncAccount(a: Account): Promise<boolean> {
   if (!SECRET) return false;
@@ -62,6 +92,7 @@ interface WebhookEvent {
   app_user_id?: string;
   original_app_user_id?: string;
   aliases?: string[];
+  transferred_from?: string[];
   transferred_to?: string[];
   product_id?: string;
   expiration_at_ms?: number | null;
@@ -73,7 +104,7 @@ interface WebhookEvent {
  * names (simplest and never out of order); without one the event itself is applied.
  */
 export async function handleWebhook(event: WebhookEvent, now = Date.now()): Promise<number> {
-  const ids = new Set([event.app_user_id, event.original_app_user_id, ...(event.aliases ?? []), ...(event.transferred_to ?? [])].filter(Boolean) as string[]);
+  const ids = new Set([event.app_user_id, event.original_app_user_id, ...(event.aliases ?? []), ...(event.transferred_from ?? []), ...(event.transferred_to ?? [])].filter(Boolean) as string[]);
   let touched = 0;
   for (const id of ids) {
     const a = await getAccount(id);
@@ -84,6 +115,13 @@ export async function handleWebhook(event: WebhookEvent, now = Date.now()): Prom
       continue;
     }
     const plan = planForProduct(event.product_id);
+    // Without a secret key a TRANSFER can't be replayed from the event alone: the old owner keeps the
+    // plan until it lapses. Set REVENUECAT_SECRET_KEY in production.
+    if (event.type === 'TRANSFER') {
+      if (event.transferred_from?.includes(id) && a.planSource !== 'dev') setPlan(a, 'free', null, now);
+      await save();
+      continue;
+    }
     switch (event.type) {
       case 'INITIAL_PURCHASE':
       case 'RENEWAL':
