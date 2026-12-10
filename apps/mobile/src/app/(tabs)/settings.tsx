@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { SettingsList } from '@/components/ui/settings-list';
+import { SettingsList, SettingsRow } from '@/components/ui/settings-list';
 import { cn, Slider, Tabs } from 'heroui-native';
-import { Check, Code, Coins, FileText, Heart, Lock, Play, Microphone, Moon, Palette, ShieldCheck, Sparkles, Timer, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
+import { Check, Code, Coins, FileText, Heart, Lock, Play, Microphone, ShieldCheck, Sparkles, Timer, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
@@ -36,7 +36,7 @@ export default function SettingsScreen() {
   const account = useAccount((s) => s.account);
   const paid = Boolean(account && account.plan !== 'free');
 
-  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo' | 'shareImports'>, icon: AppIcon, title: string, description: string) => (
+  const toggle = (key: keyof Pick<Settings, 'haptics' | 'showVideo' | 'shareImports'>, icon: AppIcon, title: string, description?: string) => (
     <SwitchRow icon={icon} title={title} description={description} value={settings[key]} onChange={(v) => setSettings({ [key]: v })} />
   );
 
@@ -47,20 +47,29 @@ export default function SettingsScreen() {
 
         <SettingsList>
           <AccountRow />
-          <NavRow icon={Coins} title="Plan" description={account ? `${account.planName} · ${allowanceText(account)}` : 'Your plan and purchases'} onPress={() => router.push('/plan')} />
-          {account && !paid ? <NavRow icon={Sparkles} title="Upgrade to Save Fit Plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
+          <NavRow icon={Coins} title="Plan" description={account ? allowanceText(account) : 'Your plan and purchases'} value={account?.planName} onPress={() => router.push('/plan')} />
+          {account && !paid ? <NavRow icon={Sparkles} accent title="Upgrade to Save Fit Plus" description={`${account.plusAllowance} workouts a month`} onPress={() => router.push('/paywall')} /> : null}
         </SettingsList>
 
         <Section title="During workouts">
-          <View className="gap-3">
-            <FieldLabel icon={Timer} label="Get-ready countdown before timed moves" />
-            <Stepper label="seconds" value={settings.countdownSec} min={0} max={15} onChange={(v) => setSettings({ countdownSec: v })} />
-          </View>
-          <SettingsList>
+          <SettingsList footer="The countdown gives you time to get ready before each timed move.">
+            <SettingsRow
+              icon={Timer}
+              title="Countdown"
+              right={<Stepper compact label="seconds" format={(v) => `${v} s`} value={settings.countdownSec} min={0} max={15} onChange={(v) => setSettings({ countdownSec: v })} className="-mr-1" />}
+            />
+            {toggle('showVideo', Video, 'Coach video', 'Loops each move’s clip')}
+            {toggle('haptics', Vibrate, 'Haptics', 'A tap on each transition')}
+            <VoiceCommandsRow on={settings.voiceCommands} onChange={(voiceCommands) => setSettings({ voiceCommands })} />
+            <HealthRow on={settings.health} onChange={(health) => setSettings({ health })} />
+          </SettingsList>
+        </Section>
+
+        <Section title="Sound">
+          <SettingsList footer="Sound effects beep through the last 5 seconds and boop on each new move. The coach says “ready, set” before a move, the beep is go, then counts 5 to 1 as it ends.">
             <AudioControl
               icon={Volume2}
               title="Sound effects"
-              description="Electronic bleeps for the last 5 seconds, a boop on each move"
               enabled={settings.sfx}
               volume={settings.sfxVolume}
               onEnabled={(sfx) => {
@@ -73,7 +82,6 @@ export default function SettingsScreen() {
             <AudioControl
               icon={UserSound}
               title="Coach voice"
-              description="Before a move: ready, set, then the beep is go. As a move ends: 5 to 1."
               enabled={settings.voice}
               volume={settings.voiceVolume}
               onEnabled={(voice) => {
@@ -101,17 +109,11 @@ export default function SettingsScreen() {
                 </Tabs.List>
               </Tabs>
             </AudioControl>
-            {toggle('haptics', Vibrate, 'Haptics', 'Taps you feel on each transition')}
-            {toggle('showVideo', Video, 'Coach video', 'Loop the coach’s clip for each move when available')}
-            <VoiceCommandsRow on={settings.voiceCommands} onChange={(voiceCommands) => setSettings({ voiceCommands })} />
-            <HealthRow on={settings.health} onChange={(health) => setSettings({ health })} />
           </SettingsList>
         </Section>
 
         <Section title="Appearance">
-          <FieldLabel icon={Palette} label="Colour theme" />
           <ThemePicker value={settings.palette ?? 'default'} onChange={(palette) => setSettings({ palette })} />
-          <FieldLabel icon={Moon} label="Light or dark" className="pt-2" />
           <Tabs value={settings.theme} onValueChange={(v) => setSettings({ theme: v as Settings['theme'] })}>
             <Tabs.List className="w-full">
               <Tabs.Indicator />
@@ -125,36 +127,19 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Privacy">
-          <SettingsList>
-            {toggle(
-              'shareImports',
-              ShieldCheck,
-              'Help improve imports',
-              'Send the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.',
-            )}
-          </SettingsList>
-        </Section>
-
-        <Section title="Help">
-          <SettingsList>
-            <NavRow icon={Play} title="Play intro" description="How saving a workout works, in six slides" onPress={() => router.push('/intro')} />
+          <SettingsList footer="Sends the workouts you import and your fixes, without your name or account, to help Save Fit read videos better. No personal data is stored, and your videos are never shared.">
+            {toggle('shareImports', ShieldCheck, 'Help improve imports')}
           </SettingsList>
         </Section>
 
         <Section title="About">
           <SettingsList>
+            <NavRow icon={Play} title="Play intro" onPress={() => router.push('/intro')} />
             <NavRow icon={FileText} title="Terms of use" external onPress={() => void Linking.openURL(TERMS_URL)} />
             <NavRow icon={Lock} title="Privacy policy" external onPress={() => void Linking.openURL(PRIVACY_URL)} />
+            {isStoreBuild ? null : <NavRow icon={Code} title="Developer tools" onPress={() => router.push('/developer')} />}
           </SettingsList>
         </Section>
-
-        {isStoreBuild ? null : (
-          <Section title="Developer">
-            <SettingsList>
-              <NavRow icon={Code} title="Developer tools" description="Test imports, server, Claude key, sample workouts" onPress={() => router.push('/developer')} />
-            </SettingsList>
-          </Section>
-        )}
 
         <AppText variant="caption" className="text-center">
           Save Fit {Constants.expoConfig?.version}
@@ -169,7 +154,6 @@ export default function SettingsScreen() {
 function AudioControl({
   icon,
   title,
-  description,
   enabled,
   volume,
   onEnabled,
@@ -179,7 +163,6 @@ function AudioControl({
 }: {
   icon: AppIcon;
   title: string;
-  description: string;
   enabled: boolean;
   volume: number;
   onEnabled: (v: boolean) => void;
@@ -194,10 +177,10 @@ function AudioControl({
 
   return (
     <View>
-      <SwitchRow icon={icon} title={title} description={description} value={enabled} onChange={onEnabled} />
-      {enabled && children ? <View className="pb-3">{children}</View> : null}
+      <SwitchRow icon={icon} title={title} value={enabled} onChange={onEnabled} />
+      {enabled && children ? <View className="pb-3 pl-[58px] pr-4">{children}</View> : null}
       {enabled ? (
-        <View className="flex-row items-center gap-3 pb-4">
+        <View className="flex-row items-center gap-3 pb-4 pl-[58px] pr-4">
           <Slider
             className="flex-1"
             value={draft}
@@ -216,23 +199,11 @@ function AudioControl({
               <Slider.Thumb />
             </Slider.Track>
           </Slider>
-          <AppText variant="label" className="w-12 text-right text-muted">
+          <AppText variant="label" className="w-11 text-right text-muted" style={{ fontVariant: ['tabular-nums'] }}>
             {draft}%
           </AppText>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** A muted icon and label above a control that isn't a list row (stepper, theme picker, tabs). */
-function FieldLabel({ icon, label, className }: { icon: AppIcon; label: string; className?: string }) {
-  return (
-    <View className={cn('flex-row items-center gap-2', className)}>
-      <Icon icon={icon} size={20} color="muted" />
-      <AppText variant="label" className="text-muted">
-        {label}
-      </AppText>
     </View>
   );
 }
@@ -247,11 +218,7 @@ function VoiceCommandsRow({ on, onChange }: { on: boolean; onChange: (v: boolean
     setDenied(!ok);
     onChange(ok);
   };
-  const description = !available
-    ? 'Needs the Save Fit app build. Not available in Expo Go.'
-    : denied
-      ? 'Allow the microphone and speech recognition for Save Fit in your phone’s settings.'
-      : 'Say “play”, “pause”, “next” or “previous” during a workout';
+  const description = !available ? 'Not available in Expo Go' : denied ? 'Allow the microphone in your phone’s settings' : 'Say play, pause, next or previous';
   return <SwitchRow icon={Microphone} title="Voice commands" description={description} value={on} disabled={!available} onChange={(v) => void set(v)} />;
 }
 
@@ -266,13 +233,7 @@ function HealthRow({ on, onChange }: { on: boolean; onChange: (v: boolean) => vo
     onChange(ok);
   };
   const name = app ? HEALTH_NAME[app] : Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
-  const description = !app
-    ? Platform.OS === 'ios'
-      ? 'Not in this build. Needs a build with Apple Health turned on (see the iOS guide).'
-      : 'Needs the Save Fit app build with Health Connect installed.'
-    : denied
-      ? `Allow Save Fit to write workouts in ${name}.`
-      : 'Each finished workout is saved with its start time and length';
+  const description = !app ? (Platform.OS === 'ios' ? 'Not in this build' : 'Needs Health Connect') : denied ? `Allow Save Fit in ${name}` : 'Logs each finished workout';
   return <SwitchRow icon={Heart} title={`Save to ${name}`} description={description} value={on} disabled={!app} onChange={(v) => void set(v)} />;
 }
 

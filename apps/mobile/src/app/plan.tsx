@@ -68,16 +68,9 @@ export default function PlanScreen() {
             </AppText>
           ) : null}
 
-          {paid ? null : (
-            <Section title="Extra workouts">
-              <SettingsList>
-                <NavRow icon={Coins} title="Get more workouts" description="One-off packs that never expire" onPress={() => router.push('/credits')} />
-              </SettingsList>
-            </Section>
-          )}
-
           <Section title="Purchases">
             <SettingsList>
+              {paid ? null : <NavRow icon={Coins} title="Get more workouts" description="One-off packs that never expire" onPress={() => router.push('/credits')} />}
               {paid ? <NavRow icon={Settings2} title="Manage subscription" description={`Change plan or cancel in ${STORE_NAME}`} external onPress={() => void manageSubscription()} /> : null}
               <NavRow icon={RotateCcw} title={busy ? 'Checking…' : 'Restore purchases'} description="Bought on another phone?" onPress={() => !busy && void restorePurchases()} />
             </SettingsList>

@@ -1,9 +1,7 @@
 import { useRouter } from 'expo-router';
 import { grid } from '@/lib/grid';
 import { View } from 'react-native';
-import { Icon } from '@/components/ui/icon';
-import { ChevronRight } from '@/components/ui/icons';
-import { Tappable } from '@/components/ui/tappable';
+import { RowChevron, SettingsRow } from '@/components/ui/settings-list';
 import { AppText } from '@/components/ui/text';
 import { useAccount, type Account } from '@/lib/account';
 
@@ -37,19 +35,14 @@ export function AccountRow() {
   const offline = useAccount((s) => s.offline);
   const subtitle = account ? signInText(account) : offline ? 'Can’t reach the server right now' : 'Setting up…';
   return (
-    <Tappable onPress={() => router.push('/profile')} accessibilityLabel="Profile">
-      <View className="flex-row items-center gap-4 pb-4">
-        <AccountAvatar account={account} />
-        <View className="min-w-0 flex-1 gap-1">
-          <AppText variant="headline" numberOfLines={1}>
-            {account?.name || 'Your account'}
-          </AppText>
-          <AppText variant="label" className="text-muted" numberOfLines={2}>
-            {subtitle}
-          </AppText>
-        </View>
-        <Icon icon={ChevronRight} size={20} color="muted" />
-      </View>
-    </Tappable>
+    <SettingsRow
+      leading={<AccountAvatar account={account} size={52} />}
+      title={account?.name || 'Your account'}
+      subtitle={subtitle}
+      onPress={() => router.push('/profile')}
+      accessibilityLabel="Profile"
+      strong
+      right={<RowChevron />}
+    />
   );
 }
