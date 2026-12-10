@@ -7,6 +7,7 @@ import { ApiError, apiUrl, headers, json, request } from './api';
 import { kv } from './kv';
 import { dropFile, LOCAL } from './local-files';
 import { SAMPLE_WORKOUTS } from './samples';
+import { flushStorage } from './persist';
 import { loadSession } from './session';
 import { useStore } from './store';
 import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, type Change, type Library, type SyncState } from './sync-core';
@@ -49,7 +50,14 @@ async function loadState(accountId: string): Promise<SyncState> {
   }
 }
 
-const saveState = (accountId: string, state: SyncState) => kv.setItem(stateKey(accountId), JSON.stringify(state));
+/**
+ * Records what was synced. The library is written to disk first: a sync state that's newer than the
+ * saved library would, after the app was killed in between, make records look deleted or edited.
+ */
+async function saveState(accountId: string, state: SyncState) {
+  await flushStorage();
+  await kv.setItem(stateKey(accountId), JSON.stringify(state));
+}
 
 /** Forgets what was synced with an account (it was deleted). */
 export async function forgetSync(accountId: string) {
@@ -90,8 +98,13 @@ const exists = (path: string) => {
   }
 };
 const fileUrl = (path: string) => `${apiUrl()}/v1/sync/files/${path.slice(LOCAL.length)}`;
-/** Pictures the server didn't have this launch: not asked for again until the next launch. */
-const missing = new Set<string>();
+/** Pictures that couldn't be fetched, and when: tried again after a while (offline, or not uploaded yet by the other phone). */
+const missing = new Map<string, number>();
+const RETRY_PICTURE_MS = 5 * 60_000;
+const recentlyMissing = (path: string) => {
+  const at = missing.get(path);
+  return at !== undefined && Date.now() - at < RETRY_PICTURE_MS;
+};
 
 function authHeaders(): Record<string, string> {
   const { 'Content-Type': _json, ...rest } = headers();
@@ -117,7 +130,7 @@ async function uploadPictures(state: SyncState): Promise<void> {
 
 /** Fetches pictures the library shows that aren't on this phone (made on another one). */
 async function downloadPictures(workouts: { source?: unknown; creators?: unknown; blocks?: unknown }[], state: SyncState): Promise<void> {
-  const want = [...new Set(workouts.flatMap((w) => keptPictures(w as Parameters<typeof keptPictures>[0])))].filter((p) => !missing.has(p) && !exists(p));
+  const want = [...new Set(workouts.flatMap((w) => keptPictures(w as Parameters<typeof keptPictures>[0])))].filter((p) => !recentlyMissing(p) && !exists(p));
   const sent = new Set(state.uploaded);
   const queue = want.slice(0, PICTURES_PER_ROUND * 4);
   const worker = async () => {
@@ -127,8 +140,9 @@ async function downloadPictures(workouts: { source?: unknown; creators?: unknown
         new Directory(Paths.document, path.slice(LOCAL.length).split('/')[0]!).create({ intermediates: true, idempotent: true });
         await File.downloadFileAsync(fileUrl(path), dest, { headers: authHeaders(), idempotent: true });
         sent.add(path);
+        missing.delete(path);
       } catch {
-        missing.add(path);
+        missing.set(path, Date.now());
       }
     }
   };
@@ -204,8 +218,9 @@ async function round(): Promise<void> {
 let running: Promise<void> | null = null;
 let again = false;
 
-/** Syncs now (or once more after the round that's running). Never throws. */
-export function syncNow(): Promise<void> {
+/** Syncs now (or once more after the round that's running). Never throws. `retryPictures`: try missing pictures straight away (Sync now). */
+export function syncNow(opts: { retryPictures?: boolean } = {}): Promise<void> {
+  if (opts.retryPictures) missing.clear();
   if (running) {
     again = true;
     return running;

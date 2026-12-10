@@ -122,7 +122,8 @@ function writeRows(list: Account[]) {
 
 /** Saves the given accounts (all of them when none are named). Synchronous under the hood, so writes never interleave. */
 async function persist(...list: Account[]): Promise<void> {
-  writeRows(list.length ? list : [...accounts.values()]);
+  // An account deleted while a slow request held it (a RevenueCat sync) is never written back.
+  writeRows(list.length ? list.filter((a) => accounts.get(a.id) === a) : [...accounts.values()]);
 }
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');

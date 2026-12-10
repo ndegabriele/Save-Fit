@@ -102,7 +102,7 @@ export default function ProfileScreen() {
             {account.signedIn ? (
               <Section title="Sign in">
                 <SettingsList>
-                  <NavRow icon={RefreshCw} title="Sync now" description={syncText(sync)} onPress={() => void syncNow()} />
+                  <NavRow icon={RefreshCw} title="Sync now" description={syncText(sync)} onPress={() => void syncNow({ retryPictures: true })} />
                   <NavRow icon={SignOut} title="Sign out" description="This phone stops syncing and goes back to a free account" onPress={() => setConfirm('signout')} />
                 </SettingsList>
               </Section>

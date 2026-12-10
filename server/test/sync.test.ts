@@ -126,3 +126,12 @@ test('HTTP: only signed-in accounts sync; two phones on one account see each oth
   assert.equal((await app.request('/v1/account', { method: 'DELETE', headers: h })).status, 200);
   assert.equal(sync.pullChanges(a.id, 0).changes.length, 0);
 });
+
+test('an account deleted while a slow request held it is not written back', async () => {
+  const { account, token } = await acc.createAccount();
+  await acc.deleteAccount(account);
+  account.credits = 9;
+  await acc.save(account);
+  acc.useAccountsFile(path.join(process.env.DATA_DIR!, 'none.json'));
+  assert.equal(await acc.accountForToken(token), null);
+});
