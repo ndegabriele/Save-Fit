@@ -74,6 +74,54 @@ test('webhook without a secret key applies the event itself', async () => {
   assert.equal(a.plan, 'free');
 });
 
+test('free trial: 5 workouts, a full month from the first payment, no grace days once cancelled', async () => {
+  const { account: a } = await acc.createAccount(T0);
+  await acc.charge(a, T0);
+  const trialSub = (unsub: string | null, period: string) => ({
+    entitlements: { plus: { expires_date: new Date(T0 + 3 * DAY).toISOString(), product_identifier: 'wodapp.plus.yearly' } },
+    subscriptions: { 'wodapp.plus.yearly': { expires_date: null, unsubscribe_detected_at: unsub, period_type: period } },
+  });
+  applySubscriber(a, trialSub(null, 'trial'), T0);
+  assert.equal(a.trial, true);
+  assert.equal(acc.publicAccount(a, T0).allowance, 5);
+  assert.equal(acc.publicAccount(a, T0).remaining, 5, 'the free week used before the trial does not count');
+  for (let i = 0; i < 5; i++) await acc.charge(a, T0 + DAY);
+  await assert.rejects(acc.charge(a, T0 + DAY), /free trial/);
+  // A re-sync during the trial changes nothing.
+  applySubscriber(a, trialSub(null, 'trial'), T0 + DAY);
+  assert.equal(a.used, 5);
+  // First payment: a fresh full month.
+  applySubscriber(a, { ...trialSub(null, 'normal'), entitlements: { plus: { expires_date: new Date(T0 + 368 * DAY).toISOString(), product_identifier: 'wodapp.plus.yearly' } } }, T0 + 3 * DAY);
+  assert.equal(a.trial, undefined);
+  assert.equal(a.used, 0);
+  assert.equal(acc.publicAccount(a, T0 + 3 * DAY).allowance, 20);
+
+  // Cancelled during the trial: free again the moment it ends, no grace days.
+  const { account: b } = await acc.createAccount(T0);
+  applySubscriber(b, trialSub('2026-02-01T00:00:00Z', 'trial'), T0);
+  assert.equal(b.willRenew, false);
+  acc.refresh(b, T0 + 3 * DAY + 1000);
+  assert.equal(b.plan, 'free');
+});
+
+test('webhook: trial start, cancellation keeps the trial, a refunded pack is taken back once', async () => {
+  const { account: a } = await acc.createAccount();
+  await handleWebhook({ type: 'INITIAL_PURCHASE', period_type: 'TRIAL', app_user_id: a.id, product_id: 'wodapp.plus.monthly', expiration_at_ms: Date.now() + 3 * DAY });
+  assert.equal(a.trial, true);
+  await handleWebhook({ type: 'CANCELLATION', app_user_id: a.id, product_id: 'wodapp.plus.monthly', expiration_at_ms: Date.now() + 3 * DAY });
+  assert.equal(a.trial, true);
+  assert.equal(a.willRenew, false);
+  await handleWebhook({ type: 'NON_RENEWING_PURCHASE', app_user_id: a.id, product_id: 'wodapp.credits.10', transaction_id: 'p1' });
+  assert.equal(a.credits, 10);
+  a.credits = 4; // six spent
+  const refund = { type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', app_user_id: a.id, product_id: 'wodapp.credits.10', transaction_id: 'p1' };
+  await handleWebhook(refund);
+  await handleWebhook(refund);
+  assert.equal(a.credits, 0);
+  await handleWebhook({ type: 'NON_RENEWING_PURCHASE', app_user_id: a.id, product_id: 'wodapp.credits.10', transaction_id: 'p1' });
+  assert.equal(a.credits, 0, 'a refunded pack is never credited again');
+});
+
 test('Apple identity token: signature, audience and expiry are checked', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1' } as { kty: string; kid: string };

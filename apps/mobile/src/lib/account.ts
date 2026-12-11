@@ -19,6 +19,8 @@ export interface Account {
   planName: string;
   planExpiresAt: number | null;
   willRenew: boolean | null;
+  /** In the store's free trial: planExpiresAt is when it ends and the first payment is taken (unless cancelled). */
+  trial?: boolean;
   planSource: 'store' | 'dev' | null;
   /** Conversions included each period. */
   allowance: number;
@@ -31,6 +33,8 @@ export interface Account {
   credits: number;
   /** Conversions a month on wodstash plus (for the paywall). */
   plusAllowance: number;
+  /** Workouts the free trial includes (for the paywall and the trial screen). */
+  trialAllowance?: number;
   /** The server refuses imports past the allowance (BILLING=on). */
   billing: boolean;
   /** The server accepts test purchases without a store. */
@@ -109,9 +113,9 @@ export async function syncPurchases(): Promise<Account> {
 }
 
 /** A test purchase on a dev server (no store, no money). */
-export async function devPurchase(product: string): Promise<Account> {
+export async function devPurchase(product: string, trial = false): Promise<Account> {
   const { account } = await json<{ account: Account }>(
-    await request(`${base()}/v1/account/dev-purchase`, { method: 'POST', headers: headers(), body: JSON.stringify({ product }) }),
+    await request(`${base()}/v1/account/dev-purchase`, { method: 'POST', headers: headers(), body: JSON.stringify({ product, trial }) }),
   );
   setAccount(account);
   return account;
@@ -166,8 +170,8 @@ export function refillText(resetsAt: number, now = Date.now()): string {
   return `Refills on ${new Date(resetsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
 }
 
-/** "this week" / "this month" */
-export const periodWord = (a: Pick<Account, 'period'>) => (a.period === 'week' ? 'this week' : 'this month');
+/** "this week" / "this month" / "in your trial" */
+export const periodWord = (a: Pick<Account, 'period' | 'trial'>) => (a.trial ? 'in your trial' : a.period === 'week' ? 'this week' : 'this month');
 
 /** "1 workout left this week" (+ credits). */
 export function allowanceText(a: Account): string {

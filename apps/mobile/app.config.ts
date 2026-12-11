@@ -95,6 +95,9 @@ const config: ExpoConfig = {
     // Xcode's Run button installs a Release build (opens like a normal app); WODSTASH_IOS_DEBUG=1 for Metro.
     './plugins/with-release-scheme',
     'expo-sqlite',
+    // Local reminders only (the free trial's "ends tomorrow" note). No push: remote notifications off,
+    // so no aps-environment entitlement and personal-team builds still sign.
+    ['expo-notifications', { enableRemoteNotifications: false }],
     'expo-video',
     'expo-audio',
     'expo-font',

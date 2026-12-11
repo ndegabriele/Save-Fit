@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 
 /**
- * What the paywall sells. PLACEHOLDERS until the pricing plan is final.
+ * What the paywall sells: yearly €39.99 and monthly €4.99, both with a 3-day free trial
+ * (an introductory offer set up in App Store Connect / Play Console), plus one-off packs.
  * Real prices always come from the App Store / Google Play (in the buyer's currency); the prices
  * here only show when the store can't be reached (web preview, a build without a RevenueCat key).
  * Allowances (how many conversions) come from the server, so they aren't repeated here.
@@ -24,12 +25,14 @@ export const CREDIT_PACKS: { id: ProductId; conversions: number }[] = [
   { id: PRODUCTS.credits25, conversions: 25 },
 ];
 
-export { eachPrice, introPercentOff, introSpan, introTerms, type Price } from './price-terms';
+export { eachPrice, introSpan, introTerms, isFreeTrial, renewalTerms, trialDays, trialTimeline, yearlySaving, type Price } from './price-terms';
 import type { Price } from './price-terms';
 
+const TRIAL = { unit: 'DAY', units: 3, cycles: 1 } as const;
+
 export const FALLBACK_PRICES: Record<ProductId, Price> = {
-  [PRODUCTS.yearly]: { price: '€24.99', introPrice: '€14.99', perMonth: '€1.25/mo', amount: 24.99, introAmount: 14.99, currency: 'EUR', intro: { unit: 'YEAR', units: 1, cycles: 1 } },
-  [PRODUCTS.monthly]: { price: '€4.99', amount: 4.99, currency: 'EUR' },
+  [PRODUCTS.yearly]: { price: '€39.99', introPrice: '€0.00', perMonth: '€3.33/mo', amount: 39.99, introAmount: 0, currency: 'EUR', intro: TRIAL, period: 'year' },
+  [PRODUCTS.monthly]: { price: '€4.99', introPrice: '€0.00', amount: 4.99, introAmount: 0, currency: 'EUR', intro: TRIAL, period: 'month' },
   [PRODUCTS.credits10]: { price: '€2.99', amount: 2.99, currency: 'EUR' },
   [PRODUCTS.credits25]: { price: '€5.99', amount: 5.99, currency: 'EUR' },
 };

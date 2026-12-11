@@ -110,13 +110,14 @@ export function mountAccountRoutes(app: Hono) {
     if (!DEV_PURCHASES) return c.notFound();
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
-    const body = z.object({ product: z.string().max(100) }).safeParse(await c.req.json().catch(() => ({})));
+    const body = z.object({ product: z.string().max(100), trial: z.boolean().optional() }).safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return c.json({ error: 'Send a product.' }, 400);
-    const { product } = body.data;
+    const { product, trial } = body.data;
     const plan = planForProduct(product);
     if (plan) {
-      const days = plan === 'yearly' ? 365 : 30;
-      setPlan(a, plan, Date.now() + days * 86_400_000, Date.now(), { source: 'dev' });
+      // A test trial lasts 3 days, like the store's.
+      const days = trial ? 3 : plan === 'yearly' ? 365 : 30;
+      setPlan(a, plan, Date.now() + days * 86_400_000, Date.now(), { source: 'dev', trial: Boolean(trial) });
     } else if (product === 'free') {
       setPlan(a, 'free', null);
     } else if (CREDIT_PACKS[product]) {

@@ -21,7 +21,7 @@ export function PlanCard({ account, className }: { account: Account; className?:
         {paid ? (
           <View className="rounded-full bg-foreground px-3 py-1">
             <AppText variant="label" className="text-background">
-              {account.plan === 'yearly' ? 'Yearly' : 'Monthly'}
+              {account.trial ? 'Free trial' : account.plan === 'yearly' ? 'Yearly' : 'Monthly'}
             </AppText>
           </View>
         ) : null}
@@ -41,7 +41,7 @@ export function PlanCard({ account, className }: { account: Account; className?:
         </View>
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <AppText variant="label" className="text-foreground/70">
-            {refillText(account.resetsAt)}
+            {account.trial && account.planExpiresAt ? `${account.plusAllowance} a month from ${shortDate(account.planExpiresAt)}` : refillText(account.resetsAt)}
           </AppText>
           {account.credits > 0 ? (
             <View className="flex-row items-center gap-1">
@@ -54,10 +54,17 @@ export function PlanCard({ account, className }: { account: Account; className?:
 
       {paid && account.planExpiresAt ? (
         <AppText variant="caption" className="text-foreground/70">
-          {account.willRenew === false ? 'Ends' : 'Renews'} on {new Date(account.planExpiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
+          {account.trial
+            ? account.willRenew === false
+              ? `Trial ends on ${longDate(account.planExpiresAt)}. You won’t be charged.`
+              : `Trial ends on ${longDate(account.planExpiresAt)}, then your ${account.plan === 'yearly' ? 'yearly' : 'monthly'} plan starts`
+            : `${account.willRenew === false ? 'Ends' : 'Renews'} on ${longDate(account.planExpiresAt)}`}
           {account.planSource === 'dev' ? ' · test purchase' : ''}
         </AppText>
       ) : null}
     </View>
   );
 }
+
+const longDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
