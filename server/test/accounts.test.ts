@@ -120,6 +120,10 @@ test('webhook: trial start, cancellation keeps the trial, a refunded pack is tak
   assert.equal(a.credits, 0);
   await handleWebhook({ type: 'NON_RENEWING_PURCHASE', app_user_id: a.id, product_id: 'wodapp.credits.10', transaction_id: 'p1' });
   assert.equal(a.credits, 0, 'a refunded pack is never credited again');
+  // Refund seen before the purchase: nothing to take, and the late purchase never credits.
+  await handleWebhook({ ...refund, transaction_id: 'p2' });
+  await handleWebhook({ type: 'NON_RENEWING_PURCHASE', app_user_id: a.id, product_id: 'wodapp.credits.10', transaction_id: 'p2' });
+  assert.equal(a.credits, 0);
 });
 
 test('Apple identity token: signature, audience and expiry are checked', async () => {

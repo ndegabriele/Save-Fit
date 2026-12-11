@@ -81,8 +81,9 @@ export default function PaywallScreen() {
       } else if (result === 'bought') {
         haptic.success();
         // The store applies a trial the person is due even if the paywall couldn't tell (eligibility
-        // unknown), so the server's word wins when it has one.
-        const trial = after?.trial ?? Boolean(days);
+        // unknown), so the server's word wins once it shows the plan. Until then (webhook still on its
+        // way, the account still says free) the offer we showed decides.
+        const trial = confirmed && after ? Boolean(after.trial) : Boolean(days);
         if (trial) {
           const endsAt = after?.trial && after.planExpiresAt ? after.planExpiresAt : trialTimeline(days ?? 3, started).endsAt;
           const reminded = await remindBeforeTrialEnds(endsAt, every);

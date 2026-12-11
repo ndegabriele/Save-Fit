@@ -300,14 +300,16 @@ export function addCredits(a: Account, txId: string, amount: number): boolean {
 }
 
 /**
- * Takes a refunded pack's workouts back (never below zero: some may be spent). Once per transaction,
- * and the transaction stays marked as credited so a later sync doesn't add the pack again.
+ * Takes a refunded pack's workouts back (never below zero: some may be spent). Once per transaction.
+ * The transaction is marked as credited either way, so a purchase event or sync that arrives after the
+ * refund never adds the pack.
  */
 export function revokeCredits(a: Account, txId: string, amount: number): boolean {
   const mark = `refund:${txId}`;
-  if (!a.creditedTx.includes(txId) || a.creditedTx.includes(mark)) return false;
-  a.credits = Math.max(0, a.credits - amount);
-  a.creditedTx = [...a.creditedTx, mark].slice(-500);
+  if (a.creditedTx.includes(mark)) return false;
+  const credited = a.creditedTx.includes(txId);
+  if (credited) a.credits = Math.max(0, a.credits - amount);
+  a.creditedTx = [...a.creditedTx.filter((t) => t !== txId), txId, mark].slice(-500);
   return true;
 }
 
