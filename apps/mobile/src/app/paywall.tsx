@@ -2,10 +2,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import Animated, { SlideInRight } from 'react-native-reanimated';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { Icon } from '@/components/ui/icon';
-import { Coins, Heart, Info, Sparkles, Video, X } from '@/components/ui/icons';
+import { ChevronLeft, Coins, Heart, Info, Sparkles, Video, X } from '@/components/ui/icons';
 import type { AppIcon } from '@/components/ui/icons';
 import { RoundButton } from '@/components/ui/round-button';
 import { Screen } from '@/components/ui/screen';
@@ -13,15 +14,21 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { LegalLinks } from '@/components/account/legal-links';
 import { PriceOption } from '@/components/account/price-option';
+import { TrialTimeline } from '@/components/account/trial-timeline';
 import { periodWord, useAccount } from '@/lib/account';
 import { haptic } from '@/lib/feedback';
-import { FALLBACK_PRICES, introPercentOff, introSpan, introTerms, PRODUCTS, STORE_NAME, type Price, type ProductId } from '@/lib/plans';
+import { FALLBACK_PRICES, PRODUCTS, renewalTerms, STORE_NAME, trialDays, trialTimeline, yearlySaving, type Price, type ProductId } from '@/lib/plans';
 import { buy, loadPrices, restore, storeAvailable } from '@/lib/purchases';
+import { remindBeforeTrialEnds } from '@/lib/trial-reminder';
 
 /**
  * wodstash plus. Opened from Account, or when an import is refused because the free allowance is used
  * up (?reason=limit). Holds everything Apple asks of a subscription screen: what you get, the price and
  * period, how renewal works, Restore purchases, Terms and Privacy.
+ *
+ * Two steps when the chosen plan has a free trial the person can still get: pick a plan, then a trial
+ * step that shows how the trial runs (today, the reminder, the day the plan starts) and starts it.
+ * The reminder is a local notification set right after the purchase (lib/trial-reminder).
  */
 export default function PaywallScreen() {
   const router = useRouter();
@@ -32,6 +39,7 @@ export default function PaywallScreen() {
   const [choice, setChoice] = useState<ProductId>(PRODUCTS.yearly);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [step, setStep] = useState<'plans' | 'trial'>('plans');
 
   const reloadPrices = () => {
     setLoading(true);
@@ -43,27 +51,58 @@ export default function PaywallScreen() {
 
   const yearly = prices[PRODUCTS.yearly];
   const monthly = prices[PRODUCTS.monthly];
-  const off = introPercentOff(yearly);
-  const allowance = account?.plusAllowance ?? 30;
+  const saving = yearlySaving(yearly, monthly);
+  const allowance = account?.plusAllowance ?? 20;
+  const trialAllowance = account?.trialAllowance ?? 5;
   const testMode = !storeAvailable() && account?.devPurchases;
   // A store build only sells at the store's own price, never at a placeholder.
   const sellable = !storeAvailable() || Boolean(prices[choice].fromStore);
 
+  const chosen = prices[choice];
+  const days = trialDays(chosen);
+  const every = chosen.period ? `${chosen.price} a ${chosen.period}` : chosen.price;
+
+  /** Plans step: a free trial goes through the trial step first; anything else buys straight away. */
+  const next = () => {
+    if (!sellable) return reloadPrices();
+    if (days) setStep('trial');
+    else void purchase();
+  };
+
   const purchase = async () => {
     if (!sellable) return reloadPrices();
     setBusy(true);
+    const started = Date.now();
     try {
-      const { result, confirmed } = await buy(choice);
+      const { result, confirmed, account: after } = await buy(choice, { trial: Boolean(days) });
       if (result === 'pending') {
         toast.show({ variant: 'default', label: 'Waiting for approval', description: 'wodstash plus starts as soon as the purchase is approved.' });
         router.back();
       } else if (result === 'bought') {
         haptic.success();
-        toast.show(
-          confirmed
-            ? { variant: 'success', label: 'Welcome to wodstash plus', description: `${allowance} workouts a month are yours.` }
-            : { variant: 'success', label: 'Thanks for subscribing', description: 'Your plan can take a minute to show. Nothing more to do.' },
-        );
+        // The store applies a trial the person is due even if the paywall couldn't tell (eligibility
+        // unknown), so the server's word wins when it has one.
+        const trial = after?.trial ?? Boolean(days);
+        if (trial) {
+          const endsAt = after?.trial && after.planExpiresAt ? after.planExpiresAt : trialTimeline(days ?? 3, started).endsAt;
+          const reminded = await remindBeforeTrialEnds(endsAt, every);
+          const ends = new Date(endsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+          toast.show(
+            reminded
+              ? { variant: 'success', label: 'Your free trial has started', description: `We’ll remind you the day before it ends on ${ends}.` }
+              : {
+                  variant: 'success',
+                  label: 'Your free trial has started',
+                  description: `It ends on ${ends}. Turn on notifications for wodstash in Settings to get the reminder.`,
+                },
+          );
+        } else {
+          toast.show(
+            confirmed
+              ? { variant: 'success', label: 'Welcome to wodstash plus', description: `${allowance} workouts a month are yours.` }
+              : { variant: 'success', label: 'Thanks for subscribing', description: 'Your plan can take a minute to show. Nothing more to do.' },
+          );
+        }
         router.back();
       }
     } catch (e) {
@@ -86,10 +125,10 @@ export default function PaywallScreen() {
     }
   };
 
-  const chosen = prices[choice];
-  const yearlyIntro = introTerms(yearly);
-  const renewal =
-    choice === PRODUCTS.yearly ? (yearlyIntro ? `${yearlyIntro}, then ${yearly.price} a year.` : `${yearly.price} a year.`) : `${monthly.price} a month.`;
+  const renewal = renewalTerms(chosen);
+  const timeline = days ? trialTimeline(days) : null;
+  // Both plans carry the same trial in App Store Connect; this is the hero's promise when either has it.
+  const anyTrial = trialDays(yearly) ?? trialDays(monthly);
   const free = account && account.plan === 'free' ? account : null;
   const limitText = free
     ? free.allowance === 1
@@ -97,12 +136,53 @@ export default function PaywallScreen() {
       : `You’ve used your ${free.allowance} free workouts ${periodWord(free)}.`
     : 'You’ve used your free workouts for now.';
 
+  const label = (action: string) =>
+    busy
+      ? 'One moment…'
+      : !sellable
+        ? loading
+          ? 'Loading prices…'
+          : 'Can’t reach the store. Try again'
+        : testMode
+          ? `${action} (test)`
+          : action;
+  const ends = timeline ? new Date(timeline.endsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : '';
+
+  if (step === 'trial' && timeline && days) {
+    return (
+      <Screen top={false} className="pt-8">
+        <View className="flex-row justify-between px-5 pb-1">
+          <RoundButton icon={ChevronLeft} label="Back to plans" tone="ghost" size={40} onPress={() => setStep('plans')} />
+          <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
+        </View>
+        <Animated.View entering={SlideInRight.duration(320)} className="flex-1">
+          <ScrollView contentContainerClassName="gap-8 px-5 pt-2" contentContainerStyle={{ paddingBottom: 280 }}>
+            <View className="gap-2">
+              <AppText variant="display">How your free{'\n'}trial works</AppText>
+              <AppText variant="body" className="text-muted">
+                {days} days free, then {every}. We’ll remind you before it ends.
+              </AppText>
+            </View>
+            <TrialTimeline endsAt={timeline.endsAt} remindAt={timeline.remindAt} trialWorkouts={trialAllowance} monthlyWorkouts={allowance} price={every} />
+          </ScrollView>
+        </Animated.View>
+        <BottomBar>
+          <ActionButton label={label('Start my free trial')} onPress={purchase} isDisabled={busy || (!sellable && loading)} />
+          <AppText variant="caption" className="text-center">
+            {renewal} Nothing is charged before {ends}. Renews automatically; cancel at least 24 hours before the trial ends in your {STORE_NAME} settings.
+          </AppText>
+          <LegalLinks onRestore={restorePurchases} />
+        </BottomBar>
+      </Screen>
+    );
+  }
+
   return (
     <Screen top={false} className="pt-8">
       <View className="flex-row justify-end px-5 pb-1">
         <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
       </View>
-      <ScrollView contentContainerClassName="gap-6 px-5 pt-2" contentContainerStyle={{ paddingBottom: 260 }}>
+      <ScrollView contentContainerClassName="gap-6 px-5 pt-2" contentContainerStyle={{ paddingBottom: 290 }}>
         {reason === 'limit' ? (
           <View className="flex-row items-center gap-3 rounded-[22px] bg-warning-soft px-4 py-4">
             <Icon icon={Info} size={20} color="warning" />
@@ -123,19 +203,24 @@ export default function PaywallScreen() {
         </View>
 
         <View className="gap-4 pt-2">
+          {anyTrial ? (
+            // Kept smaller than the prices: Apple wants the amount billed to be the clearest number (3.1.2).
+            <AppText variant="label" className="text-center text-muted">
+              Both plans start with {anyTrial} days free
+            </AppText>
+          ) : null}
           <PriceOption
             title="Yearly"
-            detail={`${allowance} workouts a month`}
-            price={yearly.introPrice ?? yearly.price}
-            was={yearly.introPrice ? yearly.price : null}
-            note={yearly.introPrice ? introSpan(yearly) : yearly.perMonth}
-            badge={off ? `${off}% off first year` : 'Best value'}
+            detail={trialDays(yearly) ? `${trialDays(yearly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
+            price={yearly.price}
+            note={yearly.perMonth ?? 'a year'}
+            badge={saving ? `Save ${saving}%` : 'Best value'}
             selected={choice === PRODUCTS.yearly}
             onPress={() => setChoice(PRODUCTS.yearly)}
           />
           <PriceOption
             title="Monthly"
-            detail={`${allowance} workouts a month`}
+            detail={trialDays(monthly) ? `${trialDays(monthly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
             price={monthly.price}
             note="a month"
             selected={choice === PRODUCTS.monthly}
@@ -152,24 +237,12 @@ export default function PaywallScreen() {
 
       <BottomBar>
         <ActionButton
-          label={
-            busy
-              ? 'One moment…'
-              : testMode
-                ? 'Test purchase (no money taken)'
-                : !sellable
-                  ? loading
-                    ? 'Loading prices…'
-                    : 'Can’t reach the store. Try again'
-                  : chosen.introPrice
-                    ? `Start for ${chosen.introPrice}`
-                    : 'Start wodstash plus'
-          }
-          onPress={purchase}
+          label={label(days ? `Try ${days} days free` : chosen.introPrice ? `Start for ${chosen.introPrice}` : 'Start wodstash plus')}
+          onPress={next}
           isDisabled={busy || (!sellable && loading)}
         />
         <AppText variant="caption" className="text-center">
-          {renewal} Renews automatically. Cancel at least 24 hours before renewal in your {STORE_NAME} settings.
+          {renewal} Renews automatically. Cancel at least 24 hours before {days ? 'the trial ends' : 'renewal'} in your {STORE_NAME} settings.
         </AppText>
         <LegalLinks onRestore={restorePurchases} />
       </BottomBar>

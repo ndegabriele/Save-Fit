@@ -55,6 +55,8 @@ export async function identify(accountId: string): Promise<void> {
 let products: Partial<Record<ProductId, PurchasesStoreProduct>> = {};
 
 const UNITS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
+/** ISO 8601 period ("P1Y") → renewal word. */
+const PERIODS: Record<string, Price['period']> = { W: 'week', M: 'month', Y: 'year' };
 
 /**
  * Store prices in the buyer's currency. Placeholders (fromStore false) only where there's no store
@@ -95,6 +97,7 @@ export async function loadPrices(): Promise<Record<ProductId, Price>> {
         introAmount: intro?.price ?? null,
         intro: intro && unit ? { unit, units: intro.periodNumberOfUnits || 1, cycles: intro.cycles || 1 } : null,
         perMonth: p.pricePerMonthString ?? null,
+        period: PERIODS[p.subscriptionPeriod?.slice(-1) ?? ''] ?? FALLBACK_PRICES[id]?.period ?? null,
         fromStore: true,
       };
     }
@@ -148,10 +151,11 @@ async function confirmPurchase(id: ProductId, before: Account | null): Promise<A
  * `confirmed` false means the store took the money but our server hasn't caught up yet (it will, through
  * the webhook): say so instead of showing old numbers.
  */
-export async function buy(id: ProductId): Promise<{ result: BuyResult; account: Account | null; confirmed: boolean }> {
+export async function buy(id: ProductId, opts: { trial?: boolean } = {}): Promise<{ result: BuyResult; account: Account | null; confirmed: boolean }> {
   const P = sdk();
   if (!P) {
-    if (useAccount.getState().account?.devPurchases) return { result: 'bought', account: await devPurchase(id), confirmed: true };
+    // Test purchase on a dev server: `trial` mimics the store's free trial (3 days, trial allowance).
+    if (useAccount.getState().account?.devPurchases) return { result: 'bought', account: await devPurchase(id, opts.trial), confirmed: true };
     throw new Error('Purchases aren’t set up in this build yet.');
   }
   const product = products[id] ?? (await loadPrices(), products[id]);

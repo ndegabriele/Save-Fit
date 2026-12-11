@@ -5,22 +5,24 @@
 
 /** A product as the paywall shows it. */
 export interface Price {
-  /** "€24.99" */
+  /** "€39.99" */
   price: string;
-  /** First-period price when there's an introductory offer this person can still get: "€14.99". */
+  /** First-period price when there's an introductory offer this person can still get: "€0.00" for a free trial. */
   introPrice?: string | null;
   /** "€2.08/mo" for the yearly plan. */
   perMonth?: string | null;
   /** True when it came from the App Store / Google Play. Never sell at a placeholder price. */
   fromStore?: boolean;
-  /** 24.99, for sums (never parse the price string: "¥1,500" isn't 1.5). */
+  /** 39.99, for sums (never parse the price string: "¥1,500" isn't 1.5). */
   amount?: number | null;
   /** ISO code, "EUR". */
   currency?: string | null;
-  /** 14.99 */
+  /** 0 for a free trial. */
   introAmount?: number | null;
-  /** How long the intro price lasts and how it's paid, from the store. */
+  /** How long the intro price lasts and how it's paid, from the store. A free trial is an intro at 0. */
   intro?: { unit: 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'; units: number; cycles: number } | null;
+  /** How often it renews: "year" for the yearly plan. */
+  period?: 'week' | 'month' | 'year' | null;
 }
 
 const UNIT_WORD = { DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' } as const;
@@ -43,12 +45,58 @@ export function introTerms(p: Price): string | null {
   return p.intro.cycles > 1 ? `${p.introPrice} a ${UNIT_WORD[p.intro.unit]} for the ${span}` : `${p.introPrice} for the ${span}`;
 }
 
-/** Percent off when the intro is one payment covering one full year (the yearly launch offer). */
-export function introPercentOff(p: Price): number | null {
-  if (!p.intro || p.intro.cycles !== 1 || p.intro.unit !== 'YEAR' || p.intro.units !== 1) return null;
-  const full = p.amount ?? 0;
-  const intro = p.introAmount ?? 0;
-  return full > 0 && intro > 0 && intro < full ? Math.round((1 - intro / full) * 100) : null;
+/** True when the intro offer is a free trial this person can still get. */
+export const isFreeTrial = (p: Price): boolean => Boolean(p.intro && p.introPrice && p.introAmount === 0);
+
+/** Length of the free trial in days (3), or null without one. Months count as 30 days. */
+export function trialDays(p: Price): number | null {
+  if (!isFreeTrial(p) || !p.intro) return null;
+  const per = { DAY: 1, WEEK: 7, MONTH: 30, YEAR: 365 }[p.intro.unit] ?? 1;
+  return p.intro.units * p.intro.cycles * per;
+}
+
+/**
+ * What the person pays and when, for the line above Terms: "Free for 3 days, then €39.99 a year."
+ * Apple wants this right by the buy button (3.1.2): price, period, and what happens after the offer.
+ */
+export function renewalTerms(p: Price): string {
+  const every = p.period ? `${p.price} a ${p.period}` : p.price;
+  const days = trialDays(p);
+  if (days) return `Free for ${days} ${days === 1 ? 'day' : 'days'}, then ${every}.`;
+  const intro = introTerms(p);
+  return intro ? `${intro}, then ${every}.` : `${every}.`;
+}
+
+/** Percent the yearly plan saves against twelve monthly payments, from the store numbers (33 for 39.99 vs 4.99). */
+export function yearlySaving(yearly: Price, monthly: Price): number | null {
+  const y = yearly.amount ?? 0;
+  const m = monthly.amount ?? 0;
+  if (!(y > 0 && m > 0) || (yearly.currency && monthly.currency && yearly.currency !== monthly.currency)) return null;
+  const off = Math.floor((1 - y / (m * 12)) * 100);
+  return off > 0 ? off : null;
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * When the free trial ends and when to remind the person, for the trial screen and the notification.
+ * The reminder goes out a little over a day before the end (Apple's terms say to cancel at least
+ * 24 hours before), moved earlier into waking hours (9:00 to 21:00 local) so it never arrives at night.
+ * remindAt is null when the trial is too short for that.
+ */
+export function trialTimeline(days: number, now = Date.now()): { endsAt: number; remindAt: number | null } {
+  const endsAt = now + days * 24 * HOUR;
+  return { endsAt, remindAt: reminderTime(endsAt, now) };
+}
+
+export function reminderTime(endsAt: number, now = Date.now()): number | null {
+  const d = new Date(endsAt - 26 * HOUR);
+  if (d.getHours() >= 21) d.setHours(20, 0, 0, 0);
+  else if (d.getHours() < 9) {
+    d.setDate(d.getDate() - 1);
+    d.setHours(20, 0, 0, 0);
+  }
+  return d.getTime() > now + 60_000 ? d.getTime() : null;
 }
 
 /** "€0.30 each" for a pack, in the store's currency. Null when the store didn't give numbers. */

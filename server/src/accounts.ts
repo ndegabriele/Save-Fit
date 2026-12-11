@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { database, transaction } from './db.ts';
-import { PLANS, type PlanId } from './plans.ts';
+import { PLANS, TRIAL_CONVERSIONS, type PlanId } from './plans.ts';
 
 /**
  * Accounts, plans and the conversion allowance.
@@ -31,6 +31,8 @@ export interface Account {
   planExpiresAt?: number | null;
   /** False once the person has turned off auto-renew (the plan still runs until planExpiresAt). */
   willRenew?: boolean;
+  /** In the store's free trial (no payment yet). The trial has a smaller allowance (TRIAL_CONVERSIONS). */
+  trial?: boolean;
   /** Where the plan came from: the store (through RevenueCat) or a test purchase on a dev server. */
   planSource?: 'store' | 'dev' | null;
   /** Start of the current allowance period (ms). */
@@ -237,6 +239,12 @@ function addMonths(ms: number, n: number): number {
   return d.getTime();
 }
 
+/** Conversions this account gets each period: a trial gets TRIAL_CONVERSIONS until the first payment. */
+export function allowanceOf(a: Pick<Account, 'plan' | 'trial'>): number {
+  const full = PLANS[a.plan].conversions;
+  return a.plan !== 'free' && a.trial ? Math.min(full, TRIAL_CONVERSIONS) : full;
+}
+
 export function periodEnd(a: Pick<Account, 'plan' | 'periodStart'>): number {
   return PLANS[a.plan].period === 'week' ? a.periodStart + 7 * DAY : addMonths(a.periodStart, 1);
 }
@@ -244,7 +252,10 @@ export function periodEnd(a: Pick<Account, 'plan' | 'periodStart'>): number {
 /** Lapsed plans drop to free and finished periods refill. Returns true when something changed. */
 export function refresh(a: Account, now = Date.now()): boolean {
   let changed = false;
-  if (a.plan !== 'free' && a.planExpiresAt != null && now > a.planExpiresAt + GRACE_MS) {
+  // The grace period is for a renewal the store is still retrying. A plan or trial the person cancelled
+  // ends on its date: no free extra days.
+  const grace = a.willRenew === false ? 0 : GRACE_MS;
+  if (a.plan !== 'free' && a.planExpiresAt != null && now > a.planExpiresAt + grace) {
     setPlan(a, 'free', null, now);
     changed = true;
   }
@@ -257,13 +268,25 @@ export function refresh(a: Account, now = Date.now()): boolean {
   return changed;
 }
 
-/** Moves an account to a plan. A new plan starts a fresh allowance period; a renewal of the same plan doesn't. */
-export function setPlan(a: Account, plan: PlanId, expiresAt: number | null, now = Date.now(), opts: { willRenew?: boolean; source?: Account['planSource'] } = {}) {
-  if (a.plan !== plan) {
+/**
+ * Moves an account to a plan. A new plan starts a fresh allowance period; a renewal of the same plan doesn't.
+ * The first payment after a free trial does: the trial's small allowance turns into a full month.
+ * `trial` left out keeps what the account had (a cancellation event doesn't say).
+ */
+export function setPlan(
+  a: Account,
+  plan: PlanId,
+  expiresAt: number | null,
+  now = Date.now(),
+  opts: { willRenew?: boolean; source?: Account['planSource']; trial?: boolean } = {},
+) {
+  const trial = plan === 'free' ? false : a.plan === plan ? (opts.trial ?? a.trial ?? false) : (opts.trial ?? false);
+  if (a.plan !== plan || (a.trial && !trial)) {
     a.plan = plan;
     a.periodStart = now;
     a.used = 0;
   }
+  a.trial = trial || undefined;
   a.planExpiresAt = plan === 'free' ? null : expiresAt;
   a.willRenew = plan === 'free' ? undefined : (opts.willRenew ?? true);
   a.planSource = plan === 'free' ? null : (opts.source ?? 'store');
@@ -273,6 +296,18 @@ export function addCredits(a: Account, txId: string, amount: number): boolean {
   if (a.creditedTx.includes(txId)) return false;
   a.credits += amount;
   a.creditedTx = [...a.creditedTx, txId].slice(-500);
+  return true;
+}
+
+/**
+ * Takes a refunded pack's workouts back (never below zero: some may be spent). Once per transaction,
+ * and the transaction stays marked as credited so a later sync doesn't add the pack again.
+ */
+export function revokeCredits(a: Account, txId: string, amount: number): boolean {
+  const mark = `refund:${txId}`;
+  if (!a.creditedTx.includes(txId) || a.creditedTx.includes(mark)) return false;
+  a.credits = Math.max(0, a.credits - amount);
+  a.creditedTx = [...a.creditedTx, mark].slice(-500);
   return true;
 }
 
@@ -287,8 +322,9 @@ export class AllowanceError extends Error {
 export async function charge(a: Account, now = Date.now()): Promise<Charge> {
   refresh(a, now);
   const plan = PLANS[a.plan];
+  const allowance = allowanceOf(a);
   let kind: Charge['kind'];
-  if (a.used < plan.conversions) {
+  if (a.used < allowance) {
     a.used++;
     kind = 'allowance';
   } else if (a.credits > 0) {
@@ -300,7 +336,9 @@ export async function charge(a: Account, now = Date.now()): Promise<Charge> {
     throw new AllowanceError(
       a.plan === 'free'
         ? `You’ve used this week’s free workout. Upgrade to wodstash plus or buy a pack of conversions.`
-        : `You’ve used all ${plan.conversions} conversions this month. Buy a pack to keep going.`,
+        : a.trial
+          ? `You’ve used the ${allowance} workouts in your free trial. You get ${plan.conversions} a month once your plan starts, or buy a pack to keep going now.`
+          : `You’ve used all ${plan.conversions} conversions this month. Buy a pack to keep going.`,
     );
   }
   await persist(a);
@@ -326,6 +364,7 @@ export async function save(...list: Account[]) {
 export function publicAccount(a: Account, now = Date.now()) {
   refresh(a, now);
   const plan = PLANS[a.plan];
+  const allowance = allowanceOf(a);
   return {
     id: a.id,
     name: a.name ?? null,
@@ -335,15 +374,19 @@ export function publicAccount(a: Account, now = Date.now()) {
     planName: plan.name,
     planExpiresAt: a.planExpiresAt ?? null,
     willRenew: a.willRenew ?? null,
+    /** In the free trial: planExpiresAt is when it ends and the first payment is taken (unless cancelled). */
+    trial: Boolean(a.trial),
     planSource: a.planSource ?? null,
-    allowance: plan.conversions,
+    allowance,
     period: plan.period,
     used: a.used,
-    remaining: Math.max(0, plan.conversions - a.used),
+    remaining: Math.max(0, allowance - a.used),
     resetsAt: periodEnd(a),
     credits: a.credits,
     /** What wodstash plus includes, for the paywall. */
     plusAllowance: PLANS.monthly.conversions,
+    /** What the free trial includes, for the paywall and the trial screen. */
+    trialAllowance: Math.min(PLANS.monthly.conversions, TRIAL_CONVERSIONS),
     billing: BILLING,
     devPurchases: DEV_PURCHASES,
   };

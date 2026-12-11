@@ -20,15 +20,15 @@ export function PriceOption({
   onPress,
 }: {
   title: string;
-  /** Under the title: "30 workouts a month". */
+  /** Under the title: "20 workouts a month". */
   detail: string;
-  /** "€14.99" */
+  /** "€39.99" */
   price: string;
   /** Struck-through regular price when there's an offer. */
   was?: string | null;
-  /** Under the price: "first year", "€1.25/mo". */
+  /** Under the price: "€3.33/mo", "a month". */
   note?: string | null;
-  /** Small lime pill on the top edge: "40% off first year". */
+  /** Small lime pill on the top edge: "Save 33%". */
   badge?: string | null;
   selected: boolean;
   onPress: () => void;
