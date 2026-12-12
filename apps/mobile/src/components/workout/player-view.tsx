@@ -17,7 +17,7 @@ import { EXERCISE_TILE_HEIGHT, ExerciseTile } from '@/components/workout/exercis
 import { PhaseGlow } from '@/components/workout/phase-glow';
 import { RoundsBar } from '@/components/workout/rounds-bar';
 import { workoutThumbnail } from '@/components/workout/thumb';
-import { VideoClip } from '@/components/workout/video-clip';
+import { ClipDeck, type DeckClip } from '@/components/workout/video-clip';
 import { BLOCK_LABEL, clock, distanceLabel, stopwatch } from '@/lib/format';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
@@ -86,6 +86,22 @@ export function PlayerView({
   // the move's still or the cover stands in for it while it's paused, and in the small tile, where a second
   // player would load again on every swipe.
   const cover = source?.thumbnailUrl ?? workoutThumbnail(workout);
+  // The clip now, and the nearest moves before and after it that play from another video (a carousel's
+  // other slides), so those load out of sight and show the moment their move starts.
+  const clipOf = (s: PlayerState['steps'][number] | undefined): DeckClip | null => {
+    const ex = s?.kind === 'work' ? s.exercise : (s?.next ?? null);
+    const uri = showVideo && ex?.clip ? clipVideo(ex, s?.block.source ?? workout.source) : null;
+    return uri && ex ? { uri, clip: ex.clip, poster: ex.still ?? cover } : null;
+  };
+  const deck: DeckClip | null = video ? { uri: video, clip: exercise?.clip, poster: exercise?.still ?? cover } : null;
+  const neighbour = (dir: 1 | -1): DeckClip | null => {
+    for (let i = p.index + dir; i >= 0 && i < p.steps.length; i += dir) {
+      const c = clipOf(p.steps[i]);
+      if (c && c.uri !== video) return c;
+    }
+    return null;
+  };
+  const around = deck ? [neighbour(1), neighbour(-1)] : [];
   // Sized so the whole controls view fits on one screen, no scrolling.
   // Exercise tile (fixed height) + gap (24) + action buttons (56) + space above the controls (40) come out of the measured page height.
   // Tablet landscape: one screen, video on the left and the controls column on the right (no swiping).
@@ -272,7 +288,7 @@ export function PlayerView({
             video && !wide ? (
               <Tappable onPress={() => goToView(0)} accessibilityLabel="Show the coach’s video">
                 <View>
-                  <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" still poster={exercise?.still ?? cover} />
+                  <ClipDeck current={deck!} around={around} paused={p.paused || view !== 1} height={THUMB} width={THUMB} className="rounded-3xl" still />
                   <View className="absolute bottom-1 right-1 size-6 items-center justify-center rounded-full bg-black/60">
                     <Icon icon={Maximize2} size={12} color="#FFFFFF" />
                   </View>
@@ -323,7 +339,7 @@ export function PlayerView({
         {/* The video in its own rounded container, inset a little from the screen's edges so it reads as one. */}
         <View className="flex-1 pl-5" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
           <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-            <VideoClip uri={video} clip={exercise?.clip} paused={p.paused} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
+            <ClipDeck current={deck!} around={around} paused={p.paused} className="flex-1 rounded-[32px]" front />
           </View>
         </View>
         <View style={{ width: paneW, paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
@@ -364,7 +380,7 @@ export function PlayerView({
             // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
             <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <VideoClip uri={video} clip={exercise?.clip} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front poster={exercise?.still ?? cover} />
+                <ClipDeck current={deck!} around={around} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front />
               </View>
               <ExerciseTile
                 stepIndex={p.index}
