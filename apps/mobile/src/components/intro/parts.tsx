@@ -3,8 +3,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { toHex, useColor } from '@/lib/theme';
 import { Icon } from '@/components/ui/icon';
-import { Comment, Heart, Share, type AppIcon } from '@/components/ui/icons';
+import { Comment, Heart, Share } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import { CreatorAvatar } from '@/components/ui/avatar';
 import { VideoClip } from '@/components/workout/video-clip';
@@ -84,23 +86,6 @@ export function Reel({ width, posts, playing, swipe, liked, style }: { width: nu
   );
 }
 
-/** A social app's mark on a white disc, with its name underneath. Monochrome, in our ink. Decoration: it fades, barely moves. */
-export function PlatformBadge({ icon, label, p, style }: { icon: AppIcon; label: string; p: SharedValue<number>; style: ViewStyle }) {
-  const a = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 8 }] }));
-  return (
-    <Animated.View className="absolute items-center gap-2" style={[{ width: 72 }, style, a]}>
-      <View className="size-14 items-center justify-center rounded-full bg-surface shadow-overlay">
-        <Icon icon={icon} size={28} color="foreground" />
-      </View>
-      <View className="rounded-full bg-veil px-2 py-1">
-        <AppText variant="caption" className="font-semibold text-foreground">
-          {label}
-        </AppText>
-      </View>
-    </Animated.View>
-  );
-}
-
 /** A finger tap: a ring opening out from the point, over a soft dot. `light` for dark backgrounds. */
 export function TapRipple({ p, x, y, light }: { p: SharedValue<number>; x: number; y: number; light?: boolean }) {
   const ring = useAnimatedStyle(() => ({
@@ -129,5 +114,70 @@ export function Fit({ w, h, dw, dh, pad = 0, children, max = 1 }: { w: number; h
     <View pointerEvents="none" style={{ position: 'absolute', width: dw, height: dh, left: (w - dw) / 2, top: (h - dh) / 2, transform: [{ scale: k }] }}>
       {children}
     </View>
+  );
+}
+
+/**
+ * The stage every slide plays on (the "dark keynote" look, Nick 2026-12-12): the screen's own
+ * background with a soft lift of light at the top, a hairline grid on a 24 pt module (every 4th line
+ * a little stronger) and a quiet vignette. Drawn from the theme's tokens, so it is near-black in dark
+ * mode and paper in light mode, in every palette. It never moves.
+ */
+export function KeynoteStage({ w, h }: { w: number; h: number }) {
+  const bg = toHex(useColor('background'));
+  const ink = toHex(useColor('foreground'));
+  const M = 24;
+  const cols = Math.ceil(w / M);
+  const rows = Math.ceil(h / M);
+  // The grid is centred on the stage, so its lines frame the middle the same way on every phone.
+  const ox = (w - cols * M) / 2;
+  const oy = (h - rows * M) / 2;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width={w} height={h}>
+        <Defs>
+          <RadialGradient id="lift" cx="50%" cy="0%" rx="80%" ry="60%">
+            <Stop offset="0" stopColor={ink} stopOpacity={0.07} />
+            <Stop offset="1" stopColor={ink} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="vignette" cx="50%" cy="50%" rx="75%" ry="70%">
+            <Stop offset="0.6" stopColor={bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={bg} stopOpacity={0.85} />
+          </RadialGradient>
+        </Defs>
+        <Rect width={w} height={h} fill={bg} />
+        <Rect width={w} height={h} fill="url(#lift)" />
+        {Array.from({ length: cols + 1 }, (_, i) => (
+          <Line key={`c${i}`} x1={ox + i * M} y1={0} x2={ox + i * M} y2={h} stroke={ink} strokeOpacity={i % 4 === 0 ? 0.09 : 0.045} strokeWidth={1} />
+        ))}
+        {Array.from({ length: rows + 1 }, (_, i) => (
+          <Line key={`r${i}`} x1={0} y1={oy + i * M} x2={w} y2={oy + i * M} stroke={ink} strokeOpacity={i % 4 === 0 ? 0.09 : 0.045} strokeWidth={1} />
+        ))}
+        <Rect width={w} height={h} fill="url(#vignette)" />
+      </Svg>
+    </View>
+  );
+}
+
+/**
+ * A soft band of light that crosses an element once as it arrives (the reveal). Very faint (its
+ * brightest point is under 20 % white) with no hard edge. Put it last inside the element, which
+ * must clip (overflow hidden) to its own corners.
+ */
+export function Glint({ p, width }: { p: SharedValue<number>; width: number }) {
+  const band = Math.max(120, width * 0.6);
+  const a = useAnimatedStyle(() => ({
+    opacity: p.value > 0 && p.value < 1 ? 1 : 0,
+    transform: [{ translateX: interpolate(p.value, [0, 1], [-band, width + band * 0.2]) }, { skewX: '-16deg' }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -40, bottom: -40, left: 0, width: band }, a]}>
+      <LinearGradient
+        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
   );
 }

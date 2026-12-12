@@ -6,7 +6,7 @@ import type { Workout } from '@/lib/types';
 
 /**
  * The intro's demo workouts, shown with the app's real components (tiles, cards, the player).
- * The clips are stock footage Nick supplied (Vecteezy), cut to 9:16 and bundled.
+ * The clips are placeholder stock footage Nick supplied (Vecteezy), cut to 9:16 and bundled.
  * Coaches are fictional.
  */
 const MEDIA = [
@@ -20,6 +20,21 @@ const MEDIA = [
   require('../../../assets/intro/dumbbell-3.jpg'),
   require('../../../assets/intro/stretch-1.jpg'),
 ];
+
+/**
+ * Placeholder art (Nick, 2026-12-12: official videos and logos come later). Swap the files here and
+ * the intro picks them up: the social apps' icons on the first slide, and wodstash's own icon in
+ * the share sheet.
+ */
+export type Platform = 'instagram' | 'tiktok' | 'facebook' | 'youtube';
+export const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'facebook', 'youtube'];
+export const PLATFORM_ICONS: Record<Platform, number> = {
+  instagram: require('../../../assets/intro/apps/instagram.png'),
+  tiktok: require('../../../assets/intro/apps/tiktok.png'),
+  facebook: require('../../../assets/intro/apps/facebook.png'),
+  youtube: require('../../../assets/intro/apps/youtube.png'),
+};
+export const APP_ICON: number = require('../../../assets/icon.png');
 
 let n = 0;
 const id = () => `intro-${++n}`;

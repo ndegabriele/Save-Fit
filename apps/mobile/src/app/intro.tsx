@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { cn } from 'heroui-native';
 import { useCallback, useEffect, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import Animated, { interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -12,7 +11,8 @@ import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { setIntroMuted } from '@/components/intro/beats';
 import { useDemo } from '@/components/intro/demo';
-import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, SaveSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
+import { KeynoteStage } from '@/components/intro/parts';
+import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, ShareSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
 import { introSound } from '@/lib/feedback';
 import { useStore } from '@/lib/store';
 import { Column } from '@/components/ui/column';
@@ -21,16 +21,16 @@ import { useColumnWidth } from '@/lib/layout';
 /**
  * The intro: how a post becomes a workout, in six short slides. Shown once on first launch and
  * again from Settings → Play intro. Each slide plays its own short scene (motion and sound in step,
- * see components/intro/beats.ts) when it comes on screen, and replays when you come back to it.
- * The app's name and icon stay out of it: the name may change.
+ * see components/intro/beats.ts) on the same still stage (KeynoteStage) when it comes on screen,
+ * and replays when you come back to it.
  */
-const SLIDES: { title: string; body: string; stage: string; Scene: (p: SlideProps) => React.ReactNode }[] = [
-  { title: 'Find a workout you love', body: 'Spot one on Instagram, TikTok, Facebook or YouTube Shorts.', stage: 'bg-cat-strength', Scene: FindSlide },
-  { title: 'Paste it to save it', body: 'Tap Save workout and paste the link, or share the post straight to the app.', stage: 'bg-cat-core', Scene: SaveSlide },
-  { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', stage: 'bg-cat-mixed', Scene: WorkoutSlide },
-  { title: 'Press play, follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', stage: 'bg-cat-hiit', Scene: PlayerSlide },
-  { title: 'Mix and match coaches', body: 'Merge a warm-up, a circuit and a stretch into one session.', stage: 'bg-cat-cardio', Scene: MergeSlide },
-  { title: 'Support the creators', body: 'Don’t forget to follow and support the people who make this wonderful content.', stage: 'bg-violet-soft', Scene: FollowSlide },
+const SLIDES: { title: string; body: string; Scene: (p: SlideProps) => React.ReactNode }[] = [
+  { title: 'Find a workout you love', body: 'Spot one on Instagram, TikTok, Facebook or YouTube Shorts.', Scene: FindSlide },
+  { title: 'Share it to wodstash', body: 'Tap Share on the post and pick wodstash. Or paste the link in Save workout.', Scene: ShareSlide },
+  { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', Scene: WorkoutSlide },
+  { title: 'Press play, follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', Scene: PlayerSlide },
+  { title: 'Mix and match coaches', body: 'Merge a warm-up, a circuit and a stretch into one session.', Scene: MergeSlide },
+  { title: 'Support the creators', body: 'Every workout keeps its coach. Tap their name to follow them.', Scene: FollowSlide },
 ];
 
 export default function Intro() {
@@ -123,7 +123,8 @@ export default function Intro() {
       >
         {SLIDES.map((s, i) => (
           <View key={s.title} style={{ width: W, height: pageH }}>
-            <View className={cn('mx-5 flex-1 overflow-hidden rounded-[32px]', s.stage)} onLayout={i === 0 ? measure : undefined}>
+            <View className="mx-5 flex-1 overflow-hidden rounded-[32px] border border-border" onLayout={i === 0 ? measure : undefined}>
+              {stage ? <KeynoteStage w={stage.w} h={stage.h} /> : null}
               {stage && demo && capH ? <s.Scene active={ready && index === i} w={stage.w} h={stage.h} demo={demo} /> : null}
             </View>
             <Caption title={s.title} body={s.body} i={i} x={x} W={W} minHeight={capH} onHeight={onCaption} />
