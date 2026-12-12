@@ -54,6 +54,52 @@ export function VideoClip({
   return <NativeClip key={uri} uri={uri} clip={clip} paused={paused} height={height} width={width} className={className} poster={poster} />;
 }
 
+/** One move's clip for ClipDeck: the video it plays from, its times, and its picture. */
+export type DeckClip = { uri: string; clip: Clip | null | undefined; poster?: string | null };
+
+/**
+ * The workout player's clip, with the moves either side of it loading out of sight. A carousel's moves
+ * each play from their own video, and a new player for every move had to load its video first, so each
+ * clip came in late (Nick, Dec 12). Here the next (and previous) move's video is already open, keyed by its
+ * address, and slides in front the moment its move starts. Moves from the same video share one player, as
+ * before. TikTok and YouTube play in their own one player, so they get no neighbours.
+ */
+export function ClipDeck({
+  current,
+  around,
+  paused,
+  height,
+  width,
+  className,
+  front,
+  still,
+}: { current: DeckClip; around: (DeckClip | null)[]; paused: boolean; height?: number; width?: number; className?: string } & Pick<OfficialOptions, 'front' | 'still'>) {
+  if (officialOf(current.uri)) {
+    return <VideoClip uri={current.uri} clip={current.clip} paused={paused} height={height} width={width} className={className} front={front} still={still} poster={current.poster} />;
+  }
+  const seen = new Set([current.uri]);
+  const ahead = around.filter((c): c is DeckClip => {
+    if (!c || seen.has(c.uri) || officialOf(c.uri)) return false;
+    seen.add(c.uri);
+    return true;
+  });
+  // The current clip sits on top and covers the others (it's opaque even while loading), which stay fully
+  // drawn underneath so iOS shows their first frame. Sorted by address, so a clip keeps its place (and its player) as it moves from ahead to current.
+  const all = [current, ...ahead].sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
+  return (
+    <View className={cn('overflow-hidden', className)} style={{ height, width }}>
+      {all.map((c) => {
+        const on = c.uri === current.uri;
+        return (
+          <View key={c.uri} style={[StyleSheet.absoluteFill, { zIndex: on ? 1 : 0 }]} pointerEvents={on ? 'auto' : 'none'}>
+            <NativeClip uri={c.uri} clip={c.clip} paused={on ? paused : true} preload={!on} className={cn('flex-1', className)} poster={c.poster} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** TikTok's or YouTube's video as a picture only: its cover, or black. */
 function OfficialPoster({ poster, height, width, className }: { poster?: string | null; height?: number; width?: number; className?: string }) {
   const src = mediaUrl(poster);
@@ -77,6 +123,7 @@ function NativeClip({
   width,
   className,
   poster,
+  preload,
 }: {
   uri: string;
   clip: Clip | null | undefined;
@@ -85,17 +132,29 @@ function NativeClip({
   width?: number;
   className?: string;
   poster?: string | null;
+  /**
+   * Out of sight, loading ahead (ClipDeck): it plays, muted, only until its first frame shows, then waits at
+   * the clip's start. A paused player that was never played doesn't load these videos on iOS (see
+   * lib/item-videos), so it has to play for a moment.
+   */
+  preload?: boolean;
 }) {
   const [shown, setShown] = useState(false);
   const [failed, setFailed] = useState(false);
   // The spinner only for a load you'd notice: a clip that opens at once never flashes one.
   const [slow, setSlow] = useState(false);
   const picture = shown ? null : mediaUrl(poster);
+  // Whether it should play now: a clip loading ahead only until its first frame is in.
+  // Warm: it has played a little (its first frame showed, or half a second went by), so it's loaded enough.
+  const [warm, setWarm] = useState(false);
+  const playing = preload ? !warm && !shown : !paused;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   useEffect(() => {
-    if (shown || paused) return;
+    if (shown || paused || preload) return;
     const timer = setTimeout(() => setSlow(true), SPINNER_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [shown, paused]);
+  }, [shown, paused, preload]);
   const player = useVideoPlayer(playerSource(uri), (p) => {
     p.muted = true;
     p.loop = !clip;
@@ -110,9 +169,14 @@ function NativeClip({
   }, [player, clip?.start, clip?.end, clip]);
 
   useEffect(() => {
-    if (paused) player.pause();
-    else player.play();
-  }, [player, paused]);
+    if (playing) player.play();
+    else {
+      player.pause();
+      // Loaded ahead: it waits at the clip's start, so it begins there the moment it's on screen.
+      if (preload && clip) player.currentTime = clip.start;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player, playing]);
 
   // play() before the video has loaded can be lost on iOS: start it once it's ready.
   useEventListener(player, 'statusChange', ({ status, error }) => {
@@ -120,26 +184,27 @@ function NativeClip({
       setFailed(true);
       playerRefused(uri, error?.message);
     }
-    if (status === 'readyToPlay' && !paused && !player.playing) {
+    if (status === 'readyToPlay' && playingRef.current && !player.playing) {
       if (clip) player.currentTime = clip.start;
       player.play();
     }
   });
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (preload && !warm && currentTime >= (clip?.start ?? 0) + 0.5) setWarm(true);
     if (clip && (currentTime >= clip.end - 0.03 || currentTime < clip.start - 0.5)) player.currentTime = clip.start;
   });
 
   useEventListener(player, 'playToEnd', () => {
     player.currentTime = clip?.start ?? 0;
-    player.play();
+    if (playingRef.current) player.play();
   });
 
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
       <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} onFirstFrameRender={() => setShown(true)} />
       {picture ? <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-      {slow && !shown && !paused && !failed ? (
+      {slow && !shown && !paused && !preload && !failed ? (
         <View style={StyleSheet.absoluteFill} className="items-center justify-center" pointerEvents="none">
           <View className="size-10 items-center justify-center rounded-full bg-black/35">
             <ActivityIndicator color="#FFFFFF" />
