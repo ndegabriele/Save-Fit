@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import Svg, { Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { toHex, useColor } from '@/lib/theme';
 import { Icon } from '@/components/ui/icon';
 import { Comment, Heart, Share } from '@/components/ui/icons';
@@ -119,25 +119,19 @@ export function Fit({ w, h, dw, dh, pad = 0, children, max = 1 }: { w: number; h
 
 /**
  * The stage every slide plays on (the "dark keynote" look, Nick 2026-12-12): the screen's own
- * background with a soft lift of light at the top, a hairline grid on a 24 pt module (every 4th line
- * a little stronger) and a quiet vignette. Drawn from the theme's tokens, so it is near-black in dark
- * mode and paper in light mode, in every palette. It never moves.
+ * background with a soft lift of light at the top and a quiet vignette, drawn from the theme's
+ * tokens, so it is near-black in dark mode and paper in light mode, in every palette. No grid
+ * (Nick didn't like the cross-hatch). It never moves.
  */
 export function KeynoteStage({ w, h }: { w: number; h: number }) {
   const bg = toHex(useColor('background'));
   const ink = toHex(useColor('foreground'));
-  const M = 24;
-  const cols = Math.ceil(w / M);
-  const rows = Math.ceil(h / M);
-  // The grid is centred on the stage, so its lines frame the middle the same way on every phone.
-  const ox = (w - cols * M) / 2;
-  const oy = (h - rows * M) / 2;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={w} height={h}>
         <Defs>
           <RadialGradient id="lift" cx="50%" cy="0%" rx="80%" ry="60%">
-            <Stop offset="0" stopColor={ink} stopOpacity={0.07} />
+            <Stop offset="0" stopColor={ink} stopOpacity={0.08} />
             <Stop offset="1" stopColor={ink} stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="vignette" cx="50%" cy="50%" rx="75%" ry="70%">
@@ -147,12 +141,6 @@ export function KeynoteStage({ w, h }: { w: number; h: number }) {
         </Defs>
         <Rect width={w} height={h} fill={bg} />
         <Rect width={w} height={h} fill="url(#lift)" />
-        {Array.from({ length: cols + 1 }, (_, i) => (
-          <Line key={`c${i}`} x1={ox + i * M} y1={0} x2={ox + i * M} y2={h} stroke={ink} strokeOpacity={i % 4 === 0 ? 0.09 : 0.045} strokeWidth={1} />
-        ))}
-        {Array.from({ length: rows + 1 }, (_, i) => (
-          <Line key={`r${i}`} x1={0} y1={oy + i * M} x2={w} y2={oy + i * M} stroke={ink} strokeOpacity={i % 4 === 0 ? 0.09 : 0.045} strokeWidth={1} />
-        ))}
         <Rect width={w} height={h} fill="url(#vignette)" />
       </Svg>
     </View>

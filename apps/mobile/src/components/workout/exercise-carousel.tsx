@@ -179,7 +179,8 @@ function MoveCard({
           ) : (
             <View className={cn('flex-1', CATEGORY_BG[category])} />
           )}
-          <View className="absolute left-3 top-3 size-8 items-center justify-center rounded-full bg-black/50">
+          {/* The move's number sits centred over the play button below it, so the two read as one column. */}
+          <View className="absolute left-5 top-5 size-8 items-center justify-center rounded-full bg-black/50">
             <AppText variant="label" className="text-white">
               {n}
             </AppText>

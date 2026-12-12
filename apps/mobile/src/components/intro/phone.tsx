@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { ScopedTheme } from 'uniwind';
 import { playerTheme } from '@/lib/palettes';
@@ -24,7 +25,7 @@ export const SCREEN_RADIUS = 56;
  */
 export function ScreenPanel({ children }: { children: ReactNode }) {
   return (
-    <View className="overflow-hidden bg-background shadow-overlay" style={{ width: SCREEN_W, height: SCREEN_H, borderRadius: SCREEN_RADIUS, borderCurve: 'continuous' }}>
+    <View className="overflow-hidden border border-border bg-background shadow-overlay" style={{ width: SCREEN_W, height: SCREEN_H, borderRadius: SCREEN_RADIUS, borderCurve: 'continuous' }}>
       <SafeAreaInsetsContext.Provider value={INSETS}>{children}</SafeAreaInsetsContext.Provider>
     </View>
   );
@@ -40,5 +41,27 @@ export function DarkApp({ children }: { children: ReactNode }) {
     <ScopedTheme theme={playerTheme(palette) as Parameters<typeof ScopedTheme>[0]['theme']}>
       <View className="flex-1">{children}</View>
     </ScopedTheme>
+  );
+}
+
+/**
+ * A screen pushed on top of another (opening a workout): it slides in from the right while the one
+ * under it moves a little left and dims, as iOS pushes a screen. `p` 0→1 pushes it.
+ */
+export function Push({ p, under, children }: { p: SharedValue<number>; under: ReactNode; children: ReactNode }) {
+  // Once the new screen is all the way in, the one under it is hidden (as iOS does), not just covered.
+  const underA = useAnimatedStyle(() => ({ opacity: p.value >= 1 ? 0 : 1, transform: [{ translateX: -p.value * SCREEN_W * 0.3 }] }));
+  const dimA = useAnimatedStyle(() => ({ opacity: p.value * 0.12 }));
+  const topA = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * SCREEN_W }] }));
+  return (
+    <View className="flex-1">
+      <Animated.View className="flex-1" style={underA}>
+        {under}
+      </Animated.View>
+      <Animated.View pointerEvents="none" className="absolute inset-0 bg-black" style={dimA} />
+      <Animated.View className="absolute inset-0 bg-background shadow-overlay" style={topA}>
+        {children}
+      </Animated.View>
+    </View>
   );
 }
