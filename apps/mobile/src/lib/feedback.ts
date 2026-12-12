@@ -319,17 +319,12 @@ export const keepAlive = {
 };
 
 /**
- * The intro slides' sounds: a soft tap, the hearts' pop (scripts/build-intro-sounds.py), the app's
- * own done chime and go beep, and Samantha's count with its ticks and her "go".
- * Bleeps follow the sound-effects switch and volume; the count follows the coach-voice switch.
+ * The intro slides' sounds, kept to the few that mean something (Nick, 2026-12-12: no extra pops or
+ * bleeps): the app's own done chime when the shared workout is ready, and Samantha counting into a move.
+ * The chime follows the sound-effects switch and volume; the count follows the coach-voice switch.
  */
 const INTRO_SOUNDS = {
-  tick: require('../../assets/sounds/tick.wav'),
-  go: require('../../assets/sounds/go.wav'),
   done: require('../../assets/sounds/done.wav'),
-  tap: require('../../assets/sounds/intro-tap.wav'),
-  pop: require('../../assets/sounds/intro-pop.wav'),
-  countTicks: require('../../assets/sounds/countdown-tick.wav'),
 } as const;
 const INTRO_VOICES = {
   count: require('../../assets/sounds/coach-samantha-count.wav'),

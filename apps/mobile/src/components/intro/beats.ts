@@ -24,8 +24,9 @@ export function sound(k: IntroSound, gain = 1, at = 0) {
   if (!muted) introSound.play(k, gain, at);
 }
 
-// Durations (ms). Routine entrances stay under 300; the slide's one authored move takes longer.
-export const MS = { pop: 520, enter: 560, move: 680, focal: 760, exit: 320 } as const;
+// Durations (ms). Unhurried and the same everywhere (Nick, 2026-12-12: smooth and consistent, never rushed):
+// things arrive in `enter`, screens and scrolls travel in `move`, the band of light crosses in `glint`.
+export const MS = { pop: 520, enter: 900, move: 1100, focal: 1000, exit: 320, glint: 1800 } as const;
 
 /** Ease out to `to` (arrivals). */
 export const arrive = (v: SharedValue<number>, ms: number = MS.enter, to = 1) => {
