@@ -183,7 +183,7 @@ export default function PaywallScreen() {
       <View className="flex-row justify-end px-5 pb-1">
         <RoundButton icon={X} label="Close" tone="ghost" size={40} onPress={() => router.back()} />
       </View>
-      <ScrollView contentContainerClassName="gap-6 px-5 pt-2" contentContainerStyle={{ paddingBottom: 290 }}>
+      <ScrollView contentContainerClassName="gap-6 px-5 pt-2" contentContainerStyle={{ paddingBottom: 288 }}>
         {reason === 'limit' ? (
           <View className="flex-row items-center gap-3 rounded-[22px] bg-warning-soft px-4 py-4">
             <Icon icon={Info} size={20} color="warning" />
