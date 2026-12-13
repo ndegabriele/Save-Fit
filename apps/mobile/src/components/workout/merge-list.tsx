@@ -1,7 +1,7 @@
 import { cn } from 'heroui-native';
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import Animated, { LinearTransition, ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import Animated, { LinearTransition, ReduceMotion, FadeIn } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { ArrowRight } from '@/components/ui/icons';
 import { IndexBadge } from '@/components/ui/index-badge';
@@ -77,12 +77,8 @@ export function MergeList({
                       )}
                     >
                       {pos >= 0 ? (
-                        <Animated.View
-                          entering={ZoomIn.duration(DURATION.fast)
-                            .easing(EASE_OUT)
-                            .withInitialValues({ transform: [{ scale: 0.9 }] })
-                            .reduceMotion(ReduceMotion.System)}
-                        >
+                        // A fade only: a zoom's transform could stay offset when the list moves while it runs, leaving the number outside its circle.
+                        <Animated.View entering={FadeIn.duration(DURATION.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}>
                           <AppText variant="headline" className="text-background">
                             {pos + 1}
                           </AppText>

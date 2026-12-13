@@ -14,7 +14,8 @@ import { BulletList } from '@/components/ui/info-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
-import { BuildingProgress, type BuildKind } from '@/components/import/building-progress';
+import { type BuildKind } from '@/components/import/building-progress';
+import { ImportProgress } from '@/components/import/import-progress';
 import { SaveWorkoutForm } from '@/components/import/save-form';
 import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError, hasServer, type ImportStage } from '@/lib/api';
@@ -249,35 +250,7 @@ function Progress({ workoutId, onDone, onLibrary }: { workoutId: string; onDone:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
 
-  return (
-    // Scrolls rather than squeezing; the stack sits in the middle of the space above the buttons.
-    <ScrollView contentContainerClassName="grow px-5 pt-3" contentContainerStyle={{ paddingBottom: 40 }}>
-      <View className="flex-1 justify-center py-6">
-        {stage === 'failed' ? (
-          <View className="items-center gap-2">
-            <AppText variant="display" className="text-center">
-              That didn’t work
-            </AppText>
-            <AppText variant="body" className="text-center text-muted">
-              {workout?.error ?? 'Something went wrong.'}
-            </AppText>
-          </View>
-        ) : (
-          <BuildingProgress stage={stage} kind={kind} />
-        )}
-      </View>
-      <View className="gap-3 pt-4">
-        {/* Small and plain, like the allowance line over Save workout. */}
-        {stage === 'failed' ? null : (
-          <AppText variant="label" className="text-center text-muted">
-            {stage === 'done' ? 'It’s in your library too.' : 'You can close this while your workout saves.'}
-          </AppText>
-        )}
-        {stage === 'done' ? <ActionButton label="Open workout" onPress={onDone} /> : null}
-        <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
-      </View>
-    </ScrollView>
-  );
+  return <ImportProgress stage={stage} kind={kind} error={workout?.error} onDone={onDone} onLibrary={onLibrary} />;
 }
 
 function extractUrl(text?: string | null): string | null {

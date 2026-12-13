@@ -3,8 +3,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { toHex, useColor } from '@/lib/theme';
 import { Icon } from '@/components/ui/icon';
-import { Comment, Heart, Share, type AppIcon } from '@/components/ui/icons';
+import { Comment, Heart, Share } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import { CreatorAvatar } from '@/components/ui/avatar';
 import { VideoClip } from '@/components/workout/video-clip';
@@ -57,7 +59,8 @@ export function Reel({ width, posts, playing, swipe, liked, style }: { width: nu
   const feed = useAnimatedStyle(() => ({ transform: [{ translateY: -(swipe?.value ?? 0) * h }] }));
   const heart = useAnimatedStyle(() => {
     const p = liked?.value ?? 0;
-    return { opacity: p, transform: [{ scale: interpolate(p, [0, 1], [0.8, 1]) }] };
+    // The like fills in and swells a little past its size before it settles.
+    return { opacity: interpolate(p, [0, 0.3], [0, 1], 'clamp'), transform: [{ scale: interpolate(p, [0, 0.55, 1], [0.6, 1.25, 1]) }] };
   });
   const { right, bottom, gap } = REEL_SIDE;
   return (
@@ -81,23 +84,6 @@ export function Reel({ width, posts, playing, swipe, liked, style }: { width: nu
         <Icon icon={Share} size={24} color="#FFFFFF" />
       </View>
     </View>
-  );
-}
-
-/** A social app's mark on a white disc, with its name underneath. Monochrome, in our ink. Decoration: it fades, barely moves. */
-export function PlatformBadge({ icon, label, p, style }: { icon: AppIcon; label: string; p: SharedValue<number>; style: ViewStyle }) {
-  const a = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 8 }] }));
-  return (
-    <Animated.View className="absolute items-center gap-2" style={[{ width: 72 }, style, a]}>
-      <View className="size-14 items-center justify-center rounded-full bg-surface shadow-overlay">
-        <Icon icon={icon} size={28} color="foreground" />
-      </View>
-      <View className="rounded-full bg-veil px-2 py-1">
-        <AppText variant="caption" className="font-semibold text-foreground">
-          {label}
-        </AppText>
-      </View>
-    </Animated.View>
   );
 }
 
@@ -128,6 +114,36 @@ export function Fit({ w, h, dw, dh, pad = 0, children, max = 1 }: { w: number; h
   return (
     <View pointerEvents="none" style={{ position: 'absolute', width: dw, height: dh, left: (w - dw) / 2, top: (h - dh) / 2, transform: [{ scale: k }] }}>
       {children}
+    </View>
+  );
+}
+
+/**
+ * The stage every slide plays on (the "dark keynote" look, Nick 2026-12-12): the screen's own
+ * background with a soft lift of light at the top and a quiet vignette, drawn from the theme's
+ * tokens, so it is near-black in dark mode and paper in light mode, in every palette. No grid
+ * (Nick didn't like the cross-hatch). It never moves.
+ */
+export function KeynoteStage({ w, h }: { w: number; h: number }) {
+  const bg = toHex(useColor('background'));
+  const ink = toHex(useColor('foreground'));
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width={w} height={h}>
+        <Defs>
+          <RadialGradient id="lift" cx="50%" cy="0%" rx="80%" ry="60%">
+            <Stop offset="0" stopColor={ink} stopOpacity={0.08} />
+            <Stop offset="1" stopColor={ink} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="vignette" cx="50%" cy="50%" rx="75%" ry="70%">
+            <Stop offset="0.6" stopColor={bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={bg} stopOpacity={0.85} />
+          </RadialGradient>
+        </Defs>
+        <Rect width={w} height={h} fill={bg} />
+        <Rect width={w} height={h} fill="url(#lift)" />
+        <Rect width={w} height={h} fill="url(#vignette)" />
+      </Svg>
     </View>
   );
 }
