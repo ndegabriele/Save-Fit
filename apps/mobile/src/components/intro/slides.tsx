@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { ImportProgress } from '@/components/import/import-progress';
 import { STAGES } from '@/components/import/save-form';
 import { ActionButton } from '@/components/ui/action-button';
@@ -16,14 +16,13 @@ import { MergeList } from '@/components/workout/merge-list';
 import { PlayerView, type PlayerControls } from '@/components/workout/player-view';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
 import { grid } from '@/lib/grid';
-import { EASE_DRAWER, EASE_IN_OUT, EASE_OUT } from '@/lib/motion';
 import { buildSequence, workoutMinutes } from '@/lib/sequence';
 import { toHex, useColor } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
 import { arrive, MS, press, sound, travel, useBeats, type Beat } from './beats';
 import { APP_ICON, PLATFORM_ICONS, PLATFORMS, type Demo, type Platform } from './demo';
 import { DarkApp, INSETS, Push, SCREEN_H, SCREEN_RADIUS, SCREEN_W, ScreenPanel } from './phone';
-import { Glint, Reel, reelButton, reelHeight, TapRipple, type Post } from './parts';
+import { Reel, reelButton, reelHeight, TapRipple, type Post } from './parts';
 
 /**
  * The intro's six scenes, in the "dark keynote" style Nick picked (2026-12-12): one subject per
@@ -92,8 +91,8 @@ function usePressStyle(p: SharedValue<number>, depth = 0.03) {
   return useAnimatedStyle(() => ({ transform: [{ scale: 1 - p.value * depth }] }));
 }
 
-/** One of the app's screens on the stage: it rises in, with the band of light across it. */
-function ScreenScene({ w, h, opacity, inP, glint, children }: { w: number; h: number; opacity: SharedValue<number>; inP: SharedValue<number>; glint: SharedValue<number>; children: React.ReactNode }) {
+/** One of the app's screens on the stage: it rises in. */
+function ScreenScene({ w, h, opacity, inP, children }: { w: number; h: number; opacity: SharedValue<number>; inP: SharedValue<number>; children: React.ReactNode }) {
   const a = useAnimatedStyle(() => riseIn(inP));
   return (
     <Scene opacity={opacity}>
@@ -101,8 +100,7 @@ function ScreenScene({ w, h, opacity, inP, glint, children }: { w: number; h: nu
         <Animated.View style={a}>
           <ScreenPanel>
             {children}
-            <Glint p={glint} width={SCREEN_W} />
-          </ScreenPanel>
+                      </ScreenPanel>
         </Animated.View>
       </Fitted>
     </Scene>
@@ -193,9 +191,10 @@ function IntroWorkoutPage({
 /* ───────────── 1. Find: a coach's reel, and the four apps it can come from ───────────── */
 
 const REEL_W = 228;
-const REEL = { x: (CW - REEL_W) / 2, y: 32, w: REEL_W, h: reelHeight(REEL_W) };
 const ICON = 48;
 const ICON_GAP = 16;
+/** The reel and the row of apps under it, centred on the canvas as one group. */
+const REEL = { x: (CW - REEL_W) / 2, y: (CH - (reelHeight(REEL_W) + 28 + ICON)) / 2, w: REEL_W, h: reelHeight(REEL_W) };
 const ICON_ROW_Y = REEL.y + REEL.h + 28;
 const iconX = (i: number) => (CW - (PLATFORMS.length * ICON + (PLATFORMS.length - 1) * ICON_GAP)) / 2 + i * (ICON + ICON_GAP);
 
@@ -216,23 +215,22 @@ function posts(demo: Demo): Post[] {
 }
 
 export function FindSlide({ active, w, h, demo }: SlideProps) {
-  const [reelIn, glint, i1, i2, i3, i4, swipe] = useValues(7) as SharedValue<number>[];
+  const [reelIn, i1, i2, i3, i4, swipe] = useValues(6) as SharedValue<number>[];
   const icons = [i1!, i2!, i3!, i4!];
   const beats: Beat[] = [
-    [0, () => (arrive(reelIn!, MS.focal), travel(glint!, MS.glint))],
+    [0, () => (arrive(reelIn!, MS.focal))],
     // The apps arrive one after another, left to right, at an even pace.
     ...[900, 1100, 1300, 1500].map((at, i): Beat => [at, () => arrive(icons[i]!, MS.enter)]),
     [3400, () => travel(swipe!, MS.move)],
   ];
-  const stage = useBeats(active, [reelIn!, glint!, ...icons, swipe!], beats, new Map([[glint!, 0]]));
+  const stage = useBeats(active, [reelIn!, ...icons, swipe!], beats);
   const reelA = useAnimatedStyle(() => riseIn(reelIn!));
   return (
     <Scene opacity={stage}>
       <Fitted w={w} h={h} dw={CW} dh={CH}>
         <Animated.View className="absolute overflow-hidden rounded-[24px] shadow-overlay" style={[{ left: REEL.x, top: REEL.y }, reelA]}>
           <Reel width={REEL.w} posts={posts(demo)} playing={active} swipe={swipe} />
-          <Glint p={glint!} width={REEL.w} />
-        </Animated.View>
+                  </Animated.View>
         {PLATFORMS.map((pl, i) => (
           <RowIcon key={pl} platform={pl} i={i} p={icons[i]!} />
         ))}
@@ -308,11 +306,11 @@ export function ShareSlide({ active, w, h, demo }: SlideProps) {
     [0, () => arrive(reelIn!, MS.enter)],
     [1100, () => travel(tapShare!, 600)],
     // The sheet rises on the system's drawer curve.
-    [1300, () => (sheet!.value = withTiming(1, { duration: MS.move, easing: EASE_DRAWER }))],
+    [1300, () => travel(sheet!, MS.move)],
     [2700, () => arrive(ring!, 700)],
     [3600, () => (travel(tapOurs!, 600), press(pressOurs!))],
     // wodstash's tile opens into the Save a workout screen; the post and the sheet fold away under it.
-    [3800, () => (open!.value = withTiming(1, { duration: MS.move, easing: EASE_IN_OUT }))],
+    [3800, () => travel(open!, MS.move)],
     [4500, () => setReached(1)],
     [5300, () => (setDoneCount(1), setReached(2))],
     [6100, () => (setDoneCount(2), setReached(3))],
@@ -362,8 +360,9 @@ export function ShareSlide({ active, w, h, demo }: SlideProps) {
         </Fitted>
       </Animated.View>
       <Animated.View className="absolute overflow-hidden border border-border bg-background" style={frameA}>
-        <Animated.View style={[StyleSheet.absoluteFill, iconA]}>
-          <Image source={APP_ICON} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+        {/* The icon keeps its own size and shape, centred, and fades as its tile opens around it. */}
+        <Animated.View className="absolute inset-0 items-center justify-center" style={iconA}>
+          <Image source={APP_ICON} style={{ width: from.s, height: from.s }} contentFit="cover" />
         </Animated.View>
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, screenA]}>
@@ -388,24 +387,24 @@ export function ShareSlide({ active, w, h, demo }: SlideProps) {
 /* ───────────── 3. It becomes a workout: the workout page, down to its moves, and their clips playing ───────────── */
 
 export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
-  const [screenIn, glint, scroll, swipe] = useValues(4) as SharedValue<number>[];
+  const [screenIn, scroll, swipe] = useValues(3) as SharedValue<number>[];
   const [playing, setPlaying] = useState<string | null>(null);
   const block = demo.dumbbell.blocks[0]!;
   useEffect(() => {
     if (!active) setPlaying(null);
   }, [active]);
   const beats: Beat[] = [
-    [0, () => (arrive(screenIn!, MS.focal), travel(glint!, MS.glint))],
+    [0, () => (arrive(screenIn!, MS.focal))],
     // A slow, even scroll from the header down to the moves.
-    [1800, () => (scroll!.value = withTiming(1, { duration: 2400, easing: EASE_IN_OUT }))],
+    [1800, () => travel(scroll!, MS.scroll)],
     // The first move's clip plays, then a swipe to the next one, which plays in turn.
     [4400, () => setPlaying(exKey(block, block.exercises[0]!))],
-    [6800, () => (swipe!.value = withTiming(1, { duration: MS.move, easing: EASE_IN_OUT }))],
+    [6800, () => travel(swipe!, MS.move)],
     [7400, () => setPlaying(exKey(block, block.exercises[1]!))],
   ];
-  const stage = useBeats(active, [screenIn!, glint!, scroll!, swipe!], beats, new Map([[glint!, 0]]));
+  const stage = useBeats(active, [screenIn!, scroll!, swipe!], beats);
   return (
-    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!} glint={glint!}>
+    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!}>
       <IntroWorkoutPage workout={demo.dumbbell} stills={demo.stills} scroll={scroll!} swipe={swipe} scrollTo={0.72} playing={playing} />
     </ScreenScene>
   );
@@ -422,7 +421,7 @@ const PUSH = 1.2;
 const RING_Y = 300;
 
 export function PlayerSlide({ active, w, h, demo }: SlideProps) {
-  const [screenIn, glint, push] = useValues(3) as SharedValue<number>[];
+  const [screenIn, push] = useValues(2) as SharedValue<number>[];
   const workout = demo.dumbbell;
   const steps = useMemo(() => buildSequence(workout), [workout]);
   const exercise = workout.blocks[0]!.exercises[2]!;
@@ -475,16 +474,16 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   };
 
   const beats: Beat[] = [
-    [0, () => (arrive(screenIn!, MS.focal), travel(glint!, MS.glint))],
+    [0, () => (arrive(screenIn!, MS.focal))],
     // Two views of one move: the coach's clip, then a swipe to the big timer.
     [2200, () => setView(1)],
     // The camera leans in on the ring for the count: the moment that matters.
-    [3000, () => (push!.value = withTiming(1, { duration: 2000, easing: EASE_IN_OUT }))],
+    [3000, () => travel(push!, 2000)],
     // Samantha counts 3, 2, 1 (her 5-to-1 take from "three"), then says "go" as the move begins. No bleeps under her.
     [(JOIN_LEFT - 3) * 1000, () => sound('count', 1, 2)],
     [JOIN_LEFT * 1000, () => sound('sayGo')],
   ];
-  const stage = useBeats(active, [screenIn!, glint!, push!], beats, new Map([[glint!, 0], [push!, 0]]));
+  const stage = useBeats(active, [screenIn!, push!], beats, new Map([[push!, 0]]));
   const pushA = useAnimatedStyle(() => {
     const k = interpolate(push!.value, [0, 1], [1, PUSH]);
     // Scale about the ring, not the screen's middle.
@@ -498,8 +497,7 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
           <Animated.View style={pushA}>
             <ScreenPanel>
               <PlayerView workout={workout} p={p} width={SCREEN_W} height={SCREEN_H} showVideo onEnd={noop} onHowTo={noop} view={view} />
-              <Glint p={glint!} width={SCREEN_W} />
-            </ScreenPanel>
+                          </ScreenPanel>
           </Animated.View>
         </Animated.View>
       </Fitted>
@@ -510,7 +508,7 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
 /* ───────────── 5. Mix and match: pick three coaches' workouts on Merge, merge, and the session opens ───────────── */
 
 export function MergeSlide({ active, w, h, demo }: SlideProps) {
-  const [screenIn, glint, t1, t2, t3, lift, tapBtn, btn, push, scroll] = useValues(10) as SharedValue<number>[];
+  const [screenIn, t1, t2, t3, lift, tapBtn, btn, push, scroll] = useValues(9) as SharedValue<number>[];
   const [order, setOrder] = useState<string[]>([]);
   const parts = useMemo(() => [demo.warmup, demo.dumbbell, demo.stretch], [demo]);
   useEffect(() => {
@@ -518,18 +516,18 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
   }, [active]);
   const taps = [t1!, t2!, t3!];
   const beats: Beat[] = [
-    [0, () => (arrive(screenIn!, MS.focal), travel(glint!, MS.glint))],
+    [0, () => (arrive(screenIn!, MS.focal))],
     // One pick after another, at an even pace.
     ...[1400, 2200, 3000].map((at, i): Beat => [at, () => (travel(taps[i]!, 600), setOrder(parts.slice(0, i + 1).map((p) => p.id)))]),
     // The list moves up a little as it grows, as you would to reach the last one.
     [2300, () => travel(lift!, MS.move)],
     [4000, () => (travel(tapBtn!, 600), press(btn!))],
     // The merged session opens as a workout page.
-    [4200, () => (push!.value = withTiming(1, { duration: MS.move, easing: EASE_DRAWER }))],
-    [5800, () => (scroll!.value = withTiming(1, { duration: 2400, easing: EASE_IN_OUT }))],
+    [4200, () => travel(push!, MS.move)],
+    [5800, () => travel(scroll!, MS.scroll)],
   ];
-  const ends = new Map([...taps, tapBtn!, btn!, glint!].map((v) => [v, 0] as [SharedValue<number>, number]));
-  const stage = useBeats(active, [screenIn!, glint!, ...taps, lift!, tapBtn!, btn!, push!, scroll!], beats, ends);
+  const ends = new Map([...taps, tapBtn!, btn!].map((v) => [v, 0] as [SharedValue<number>, number]));
+  const stage = useBeats(active, [screenIn!, ...taps, lift!, tapBtn!, btn!, push!, scroll!], beats, ends);
   const btnA = usePressStyle(btn!);
   const total = parts.filter((p) => order.includes(p.id)).reduce((s, p) => s + workoutMinutes(p), 0);
   // Where each tile sits (the picked summary above them grows with each pick and pushes them down).
@@ -561,7 +559,7 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
     </View>
   );
   return (
-    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!} glint={glint!}>
+    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!}>
       <Push p={push!} under={merge}>
         <IntroWorkoutPage workout={demo.merged} stills={demo.stills} scroll={scroll!} scrollTo={0.6} />
       </Push>
@@ -569,28 +567,36 @@ export function MergeSlide({ active, w, h, demo }: SlideProps) {
   );
 }
 
-/* ───────────── 6. Support the creators: the workout page, the coach lit up and tapped ───────────── */
+/* ───────────── 6. Support the creators: the coach lit up on the workout page, tapped, and back to their reel for a like ───────────── */
 
 /** The coach's row on the workout page's header (avatar, name and handle), in screen points. */
 const COACH = { x: 12, y: 263, w: 200, h: 48 };
 
 export function FollowSlide({ active, w, h, demo }: SlideProps) {
-  const [screenIn, glint, light, tap, pressRow] = useValues(5) as SharedValue<number>[];
+  const [screenIn, light, tap, pressRow, away, reelIn, tapLike, like] = useValues(8) as SharedValue<number>[];
   const zero = useSharedValue(0);
+  const heart = reelButton(REEL.w, 2);
   const beats: Beat[] = [
-    [0, () => (arrive(screenIn!, MS.focal), travel(glint!, MS.glint))],
+    [0, () => arrive(screenIn!, MS.focal)],
     // The rest of the page dims; the coach stays lit, and the lime ring finds them.
-    [1800, () => (light!.value = withTiming(1, { duration: MS.enter, easing: EASE_OUT }))],
+    [1800, () => arrive(light!, MS.enter)],
     [3200, () => (travel(tap!, 600), press(pressRow!))],
+    // Full circle: their name opens their post, the reel the intro started on, and it gets a like.
+    [3900, () => travel(away!, MS.move)],
+    [4500, () => arrive(reelIn!, MS.focal)],
+    [6400, () => travel(tapLike!, 600)],
+    [6500, () => arrive(like!, 900)],
   ];
   const ends = new Map([
-    [glint!, 0],
     [tap!, 0],
     [pressRow!, 0],
+    [tapLike!, 0],
   ]);
-  const stage = useBeats(active, [screenIn!, glint!, light!, tap!, pressRow!], beats, ends);
+  const stage = useBeats(active, [screenIn!, light!, tap!, pressRow!, away!, reelIn!, tapLike!, like!], beats, ends);
   const dimA = useAnimatedStyle(() => ({ opacity: light!.value * 0.6 }));
   const ringA = useAnimatedStyle(() => ({ opacity: light!.value, transform: [{ scale: interpolate(light!.value, [0, 1], [1.06, 1]) - pressRow!.value * 0.03 }] }));
+  const pageA = useAnimatedStyle(() => ({ opacity: 1 - away!.value, transform: [{ scale: interpolate(away!.value, [0, 1], [1, 0.94]) }] }));
+  const reelA = useAnimatedStyle(() => riseIn(reelIn!));
   // The dim is four panes around the coach's row, so the row itself stays at full light.
   const dims = [
     { left: 0, top: 0, width: SCREEN_W, height: COACH.y },
@@ -599,13 +605,23 @@ export function FollowSlide({ active, w, h, demo }: SlideProps) {
     { left: COACH.x + COACH.w, top: COACH.y, width: SCREEN_W - COACH.x - COACH.w, height: COACH.h },
   ];
   return (
-    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!} glint={glint!}>
-      <IntroWorkoutPage workout={demo.dumbbell} stills={demo.stills} scroll={zero} />
-      {dims.map((d, i) => (
-        <Animated.View key={i} className="absolute bg-black" style={[d, dimA]} />
-      ))}
-      <Animated.View className="absolute rounded-full border-2 border-accent" style={[{ left: COACH.x, top: COACH.y, width: COACH.w, height: COACH.h }, ringA]} />
-      <TapRipple p={tap!} x={COACH.x + 28} y={COACH.y + COACH.h / 2} light />
-    </ScreenScene>
+    <Scene opacity={stage}>
+      <Animated.View style={[StyleSheet.absoluteFill, pageA]}>
+        <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!}>
+          <IntroWorkoutPage workout={demo.dumbbell} stills={demo.stills} scroll={zero} />
+          {dims.map((d, i) => (
+            <Animated.View key={i} className="absolute bg-black" style={[d, dimA]} />
+          ))}
+          <Animated.View className="absolute rounded-full border-2 border-accent" style={[{ left: COACH.x, top: COACH.y, width: COACH.w, height: COACH.h }, ringA]} />
+          <TapRipple p={tap!} x={COACH.x + 28} y={COACH.y + COACH.h / 2} light />
+        </ScreenScene>
+      </Animated.View>
+      <Fitted w={w} h={h} dw={CW} dh={CH}>
+        <Animated.View className="absolute overflow-hidden rounded-[24px] shadow-overlay" style={[{ left: REEL.x, top: REEL.y }, reelA]}>
+          <Reel width={REEL.w} posts={posts(demo).slice(0, 1)} playing={active} liked={like} />
+        </Animated.View>
+        <TapRipple p={tapLike!} x={REEL.x + heart.x} y={REEL.y + heart.y} light />
+      </Fitted>
+    </Scene>
   );
 }

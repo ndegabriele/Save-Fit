@@ -59,7 +59,8 @@ export function Reel({ width, posts, playing, swipe, liked, style }: { width: nu
   const feed = useAnimatedStyle(() => ({ transform: [{ translateY: -(swipe?.value ?? 0) * h }] }));
   const heart = useAnimatedStyle(() => {
     const p = liked?.value ?? 0;
-    return { opacity: p, transform: [{ scale: interpolate(p, [0, 1], [0.8, 1]) }] };
+    // The like fills in and swells a little past its size before it settles.
+    return { opacity: interpolate(p, [0, 0.3], [0, 1], 'clamp'), transform: [{ scale: interpolate(p, [0, 0.55, 1], [0.6, 1.25, 1]) }] };
   });
   const { right, bottom, gap } = REEL_SIDE;
   return (
@@ -144,28 +145,5 @@ export function KeynoteStage({ w, h }: { w: number; h: number }) {
         <Rect width={w} height={h} fill="url(#vignette)" />
       </Svg>
     </View>
-  );
-}
-
-/**
- * A soft band of light that crosses an element once as it arrives (the reveal). Very faint (its
- * brightest point is under 20 % white) with no hard edge. Put it last inside the element, which
- * must clip (overflow hidden) to its own corners.
- */
-export function Glint({ p, width }: { p: SharedValue<number>; width: number }) {
-  const band = Math.max(120, width * 0.6);
-  const a = useAnimatedStyle(() => ({
-    opacity: p.value > 0 && p.value < 1 ? 1 : 0,
-    transform: [{ translateX: interpolate(p.value, [0, 1], [-band, width + band * 0.2]) }, { skewX: '-16deg' }],
-  }));
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -40, bottom: -40, left: 0, width: band }, a]}>
-      <LinearGradient
-        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={StyleSheet.absoluteFill}
-      />
-    </Animated.View>
   );
 }
