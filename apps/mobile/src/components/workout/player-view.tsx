@@ -49,6 +49,7 @@ export function PlayerView({
   onEnd,
   onHowTo,
   view: wantView,
+  warming,
 }: {
   workout: Workout;
   p: PlayerControls;
@@ -60,6 +61,8 @@ export function PlayerView({
   onHowTo: () => void;
   /** Swipes to this view (0 video, 1 controls) whenever it changes; the intro uses it. */
   view?: number;
+  /** Drawn under the start countdown: the clips load meanwhile, so the first one shows the moment the workout starts. */
+  warming?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   // 0 = video view, 1 = controls view. Remembered across exercises.
@@ -339,7 +342,7 @@ export function PlayerView({
         {/* The video in its own rounded container, inset a little from the screen's edges so it reads as one. */}
         <View className="flex-1 pl-5" style={{ paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
           <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-            <ClipDeck current={deck!} around={around} paused={p.paused} className="flex-1 rounded-[32px]" front />
+            <ClipDeck current={deck!} around={around} paused={p.paused} className="flex-1 rounded-[32px]" front warming={warming} />
           </View>
         </View>
         <View style={{ width: paneW, paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16) }}>
@@ -380,7 +383,7 @@ export function PlayerView({
             // VIDEO VIEW: the coach's clip fills the screen, compact controls in a tile underneath.
             <View style={{ width }} className="flex-1 gap-3 px-4 pt-3">
               <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
-                <ClipDeck current={deck!} around={around} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front />
+                <ClipDeck current={deck!} around={around} paused={p.paused || view !== 0} className="flex-1 rounded-[32px]" front warming={warming} />
               </View>
               <ExerciseTile
                 stepIndex={p.index}

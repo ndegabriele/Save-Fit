@@ -73,7 +73,17 @@ export function ClipDeck({
   className,
   front,
   still,
-}: { current: DeckClip; around: (DeckClip | null)[]; paused: boolean; height?: number; width?: number; className?: string } & Pick<OfficialOptions, 'front' | 'still'>) {
+  warming,
+}: {
+  current: DeckClip;
+  around: (DeckClip | null)[];
+  paused: boolean;
+  height?: number;
+  width?: number;
+  className?: string;
+  /** The workout's start countdown is up in front: the first clip loads too, and starts when the countdown ends. */
+  warming?: boolean;
+} & Pick<OfficialOptions, 'front' | 'still'>) {
   if (officialOf(current.uri)) {
     return <VideoClip uri={current.uri} clip={current.clip} paused={paused} height={height} width={width} className={className} front={front} still={still} poster={current.poster} />;
   }
@@ -92,7 +102,7 @@ export function ClipDeck({
         const on = c.uri === current.uri;
         return (
           <View key={c.uri} style={[StyleSheet.absoluteFill, { zIndex: on ? 1 : 0 }]} pointerEvents={on ? 'auto' : 'none'}>
-            <NativeClip uri={c.uri} clip={c.clip} paused={on ? paused : true} preload={!on} className={cn('flex-1', className)} poster={c.poster} />
+            <NativeClip uri={c.uri} clip={c.clip} paused={on ? paused : true} preload={!on || warming} stacked className={cn('flex-1', className)} poster={c.poster} />
           </View>
         );
       })}
@@ -124,6 +134,7 @@ function NativeClip({
   className,
   poster,
   preload,
+  stacked,
 }: {
   uri: string;
   clip: Clip | null | undefined;
@@ -138,6 +149,8 @@ function NativeClip({
    * lib/item-videos), so it has to play for a moment.
    */
   preload?: boolean;
+  /** One of ClipDeck's clips, drawn over each other: Android needs a texture view there (expo-video known issue). */
+  stacked?: boolean;
 }) {
   const [shown, setShown] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -202,7 +215,7 @@ function NativeClip({
 
   return (
     <View className={cn('overflow-hidden rounded-[28px] bg-surface-secondary', className)} style={{ height, width }}>
-      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} onFirstFrameRender={() => setShown(true)} />
+      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} surfaceType={stacked ? 'textureView' : undefined} onFirstFrameRender={() => setShown(true)} />
       {picture ? <Image source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       {slow && !shown && !paused && !preload && !failed ? (
         <View style={StyleSheet.absoluteFill} className="items-center justify-center" pointerEvents="none">
