@@ -14,6 +14,7 @@ import { AppText } from '@/components/ui/text';
 import { exKey } from '@/components/workout/exercise-carousel';
 import { MergeList } from '@/components/workout/merge-list';
 import { PlayerView, type PlayerControls } from '@/components/workout/player-view';
+import { StartCountdown } from '@/components/workout/start-countdown';
 import { WorkoutPageBar, WorkoutPageContent } from '@/components/workout/workout-page';
 import { grid } from '@/lib/grid';
 import { buildSequence, workoutMinutes } from '@/lib/sequence';
@@ -359,10 +360,9 @@ export function ShareSlide({ active, w, h, demo }: SlideProps) {
           </Animated.View>
         </Fitted>
       </Animated.View>
-      <Animated.View className="absolute overflow-hidden border border-border bg-background" style={frameA}>
-        {/* The icon keeps its own size and shape, centred, and fades as its tile opens around it. */}
-        <Animated.View className="absolute inset-0 items-center justify-center" style={iconA}>
-          <Image source={APP_ICON} style={{ width: from.s, height: from.s }} contentFit="cover" />
+      <Animated.View className="absolute overflow-hidden border-2 border-accent bg-background" style={frameA}>
+        <Animated.View style={[StyleSheet.absoluteFill, iconA]}>
+          <Image source={APP_ICON} style={{ width: '100%', height: '100%' }} contentFit="cover" />
         </Animated.View>
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, screenA]}>
@@ -410,29 +410,16 @@ export function WorkoutSlide({ active, w, h, demo }: SlideProps) {
   );
 }
 
-/* ───────────── 4. Press play: the player, a swipe to the big timer, the camera leans in as the coach counts 3 to 1 ───────────── */
+/* ───────────── 4. Press play: the get-ready countdown, the first move in clip view, then a swipe to the big view ───────────── */
 
-/** The scene joins the rest before Curl Hold with 7 s left; Samantha counts the last 3 and says "go" as the move starts. */
-const JOIN_LEFT = 7;
-/** Workout time already on the clock when the scene joins (two moves in). */
-const ELAPSED_SEC = 84;
-/** How far the camera leans in on the timer, and the point it leans towards (the ring's centre, in screen points). */
-const PUSH = 1.2;
-const RING_Y = 300;
+/** The start countdown, as long as the app's (5 s), with Samantha counting it down from five. */
+const START_SEC = 5;
 
 export function PlayerSlide({ active, w, h, demo }: SlideProps) {
-  const [screenIn, push] = useValues(2) as SharedValue<number>[];
+  const [screenIn, started] = useValues(2) as SharedValue<number>[];
   const workout = demo.dumbbell;
   const steps = useMemo(() => buildSequence(workout), [workout]);
-  const exercise = workout.blocks[0]!.exercises[2]!;
-  const moveIx = Math.max(
-    1,
-    steps.findIndex((s) => s.kind === 'work' && s.exercise.id === exercise.id),
-  );
-  const restIx = moveIx - 1;
-  const restSec = steps[restIx]?.durationSec ?? 20;
-  const moveSec = steps[moveIx]?.durationSec ?? 30;
-  // The clock: the rest joined with 7 s left, then the timed move.
+  const firstIx = Math.max(0, steps.findIndex((s) => s.kind === 'work'));
   const [t0, setT0] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   const [view, setView] = useState(0);
@@ -448,24 +435,23 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, [active]);
-  const restEnds = (t0 ?? 0) + JOIN_LEFT * 1000;
-  const resting = t0 == null || now < restEnds;
-  const remaining = t0 == null ? JOIN_LEFT : resting ? Math.max(0, (restEnds - now) / 1000) : Math.max(0, moveSec - (now - restEnds) / 1000);
-  const index = resting ? restIx : moveIx;
-  // The app's own player screen, fed the moment the scene shows (a rest, then the move it leads into).
+  const goAt = (t0 ?? 0) + START_SEC * 1000;
+  const counting = t0 == null || now < goAt;
+  const sinceGo = t0 == null ? 0 : Math.max(0, (now - goAt) / 1000);
+  // The app's own screens, fed the moment the scene shows: the start countdown, then the first move.
   const p: PlayerControls = {
     steps,
-    index,
-    step: steps[index],
-    phase: 'running',
+    index: firstIx,
+    step: steps[firstIx],
+    phase: counting ? 'intro' : 'running',
     paused: !active,
-    remaining,
-    phaseTotal: resting ? restSec : moveSec,
-    timerEndsAt: t0 == null ? null : resting ? restEnds : restEnds + moveSec * 1000,
-    timerRev: (t0 ?? 0) + (resting ? 0 : 1),
-    repElapsed: 0,
-    elapsed: ELAPSED_SEC + (t0 == null ? 0 : (now - t0) / 1000),
-    workDone: 2,
+    remaining: counting ? (t0 == null ? START_SEC : Math.max(0, (goAt - now) / 1000)) : 0,
+    phaseTotal: counting ? START_SEC : 0,
+    timerEndsAt: t0 == null ? null : counting ? goAt : null,
+    timerRev: t0 ?? 0,
+    repElapsed: sinceGo,
+    elapsed: sinceGo,
+    workDone: 0,
     next: noop,
     prev: noop,
     togglePause: noop,
@@ -474,34 +460,24 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
   };
 
   const beats: Beat[] = [
-    [0, () => (arrive(screenIn!, MS.focal))],
-    // Two views of one move: the coach's clip, then a swipe to the big timer.
-    [2200, () => setView(1)],
-    // The camera leans in on the ring for the count: the moment that matters.
-    [3000, () => travel(push!, 2000)],
-    // Samantha counts 3, 2, 1 (her 5-to-1 take from "three"), then says "go" as the move begins. No bleeps under her.
-    [(JOIN_LEFT - 3) * 1000, () => sound('count', 1, 2)],
-    [JOIN_LEFT * 1000, () => sound('sayGo')],
+    [0, () => (arrive(screenIn!, MS.focal), sound('count'))],
+    // "Go": the countdown gives way to the first move, its coach's clip playing.
+    [START_SEC * 1000, () => (sound('sayGo'), arrive(started!, 700))],
+    // Then a swipe to the other view of the same move: its number, big.
+    [START_SEC * 1000 + 3400, () => setView(1)],
   ];
-  const stage = useBeats(active, [screenIn!, push!], beats, new Map([[push!, 0]]));
-  const pushA = useAnimatedStyle(() => {
-    const k = interpolate(push!.value, [0, 1], [1, PUSH]);
-    // Scale about the ring, not the screen's middle.
-    return { flex: 1, transform: [{ translateY: (SCREEN_H / 2 - RING_Y) * (k - 1) }, { scale: k }] };
-  });
-  const inA = useAnimatedStyle(() => riseIn(screenIn!));
+  const stage = useBeats(active, [screenIn!, started!], beats);
+  const countA = useAnimatedStyle(() => ({ opacity: 1 - started!.value }));
+  const playA = useAnimatedStyle(() => ({ opacity: started!.value }));
   return (
-    <Scene opacity={stage}>
-      <Fitted w={w} h={h} dw={SCREEN_W} dh={SCREEN_H}>
-        <Animated.View style={inA}>
-          <Animated.View style={pushA}>
-            <ScreenPanel>
-              <PlayerView workout={workout} p={p} width={SCREEN_W} height={SCREEN_H} showVideo onEnd={noop} onHowTo={noop} view={view} />
-                          </ScreenPanel>
-          </Animated.View>
-        </Animated.View>
-      </Fitted>
-    </Scene>
+    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!}>
+      <Animated.View style={[StyleSheet.absoluteFill, playA]}>
+        <PlayerView workout={workout} p={p} width={SCREEN_W} height={SCREEN_H} showVideo onEnd={noop} onHowTo={noop} view={view} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, countA]} pointerEvents="none">
+        <StartCountdown workout={workout} p={p} onExit={noop} width={SCREEN_W} />
+      </Animated.View>
+    </ScreenScene>
   );
 }
 
