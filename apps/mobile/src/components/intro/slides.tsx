@@ -2,12 +2,20 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { ImportProgress } from '@/components/import/import-progress';
 import { STAGES } from '@/components/import/save-form';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
-import { Check, X } from '@/components/ui/icons';
+import { AccountRow } from '@/components/account/account-row';
+import { FloatingTabBar } from '@/components/home/floating-tab-bar';
+import { Icon } from '@/components/ui/icon';
+import { Check, Coins, Heart, Microphone, Timer, Vibrate, Video, X } from '@/components/ui/icons';
+import { NavRow } from '@/components/ui/nav-row';
+import { Section } from '@/components/ui/section';
+import { SettingsList, SettingsRow } from '@/components/ui/settings-list';
+import { Stepper } from '@/components/ui/stepper';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { ModalHeader } from '@/components/ui/modal-header';
 import { RoundButton } from '@/components/ui/round-button';
 import { AppText } from '@/components/ui/text';
@@ -20,7 +28,7 @@ import { grid } from '@/lib/grid';
 import { buildSequence, workoutMinutes } from '@/lib/sequence';
 import { toHex, useColor } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
-import { arrive, MS, press, sound, travel, useBeats, type Beat } from './beats';
+import { arrive, GLIDE, MS, press, sound, travel, useBeats, type Beat } from './beats';
 import { APP_ICON, PLATFORM_ICONS, PLATFORMS, type Demo, type Platform } from './demo';
 import { DarkApp, INSETS, Push, SCREEN_H, SCREEN_RADIUS, SCREEN_W, ScreenPanel } from './phone';
 import { Reel, reelButton, reelHeight, TapRipple, type Post } from './parts';
@@ -477,6 +485,136 @@ export function PlayerSlide({ active, w, h, demo }: SlideProps) {
       <Animated.View style={[StyleSheet.absoluteFill, countA]} pointerEvents="none">
         <StartCountdown workout={workout} p={p} onExit={noop} width={SCREEN_W} />
       </Animated.View>
+    </ScreenScene>
+  );
+}
+
+/* ───────────── 5. Just say next: Voice commands on in Settings, then "next" skips a move mid-workout ───────────── */
+
+/** The Voice commands switch in Settings (its centre, in screen points). */
+const VOICE_SWITCH = { x: 329, y: 609 };
+
+/** The top of the Settings tab, as the app draws it: the account, then During workouts. */
+function IntroSettings({ voiceOn, press: pressP }: { voiceOn: boolean; press: SharedValue<number> }) {
+  const pressA = usePressStyle(pressP, 0.02);
+  return (
+    <View className="flex-1 bg-background" style={{ paddingTop: INSETS.top }}>
+      <View className="gap-8 px-5 pt-4">
+        <AppText variant="hero">Settings</AppText>
+        <SettingsList>
+          <AccountRow />
+          <NavRow icon={Coins} title="Plan" description="Your plan and purchases" onPress={noop} />
+        </SettingsList>
+        <Section title="During workouts">
+          <SettingsList footer="The countdown gives you time to get ready before each timed move.">
+            <SettingsRow icon={Timer} title="Countdown" right={<Stepper compact label="seconds" format={(v) => `${v} s`} value={5} min={0} max={15} onChange={noop} className="-mr-1" />} />
+            <SwitchRow icon={Video} title="Coach video" description="Loops each move’s clip" value onChange={noop} />
+            <SwitchRow icon={Vibrate} title="Haptics" description="A tap on each transition" value onChange={noop} />
+            <Animated.View style={pressA}>
+              <SwitchRow icon={Microphone} title="Voice commands" description="Say play, pause, next or previous" value={voiceOn} onChange={noop} />
+            </Animated.View>
+            <SwitchRow icon={Heart} title="Save to Apple Health" description="Logs each finished workout" value={false} onChange={noop} />
+          </SettingsList>
+        </Section>
+      </View>
+      <FloatingTabBar current="settings" onTab={noop} onSave={noop} />
+    </View>
+  );
+}
+
+/** What the person says, shown as it's heard: a mic and the word. */
+function Heard({ p, word }: { p: SharedValue<number>; word: string }) {
+  const a = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 12 }] }));
+  return (
+    <Animated.View pointerEvents="none" className="absolute inset-x-0 items-center" style={[{ top: 96 }, a]}>
+      <View className="flex-row items-center gap-3 rounded-full bg-surface px-6 py-3 shadow-overlay">
+        <Icon icon={Microphone} size={24} color="accent" />
+        <AppText variant="title">“{word}”</AppText>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** The player joins Curl Hold with this many seconds left; "next" then skips to the rest after it. */
+const HOLD_LEFT = 16;
+
+export function VoiceSlide({ active, w, h, demo }: SlideProps) {
+  const [screenIn, tap, pressRow, push, heard] = useValues(5) as SharedValue<number>[];
+  const [voiceOn, setVoiceOn] = useState(false);
+  const workout = demo.dumbbell;
+  const steps = useMemo(() => buildSequence(workout), [workout]);
+  const holdIx = Math.max(
+    0,
+    steps.findIndex((s) => s.kind === 'work' && s.exercise.id === workout.blocks[0]!.exercises[2]!.id),
+  );
+  const restIx = Math.min(steps.length - 1, holdIx + 1);
+  const holdSec = steps[holdIx]?.durationSec ?? 30;
+  const restSec = steps[restIx]?.durationSec ?? 20;
+  // The clock: the player opens on Curl Hold; "next" moves it to the rest.
+  const [t0, setT0] = useState<number | null>(null);
+  const [skippedAt, setSkippedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setVoiceOn(false);
+      setT0(null);
+      setSkippedAt(null);
+      return;
+    }
+    const start = Date.now();
+    setT0(start);
+    setNow(start);
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [active]);
+  const resting = skippedAt != null;
+  const index = resting ? restIx : holdIx;
+  const remaining = resting ? Math.max(0, restSec - (now - skippedAt) / 1000) : Math.max(0, HOLD_LEFT - (t0 == null ? 0 : (now - t0) / 1000));
+  const p: PlayerControls = {
+    steps,
+    index,
+    step: steps[index],
+    phase: 'running',
+    paused: !active,
+    remaining,
+    phaseTotal: resting ? restSec : holdSec,
+    timerEndsAt: t0 == null ? null : resting ? skippedAt + restSec * 1000 : t0 + HOLD_LEFT * 1000,
+    timerRev: resting ? (skippedAt ?? 0) : (t0 ?? 0),
+    repElapsed: 0,
+    elapsed: 96 + (t0 == null ? 0 : (now - t0) / 1000),
+    workDone: 2,
+    next: noop,
+    prev: noop,
+    togglePause: noop,
+    addTime: noop,
+    goNow: noop,
+  };
+  const beats: Beat[] = [
+    [0, () => arrive(screenIn!, MS.focal)],
+    // Voice commands goes on.
+    [1600, () => (travel(tap!, 600), press(pressRow!), setVoiceOn(true))],
+    // Into a workout: the player slides in over Settings.
+    [3000, () => travel(push!, MS.move)],
+    // The person says "next" and the player moves on to the rest, as the coach says "rest".
+    [5600, () => arrive(heard!, 600)],
+    [6200, () => (setSkippedAt(Date.now()), sound('sayRest'))],
+    [7800, () => (heard!.value = withTiming(0, { duration: 600, easing: GLIDE }))],
+  ];
+  const stage = useBeats(active, [screenIn!, tap!, pressRow!, push!, heard!], beats, new Map([[tap!, 0], [pressRow!, 0], [heard!, 0]]));
+  return (
+    <ScreenScene w={w} h={h} opacity={stage} inP={screenIn!}>
+      <Push
+        p={push!}
+        under={
+          <View className="flex-1">
+            <IntroSettings voiceOn={voiceOn} press={pressRow!} />
+            <TapRipple p={tap!} x={VOICE_SWITCH.x} y={VOICE_SWITCH.y} light />
+          </View>
+        }
+      >
+        <PlayerView workout={workout} p={p} width={SCREEN_W} height={SCREEN_H} showVideo onEnd={noop} onHowTo={noop} view={1} />
+        <Heard p={heard!} word="Next" />
+      </Push>
     </ScreenScene>
   );
 }

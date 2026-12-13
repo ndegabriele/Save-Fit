@@ -12,14 +12,14 @@ import { AppText } from '@/components/ui/text';
 import { setIntroMuted } from '@/components/intro/beats';
 import { useDemo } from '@/components/intro/demo';
 import { KeynoteStage } from '@/components/intro/parts';
-import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, ShareSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
+import { FindSlide, FollowSlide, MergeSlide, PlayerSlide, ShareSlide, VoiceSlide, WorkoutSlide, type SlideProps } from '@/components/intro/slides';
 import { introSound } from '@/lib/feedback';
 import { useStore } from '@/lib/store';
 import { Column } from '@/components/ui/column';
 import { useColumnWidth } from '@/lib/layout';
 
 /**
- * The intro: how a post becomes a workout, in six short slides. Shown once on first launch and
+ * The intro: how a post becomes a workout, in seven short slides. Shown once on first launch and
  * again from Settings → Play intro. Each slide plays its own short scene (motion and sound in step,
  * see components/intro/beats.ts) on the same still stage (KeynoteStage) when it comes on screen,
  * and replays when you come back to it.
@@ -29,6 +29,7 @@ const SLIDES: { title: string; body: string; Scene: (p: SlideProps) => React.Rea
   { title: 'Share it to wodstash', body: 'Tap Share on the post and pick wodstash. Or paste the link in Save workout.', Scene: ShareSlide },
   { title: 'It becomes a workout', body: 'Timers, reps, rounds and a clip of every move. All editable.', Scene: WorkoutSlide },
   { title: 'Press play, follow along', body: 'Watch the move, or swipe to the big timer. Your coach counts you in.', Scene: PlayerSlide },
+  { title: 'Just say next', body: 'Turn on Voice commands in Settings, then say play, pause, next or previous mid-workout.', Scene: VoiceSlide },
   { title: 'Mix and match coaches', body: 'Merge a warm-up, a circuit and a stretch into one session.', Scene: MergeSlide },
   { title: 'Support the creators', body: 'Every workout keeps its coach. Tap their name to follow them.', Scene: FollowSlide },
 ];

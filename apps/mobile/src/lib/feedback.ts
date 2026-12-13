@@ -329,6 +329,7 @@ const INTRO_SOUNDS = {
 const INTRO_VOICES = {
   count: require('../../assets/sounds/coach-samantha-count.wav'),
   sayGo: require('../../assets/sounds/coach-samantha-go.wav'),
+  sayRest: require('../../assets/sounds/coach-samantha-rest.wav'),
 } as const;
 export type IntroSound = keyof typeof INTRO_SOUNDS | keyof typeof INTRO_VOICES;
 
