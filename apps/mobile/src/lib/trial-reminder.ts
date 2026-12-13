@@ -83,6 +83,8 @@ export async function cancelTrialReminder(): Promise<void> {
 export async function syncTrialReminder(a: Account | null): Promise<void> {
   if (!a) return;
   const saved = await readSaved();
+  // Important updates off: nothing stays scheduled, whatever the account says (what we know is kept below).
+  if (!alertsOn()) await notifications()?.cancelScheduledNotificationAsync(ID).catch(() => {});
   const live = a.trial && a.willRenew !== false && a.planExpiresAt;
   if (!live) {
     // Right after buying, the server can still say "free" for a few seconds (the store's webhook is on
@@ -94,7 +96,6 @@ export async function syncTrialReminder(a: Account | null): Promise<void> {
   const endsAt = a.planExpiresAt as number;
   // Important updates off: keep what we know, so turning it back on puts the reminder back.
   if (!alertsOn()) {
-    await notifications()?.cancelScheduledNotificationAsync(ID).catch(() => {});
     if (!(saved && saved.accountId === a.id && saved.endsAt === endsAt)) await kv.setItem(SAVED, JSON.stringify({ endsAt, price: saved?.accountId === a.id ? saved.price : null, accountId: a.id })).catch(() => {});
     return;
   }

@@ -125,7 +125,11 @@ export function startNotifications(open: (url: string) => void): () => void {
     const url = r?.notification.request.content.data?.url;
     if (typeof url === 'string') open(url);
   };
-  const tap = N.addNotificationResponseReceivedListener(go);
+  const tap = N.addNotificationResponseReceivedListener((r) => {
+    go(r);
+    // Consumed: otherwise the next cold launch would read it back as "the tap that opened the app".
+    void N.clearLastNotificationResponseAsync().catch(() => {});
+  });
   // A tap that opened the app from closed arrives before the listener exists.
   void N.getLastNotificationResponseAsync()
     .then((r) => {
