@@ -101,7 +101,7 @@ export default function ImportScreen() {
       const message = e instanceof Error ? e.message : 'Could not start the import.';
       setError(
         /fetch failed|could not connect|network request failed|failed to fetch/i.test(message)
-          ? "Can't reach the wodstash server. Check that it's running and that your phone is on the same Wi-Fi."
+          ? "Couldn’t reach wodstash just now. Check your connection, then try again."
           : message,
       );
     } finally {

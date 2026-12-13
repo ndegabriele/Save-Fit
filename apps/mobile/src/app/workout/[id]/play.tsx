@@ -3,7 +3,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronsRight, Pause, Play, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Appearance, Platform, useWindowDimensions, View } from 'react-native';
+import { Appearance, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Keyframe, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -207,20 +207,24 @@ function Player() {
     );
   }
 
-  if (p.phase === 'intro') {
-    return (
-      <Column backdrop>
-        <StartCountdown workout={workout} p={p} onExit={() => router.back()} />
-      </Column>
-    );
-  }
-
   const step = p.step;
   const exercise = step?.kind === 'work' ? step.exercise : (step?.next ?? null);
+  // The start countdown covers the player, which is already drawn underneath so the first clips load
+  // meanwhile (Nick, Dec 13): the same player carries on when the countdown ends, so its clip shows at once.
+  const intro = p.phase === 'intro';
 
   return (
     <>
-      <PlayerView workout={workout} p={p} width={width} height={height} showVideo={settings.showVideo} onEnd={askToEnd} onHowTo={() => setHowTo(true)} />
+      <View className="flex-1" pointerEvents={intro ? 'none' : 'auto'} accessibilityElementsHidden={intro} importantForAccessibility={intro ? 'no-hide-descendants' : 'auto'}>
+        <PlayerView workout={workout} p={p} width={width} height={height} showVideo={settings.showVideo} onEnd={askToEnd} onHowTo={() => setHowTo(true)} warming={intro} />
+      </View>
+      {intro ? (
+        <View style={StyleSheet.absoluteFill} className="bg-background">
+          <Column backdrop>
+            <StartCountdown workout={workout} p={p} onExit={() => router.back()} />
+          </Column>
+        </View>
+      ) : null}
       <Sheet isOpen={howTo} onClose={() => setHowTo(false)} title={exercise?.name}>
         {exercise ? <ExerciseDetails exercise={exercise} /> : null}
       </Sheet>

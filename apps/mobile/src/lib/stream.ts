@@ -112,6 +112,9 @@ export function instagramCode(link: string): { kind: 'p' | 'reel'; code: string 
   }
   if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return null;
   const parts = url.pathname.split('/').filter(Boolean);
+  // A share link (instagram.com/share/reel/BA…, /share/p/BA…) names whoever shared it, not the post: its
+  // code only leads to the post through its page (readInstagramShare).
+  if (parts[0]?.toLowerCase() === 'share') return null;
   const at = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p));
   const code = at >= 0 ? parts[at + 1] : undefined;
   if (!code || !/^[\w-]+$/.test(code)) return null;
