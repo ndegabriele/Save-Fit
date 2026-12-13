@@ -68,6 +68,13 @@ test('Instagram share links are kept as they are until we know the post', () => 
   assert.deepEqual(streamSource('https://www.instagram.com/share/_q6lBNBKa'), { platform: 'instagram', driver: 'generic', id: null, url: 'https://www.instagram.com/share/_q6lBNBKa' });
 });
 
+test('a share link with reel/ or p/ in it is still a share link, not the post', () => {
+  assert.equal(instagramCode('https://www.instagram.com/share/reel/BAPW8USKI2'), null);
+  assert.equal(instagramCode('https://www.instagram.com/share/p/BAPW8USKI2/'), null);
+  assert.deepEqual(streamSource('https://www.instagram.com/share/reel/BAPW8USKI2'), { platform: 'instagram', driver: 'generic', id: null, url: 'https://www.instagram.com/share/reel/BAPW8USKI2' });
+  assert.deepEqual(instagramCode('https://www.instagram.com/someone/reel/DgfIUToJEEU/'), { kind: 'reel', code: 'DgfIUToJEEU' });
+});
+
 test('a share link resolves through its redirect, or the address in its page', async () => {
   const redirected = async () => ({ url: 'https://www.instagram.com/reel/DgEAvuFN4VI/?igsh=xyz', text: async () => '' });
   assert.deepEqual(await resolveInstagramShare('https://www.instagram.com/share/_q6lBNBKa', redirected), { kind: 'reel', code: 'DgEAvuFN4VI' });
