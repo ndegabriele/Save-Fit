@@ -1,8 +1,10 @@
-import { Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { useAccount, type Account } from './account';
 import { kv } from './kv';
+import { askToNotify, notifications, notifyPermission, scheduleAt, type NotificationsModule } from './notifications';
 import { STORE_NAME } from './plans';
 import { reminderTime } from './price-terms';
+import { useStore } from './store';
 
 /**
  * The free trial's reminder: a local notification a little over a day before the trial ends, saying
@@ -10,8 +12,11 @@ import { reminderTime } from './price-terms';
  * - scheduled straight after the trial starts (asking for notification permission then);
  * - moved when the server says the trial ends at another time (another phone, a restore);
  * - removed when the trial is cancelled, has turned into a paid plan, or the account changes.
- * Local only: nothing is sent from a server and no push entitlement is needed.
+ * - only while Settings → Notifications → Important updates is on (turning it back on puts it back).
+ * Local only: nothing is sent from a server and no push entitlement is needed (lib/notifications).
  */
+
+const alertsOn = () => useStore.getState().settings.accountAlerts;
 
 const ID = 'wodstash-trial-ending';
 const SAVED = 'wodstash-trial-reminder';
@@ -21,20 +26,6 @@ interface Saved {
   /** "€39.99 a year", from the store at purchase time. */
   price: string | null;
   accountId: string | null;
-}
-
-type NotificationsModule = typeof import('expo-notifications');
-let mod: NotificationsModule | null | undefined;
-function notifications(): NotificationsModule | null {
-  if (mod !== undefined) return mod;
-  if (Platform.OS === 'web') return (mod = null);
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    mod = require('expo-notifications') as NotificationsModule;
-  } catch {
-    mod = null;
-  }
-  return mod;
 }
 
 const when = (ms: number) =>
@@ -50,34 +41,31 @@ async function readSaved(): Promise<Saved | null> {
 }
 
 async function place(N: NotificationsModule, s: Saved): Promise<boolean> {
-  await N.cancelScheduledNotificationAsync(ID).catch(() => {});
   const at = reminderTime(s.endsAt);
-  if (!at) return false;
-  await N.scheduleNotificationAsync({
-    identifier: ID,
-    content: {
-      title: 'Your free trial ends tomorrow',
-      body: `wodstash plus starts on ${when(s.endsAt)}${s.price ? ` at ${s.price}` : ''}. Not for you? Cancel in your ${STORE_NAME} settings before then.`,
-      data: { url: '/plan' },
-    },
-    trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
+  if (!at || !alertsOn()) {
+    await N.cancelScheduledNotificationAsync(ID).catch(() => {});
+    return false;
+  }
+  await scheduleAt(N, 'account', ID, at, {
+    title: 'Your free trial ends tomorrow',
+    body: `wodstash plus starts on ${when(s.endsAt)}${s.price ? ` at ${s.price}` : ''}. Not for you? Cancel in your ${STORE_NAME} settings before then.`,
+    url: '/plan',
   });
   return true;
 }
 
 /**
  * Right after a trial starts. Asks for permission if it hasn't been asked yet.
- * Returns false when the reminder couldn't be set (permission refused, or no notifications here).
+ * Returns false when the reminder couldn't be set (permission refused, Important updates off, or no
+ * notifications here).
  */
 export async function remindBeforeTrialEnds(endsAt: number, price: string | null): Promise<boolean> {
   const N = notifications();
   const saved: Saved = { endsAt, price, accountId: useAccount.getState().account?.id ?? null };
   await kv.setItem(SAVED, JSON.stringify(saved)).catch(() => {});
-  if (!N) return false;
+  if (!N || !alertsOn()) return false;
   try {
-    let perm = await N.getPermissionsAsync();
-    if (!perm.granted && perm.canAskAgain) perm = await N.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } });
-    if (!perm.granted && perm.ios?.status !== N.IosAuthorizationStatus.PROVISIONAL) return false;
+    if (!(await askToNotify())) return false;
     return await place(N, saved);
   } catch (e) {
     console.warn('wodstash: trial reminder not set', e);
@@ -104,14 +92,19 @@ export async function syncTrialReminder(a: Account | null): Promise<void> {
     return;
   }
   const endsAt = a.planExpiresAt as number;
+  // Important updates off: keep what we know, so turning it back on puts the reminder back.
+  if (!alertsOn()) {
+    await notifications()?.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (!(saved && saved.accountId === a.id && saved.endsAt === endsAt)) await kv.setItem(SAVED, JSON.stringify({ endsAt, price: saved?.accountId === a.id ? saved.price : null, accountId: a.id })).catch(() => {});
+    return;
+  }
   // Same trial, same end (within a minute): nothing to do.
   if (saved && saved.accountId === a.id && Math.abs(saved.endsAt - endsAt) < 60_000 && (await hasReminder())) return;
   const next: Saved = { endsAt, price: saved?.accountId === a.id ? saved.price : null, accountId: a.id };
   await kv.setItem(SAVED, JSON.stringify(next)).catch(() => {});
   const N = notifications();
   if (!N) return;
-  const perm = await N.getPermissionsAsync().catch(() => null);
-  if (perm?.granted) await place(N, next).catch(() => {});
+  if ((await notifyPermission()) === 'granted') await place(N, next).catch(() => {});
 }
 
 async function hasReminder(): Promise<boolean> {
@@ -122,33 +115,30 @@ async function hasReminder(): Promise<boolean> {
 }
 
 let started = false;
-/**
- * Once at launch: shows the reminder even when the app is open, sends a tap on it to the Plan page,
- * and follows account changes.
- */
-export function startTrialReminders(open: (url: string) => void): () => void {
-  const N = notifications();
-  if (!N || started) return () => {};
+/** Once at launch: follows account changes, the Important updates switch and permission changes. */
+export function startTrialReminders(): () => void {
+  if (!notifications() || started) return () => {};
   started = true;
-  N.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
-  });
-  const tap = N.addNotificationResponseReceivedListener((r) => {
-    const url = r.notification.request.content.data?.url;
-    if (typeof url === 'string') open(url);
-  });
   let last: string | null = null;
-  const follow = (a: Account | null) => {
+  const follow = (a: Account | null, force = false) => {
     const key = a ? `${a.id}|${a.trial}|${a.willRenew}|${a.planExpiresAt}` : null;
-    if (key === last) return;
+    if (key === last && !force) return;
     last = key;
     void syncTrialReminder(a);
   };
   follow(useAccount.getState().account);
   const unsub = useAccount.subscribe((s) => follow(s.account));
+  const unsubSettings = useStore.subscribe((s, prev) => {
+    if (s.settings.accountAlerts !== prev.settings.accountAlerts) follow(useAccount.getState().account, true);
+  });
+  // Back from the phone's settings, notifications may have been allowed there.
+  const app = AppState.addEventListener('change', (state) => {
+    if (state === 'active') follow(useAccount.getState().account, true);
+  });
   return () => {
-    tap.remove();
     unsub();
+    unsubSettings();
+    app.remove();
     started = false;
   };
 }

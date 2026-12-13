@@ -95,9 +95,10 @@ const config: ExpoConfig = {
     // Xcode's Run button installs a Release build (opens like a normal app); WODSTASH_IOS_DEBUG=1 for Metro.
     './plugins/with-release-scheme',
     'expo-sqlite',
-    // Local reminders only (the free trial's "ends tomorrow" note). No push: remote notifications off,
-    // so no aps-environment entitlement and personal-team builds still sign.
-    ['expo-notifications', { enableRemoteNotifications: false }],
+    // Local notifications only (workout-day reminders, the free trial's "ends tomorrow" note; src/lib/notifications.ts).
+    // No push: remote notifications off, so no aps-environment entitlement and personal-team builds still sign.
+    // Android draws the small icon as a white silhouette, tinted lime.
+    ['expo-notifications', { enableRemoteNotifications: false, icon: './assets/notification-icon.png', color: '#C9FB10' }],
     'expo-video',
     'expo-audio',
     'expo-font',
