@@ -94,7 +94,7 @@ export default function PaywallScreen() {
               : {
                   variant: 'success',
                   label: 'Your free trial has started',
-                  description: `It ends on ${ends}. Turn on notifications for wodstash in Settings to get the reminder.`,
+                  description: `It ends on ${ends}. Turn on Important updates in Settings → Notifications to get the reminder.`,
                 },
           );
         } else {

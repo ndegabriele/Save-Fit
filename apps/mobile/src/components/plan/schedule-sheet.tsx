@@ -12,6 +12,7 @@ import { AppText } from '@/components/ui/text';
 import { haptic } from '@/lib/feedback';
 import { dateKey, dayChip, dayTitle, formatTime, plansOn, upcomingDays } from '@/lib/plan';
 import { useStore } from '@/lib/store';
+import { askForWorkoutReminders } from '@/lib/workout-reminders';
 import { toHex, useColor } from '@/lib/theme';
 import type { Workout } from '@/lib/types';
 
@@ -101,6 +102,7 @@ export function ScheduleSheet({
               onPress={() => {
                 haptic.success();
                 useStore.getState().addPlan({ workoutId: workout.id, date: spot.date, minutes: spot.minutes });
+                askForWorkoutReminders();
                 const t = dayTitle(spot.date, today);
                 onAdded(`${t.title}, ${t.date}`, spot.minutes);
               }}
