@@ -64,7 +64,13 @@ export default function PlanScreen() {
           <PlanCard account={account} />
           {paid && account.willRenew === false ? (
             <AppText variant="caption" className="-mt-4">
-              Your subscription won’t renew. It keeps working until the date above, then you’re back on the free plan.
+              {account.trial
+                ? 'You cancelled, so nothing will be charged. The trial keeps working until the date above, then you’re back on the free plan.'
+                : 'Your subscription won’t renew. It keeps working until the date above, then you’re back on the free plan.'}
+            </AppText>
+          ) : paid && account.trial ? (
+            <AppText variant="caption" className="-mt-4">
+              We’ll send you a reminder the day before your trial ends. To stop it, cancel in Manage subscription before then.
             </AppText>
           ) : null}
 

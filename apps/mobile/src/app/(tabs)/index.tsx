@@ -24,6 +24,7 @@ import { CATEGORY_LABEL } from '@/lib/format';
 import { retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
+import { askForWorkoutReminders } from '@/lib/workout-reminders';
 import { useHomeColumns, useLayout } from '@/lib/layout';
 import { Column } from '@/components/ui/column';
 import type { Category, Workout } from '@/lib/types';
@@ -282,8 +283,10 @@ export default function Library() {
         onClose={() => setDraft(null)}
         onSave={({ workoutId, minutes }) => {
           if (!draft) return;
-          if (draft.mode === 'new') useStore.getState().addPlan({ workoutId, minutes, date: draft.date });
-          else useStore.getState().updatePlan(draft.plan.id, { workoutId, minutes });
+          if (draft.mode === 'new') {
+            useStore.getState().addPlan({ workoutId, minutes, date: draft.date });
+            askForWorkoutReminders();
+          } else useStore.getState().updatePlan(draft.plan.id, { workoutId, minutes });
           setDraft(null);
         }}
         onRemove={(id) => {

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { addCredits, getAccount, save, setPlan, type Account } from './accounts.ts';
+import { addCredits, getAccount, revokeCredits, save, setPlan, type Account } from './accounts.ts';
 import { CREDIT_PACKS, ENTITLEMENT, planForProduct } from './plans.ts';
 
 /**
@@ -18,7 +18,7 @@ export const revenueCatConfigured = () => Boolean(SECRET);
 
 interface Subscriber {
   entitlements?: Record<string, { expires_date: string | null; product_identifier: string }>;
-  subscriptions?: Record<string, { expires_date: string | null; unsubscribe_detected_at: string | null; refunded_at?: string | null }>;
+  subscriptions?: Record<string, { expires_date: string | null; unsubscribe_detected_at: string | null; refunded_at?: string | null; period_type?: 'trial' | 'intro' | 'normal' | string }>;
   non_subscriptions?: Record<string, { id: string; store_transaction_id?: string | null }[]>;
 }
 
@@ -38,7 +38,7 @@ export function applySubscriber(a: Account, sub: Subscriber, now = Date.now()) {
   const plan = planForProduct(ent?.product_identifier);
   if (ent && plan && (expires == null || expires > now)) {
     const s = sub.subscriptions?.[ent.product_identifier];
-    setPlan(a, plan, expires, now, { willRenew: !s?.unsubscribe_detected_at, source: 'store' });
+    setPlan(a, plan, expires, now, { willRenew: !s?.unsubscribe_detected_at, source: 'store', trial: s?.period_type === 'trial' });
   } else if (a.planSource !== 'dev') {
     setPlan(a, 'free', null, now);
   }
@@ -97,6 +97,10 @@ interface WebhookEvent {
   product_id?: string;
   expiration_at_ms?: number | null;
   transaction_id?: string;
+  /** TRIAL, INTRO, NORMAL or PREPAID. */
+  period_type?: string;
+  /** On CANCELLATION: CUSTOMER_SUPPORT means the store refunded it. */
+  cancel_reason?: string;
 }
 
 /**
@@ -110,6 +114,12 @@ export async function handleWebhook(event: WebhookEvent, now = Date.now()): Prom
     const a = await getAccount(id);
     if (!a) continue;
     touched++;
+    // A refunded pack: take its workouts back (a sync can't see a refund, the pack just stays in the history).
+    const pack = CREDIT_PACKS[event.product_id ?? ''];
+    if (pack && event.type === 'CANCELLATION' && event.transaction_id) {
+      if (revokeCredits(a, event.transaction_id, pack)) await save(a);
+      continue;
+    }
     if (SECRET) {
       await syncAccount(a);
       continue;
@@ -127,7 +137,7 @@ export async function handleWebhook(event: WebhookEvent, now = Date.now()): Prom
       case 'RENEWAL':
       case 'PRODUCT_CHANGE':
       case 'UNCANCELLATION':
-        if (plan) setPlan(a, plan, event.expiration_at_ms ?? null, now, { willRenew: true });
+        if (plan) setPlan(a, plan, event.expiration_at_ms ?? null, now, { willRenew: true, trial: event.period_type === 'TRIAL' });
         break;
       case 'CANCELLATION':
         // Still paid up until it expires.

@@ -42,6 +42,12 @@ export interface Settings {
   homeLayout: 'cards' | 'list';
   /** Imports and fixes may be sent, anonymously, to train wodstash's own model. Off until the user says yes. */
   shareImports: boolean;
+  /** A notification on days a workout is planned. On by default; the phone asks permission when the first workout is planned. */
+  workoutReminders: boolean;
+  /** When that reminder comes, minutes after midnight (earlier when the first workout starts within the hour). */
+  reminderMinutes: number;
+  /** Important account notes, such as the free trial ending. */
+  accountAlerts: boolean;
 }
 
 interface State {
@@ -104,6 +110,9 @@ export const DEFAULT_SETTINGS: Settings = {
   apiUrl: '',
   homeLayout: 'cards',
   shareImports: false,
+  workoutReminders: true,
+  reminderMinutes: 8 * 60,
+  accountAlerts: true,
 };
 
 export const useStore = create<State>()(

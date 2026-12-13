@@ -1,8 +1,8 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { VideoThumbnail } from 'expo-video';
-import { ensureAccount } from './account';
-import { startStreamImport, type StreamedPostInput } from './api';
+import { ensureAccount, setAccount, type Account } from './account';
+import { ApiError, startStreamImport, type StreamedPostInput } from './api';
 import { uid } from './id';
 import { readItemVideos, UNREADABLE_VIDEO } from './item-videos';
 import { dropFile, keepFile } from './local-files';
@@ -156,6 +156,9 @@ async function readAndSend(id: string, link: string, text: string | null): Promi
       dropFile(read?.avatar);
       return;
     }
+    // Out of workouts by the server's count (the phone's count was behind): the account shows it, so the
+    // next Save workout goes to the plan page instead of reading a whole post first.
+    if (e instanceof ApiError && e.code === 'allowance' && e.body.account) setAccount(e.body.account as Account);
     streamLog(`${shortPost(link)}: the import stopped: ${message}`);
     useStore.getState().failImport(id, /fetch failed|network request failed|failed to fetch/i.test(message) ? 'Couldn’t reach the internet just now. Try again.' : message);
   } finally {
@@ -233,7 +236,7 @@ function findAddress(post: string, carousel = false, pageOnly = false): Promise<
       const f = store.getState().posts[post];
       if (f?.state === 'ready' && (f.address || f.items)) return done(() => resolve({ address: f.address ?? null, items: f.items ?? null }));
       if (f?.state === 'failed') return done(() => reject(new Error(f.error ?? 'The post’s page didn’t show its video.')));
-      if (f?.state === 'ask') return done(() => reject(new Error('Instagram asked for a login before showing this post. Try again later, or on another connection.')));
+      if (f?.state === 'ask') return done(() => reject(new Error(`${postPlatform(post) === 'facebook' ? 'Facebook' : 'Instagram'} asked for a login before showing this post. Try again later, or on another connection.`)));
     };
     const timer = setTimeout(() => done(() => reject(new Error('The post’s video didn’t show in time. Try again.'))), FIND_MS);
     const unsub = store.subscribe(check);

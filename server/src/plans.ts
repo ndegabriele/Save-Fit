@@ -1,6 +1,6 @@
 /**
- * Plans, allowances and store products. PLACEHOLDERS until the pricing plan is final:
- * change the numbers here (and the product ids in App Store Connect / Play Console / RevenueCat).
+ * Plans, allowances and store products. Prices live in App Store Connect / Play Console (yearly 39.99,
+ * monthly 4.99, both with a 3-day free trial); the allowances are here.
  * The app reads allowances from the server, so changing them here needs no app update.
  */
 
@@ -20,10 +20,16 @@ const num = (v: string | undefined, fallback: number) => (v && Number.isFinite(N
 
 export const PLANS: Record<PlanId, Plan> = {
   free: { id: 'free', name: 'Free', conversions: num(process.env.FREE_CONVERSIONS, 1), period: 'week' },
-  monthly: { id: 'monthly', name: 'wodstash plus', conversions: num(process.env.PLUS_CONVERSIONS, 30), period: 'month' },
+  monthly: { id: 'monthly', name: 'wodstash plus', conversions: num(process.env.PLUS_CONVERSIONS, 20), period: 'month' },
   // Yearly subscribers get the same monthly allowance, refilled on the same day each month.
-  yearly: { id: 'yearly', name: 'wodstash plus', conversions: num(process.env.PLUS_CONVERSIONS, 30), period: 'month' },
+  yearly: { id: 'yearly', name: 'wodstash plus', conversions: num(process.env.PLUS_CONVERSIONS, 20), period: 'month' },
 };
+
+/**
+ * Workouts a free trial includes (TRIAL_CONVERSIONS). A trial is free to start and easy to cancel, so it
+ * gets a smaller allowance than a paid month; the full monthly allowance starts with the first payment.
+ */
+export const TRIAL_CONVERSIONS = num(process.env.TRIAL_CONVERSIONS, 5);
 
 /** RevenueCat entitlement that both subscriptions unlock. */
 export const ENTITLEMENT = process.env.REVENUECAT_ENTITLEMENT || 'plus';

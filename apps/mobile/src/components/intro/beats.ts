@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { cancelAnimation, Easing, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { introSound, type IntroSound } from '@/lib/feedback';
-import { EASE_IN_OUT, EASE_OUT } from '@/lib/motion';
 
 /**
  * Each intro slide is one short score: a list of beats, each starting its motion and its sound at the
@@ -24,16 +23,25 @@ export function sound(k: IntroSound, gain = 1, at = 0) {
   if (!muted) introSound.play(k, gain, at);
 }
 
-// Durations (ms). Routine entrances stay under 300; the slide's one authored move takes longer.
-export const MS = { pop: 520, enter: 560, move: 680, focal: 760, exit: 320 } as const;
+// Durations (ms). Unhurried and the same everywhere (Nick, 2026-12-12: smooth and consistent, never rushed):
+// things arrive in `enter`, screens and scrolls travel in `move`, the band of light crosses in `glint`.
+export const MS = { pop: 520, enter: 1100, move: 1400, focal: 1200, exit: 320, scroll: 3000 } as const;
+
+/**
+ * The intro's two curves (Nick, 2026-12-13: "much smoother, with more easing"): a long, soft
+ * ease-out for things arriving, and a gentle slow-in, slow-out for anything travelling, so nothing
+ * starts or stops abruptly. Gentler than the app's own UI curves on purpose: the intro is watched, not used.
+ */
+export const GLIDE_OUT = Easing.bezier(0.33, 1, 0.68, 1);
+export const GLIDE = Easing.bezier(0.65, 0, 0.35, 1);
 
 /** Ease out to `to` (arrivals). */
 export const arrive = (v: SharedValue<number>, ms: number = MS.enter, to = 1) => {
-  v.value = withTiming(to, { duration: ms, easing: EASE_OUT });
+  v.value = withTiming(to, { duration: ms, easing: GLIDE_OUT });
 };
 /** Ease in-out to `to` (things travelling across the stage). */
 export const travel = (v: SharedValue<number>, ms: number = MS.move, to = 1) => {
-  v.value = withTiming(to, { duration: ms, easing: EASE_IN_OUT });
+  v.value = withTiming(to, { duration: ms, easing: GLIDE });
 };
 /** Settles without overshoot: nothing here was flung, so nothing bounces. */
 export const land = (v: SharedValue<number>, to = 1) => {
@@ -46,11 +54,11 @@ export const loopLinear = (v: SharedValue<number>, ms: number) => {
 };
 /** Slow breathing float for idle parts once a slide has played (−1..1). */
 export const float = (v: SharedValue<number>, ms: number, delay = 0) => {
-  v.value = withDelay(delay, withRepeat(withSequence(withTiming(1, { duration: ms, easing: EASE_IN_OUT }), withTiming(-1, { duration: ms, easing: EASE_IN_OUT })), -1, false));
+  v.value = withDelay(delay, withRepeat(withSequence(withTiming(1, { duration: ms, easing: GLIDE }), withTiming(-1, { duration: ms, easing: GLIDE })), -1, false));
 };
 /** A press: quick dip and back. */
 export const press = (v: SharedValue<number>) => {
-  v.value = withSequence(withTiming(1, { duration: 120, easing: EASE_OUT }), withTiming(0, { duration: 320, easing: EASE_OUT }));
+  v.value = withSequence(withTiming(1, { duration: 180, easing: GLIDE }), withTiming(0, { duration: 480, easing: GLIDE_OUT }));
 };
 
 /**

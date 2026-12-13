@@ -74,6 +74,8 @@ export {
   SignOut,
   FileText,
   LockSimple as Lock,
+  Bell,
+  Clock,
   AppleLogo,
   UserCircle,
   CalendarCheck,

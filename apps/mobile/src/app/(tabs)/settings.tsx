@@ -2,9 +2,9 @@ import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { SettingsList, SettingsRow } from '@/components/ui/settings-list';
 import { cn, Slider, Tabs } from 'heroui-native';
-import { Check, Code, Coins, FileText, Heart, Lock, Play, Microphone, ShieldCheck, Sparkles, Timer, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
+import { Bell, CalendarCheck, Check, Clock, Code, Coins, FileText, Heart, Lock, Play, Microphone, ShieldCheck, Sparkles, Timer, UserSound, Vibrate, Video, Volume2 } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, ScrollView, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import type { AppIcon } from '@/components/ui/icons';
 import { Section } from '@/components/ui/section';
@@ -19,6 +19,11 @@ import { isStoreBuild } from '@/lib/build';
 import { COACHES, play, preloadAudio, preview as previewAudio } from '@/lib/feedback';
 import { IS_EXPO_GO } from '@/lib/share-intent';
 import { PALETTES, type Palette as PaletteId } from '@/lib/palettes';
+import { formatTime } from '@/lib/plan';
+import { REMINDER_MAX, REMINDER_MIN, REMINDER_STEP } from '@/lib/day-reminders';
+import { askToNotify, notifyPermission, type NotifyPermission } from '@/lib/notifications';
+import { syncTrialReminder } from '@/lib/trial-reminder';
+import { syncWorkoutReminders } from '@/lib/workout-reminders';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/plans';
 import { useStore, type Settings } from '@/lib/store';
 import { Tappable } from '@/components/ui/tappable';
@@ -110,6 +115,10 @@ export default function SettingsScreen() {
               </Tabs>
             </AudioControl>
           </SettingsList>
+        </Section>
+
+        <Section title="Notifications">
+          <NotificationRows />
         </Section>
 
         <Section title="Appearance">
@@ -205,6 +214,87 @@ function AudioControl({
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Notifications: workout-day reminders (with their time) and important account updates. A switch shows
+ * on only when the phone will actually deliver it; turning one on asks for permission the first time, and
+ * opens the phone's settings when notifications were refused there.
+ */
+function NotificationRows() {
+  const settings = useStore((s) => s.settings);
+  const setSettings = useStore((s) => s.setSettings);
+  const [perm, setPerm] = useState<NotifyPermission | null>(null);
+
+  useEffect(() => {
+    const check = () => void notifyPermission().then(setPerm);
+    check();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const blocked = perm === 'denied';
+  const unavailable = perm === 'unavailable';
+  const set = async (key: 'workoutReminders' | 'accountAlerts', v: boolean) => {
+    if (!v) return setSettings({ [key]: false });
+    if (blocked) return void Linking.openSettings();
+    setSettings({ [key]: true });
+    await askToNotify();
+    setPerm(await notifyPermission());
+    // Permission may have just arrived: place what was waiting for it.
+    void syncWorkoutReminders();
+    void syncTrialReminder(useAccount.getState().account);
+  };
+  const hint = blocked ? 'Allow notifications in your phone’s settings' : unavailable ? 'Not available on this device' : null;
+  const reminders = settings.workoutReminders && perm === 'granted';
+
+  return (
+    <SettingsList
+      footer={
+        blocked
+          ? 'Notifications are off for wodstash in your phone’s settings. Turn a switch on to open them.'
+          : 'Workout reminders come at your time on days you planned a workout, or an hour before when it starts earlier. Important updates are about your account, like your free trial ending.'
+      }
+    >
+      <SwitchRow
+        icon={CalendarCheck}
+        title="Workout reminders"
+        description={hint ?? 'On days you planned a workout'}
+        value={reminders}
+        disabled={unavailable}
+        onChange={(v) => void set('workoutReminders', v)}
+      />
+      {reminders ? (
+        <SettingsRow
+          icon={Clock}
+          title="Remind me at"
+          right={
+            <Stepper
+              compact
+              label="reminder time"
+              format={formatTime}
+              value={settings.reminderMinutes}
+              min={REMINDER_MIN}
+              max={REMINDER_MAX}
+              step={REMINDER_STEP}
+              onChange={(reminderMinutes) => setSettings({ reminderMinutes })}
+              className="-mr-1"
+            />
+          }
+        />
+      ) : null}
+      <SwitchRow
+        icon={Bell}
+        title="Important updates"
+        description={hint ?? 'Free trial ending and account news'}
+        value={settings.accountAlerts && perm === 'granted'}
+        disabled={unavailable}
+        onChange={(v) => void set('accountAlerts', v)}
+      />
+    </SettingsList>
   );
 }
 
