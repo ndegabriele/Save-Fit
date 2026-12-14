@@ -8,9 +8,12 @@
  *   npm run model-test                       # 15 posts, the settings below, about $1.50
  *   npm run model-test -- --limit 8
  *   npm run model-test -- --configs haiku:high,haiku:high:40
+ *   npm run model-test -- --save-few-shot    # also keeps the worked examples as data/few-shot.json
  *
- * A setting is model:effort[:stills]. model is sonnet, haiku, opus or a full model id; stills is how
- * many stills it sees at most (default 24; the phone sends up to 40).
+ * A setting is model:effort[:stills][:flags]. model is sonnet, haiku, opus or a full model id; stills
+ * is how many stills it sees at most (default 24; the phone sends up to 40). flags, joined with +:
+ *   ex  worked examples from your other saved posts in the instructions (see fewShotText)
+ *   x2  ask twice; if the two answers differ, ask Sonnet instead (see plansAgree)
  *
  * Uses the imports downloaded on this Mac (data/jobs/<id>/video.mp4) that have a saved example in
  * data/dataset (bulk imports do). Needs ANTHROPIC_API_KEY in server/.env and ffmpeg.
@@ -24,7 +27,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type Anthropic from '@anthropic-ai/sdk';
 import { refineClips } from '../src/clips.ts';
-import { askPlan, type Call, claudeClient, logCost, shotLabel } from '../src/convert.ts';
+import { askPlan, type Call, claudeClient, type FewShot, logCost, shotLabel } from '../src/convert.ts';
 import { cleanSourceUrl, loadExamples, type Example } from '../src/dataset.ts';
 import { exerciseKey } from '../src/library.ts';
 import { pickStills, stillForClaude } from '../src/media.ts';
@@ -35,7 +38,9 @@ const { values } = parseArgs({
   options: {
     data: { type: 'string', default: process.env.DATA_DIR || './data' },
     limit: { type: 'string', default: '15' },
-    configs: { type: 'string', default: 'sonnet:medium,sonnet:low,haiku:medium,haiku:high,haiku:high:40' },
+    configs: { type: 'string', default: 'sonnet:medium,haiku:medium,haiku:medium:24:ex,haiku:high:24:ex,haiku:medium:24:ex+x2' },
+    examples: { type: 'string', default: '4' },
+    'save-few-shot': { type: 'boolean', default: false },
   },
 });
 const dataDir = path.resolve(values.data!);
@@ -43,11 +48,12 @@ const limit = Number(values.limit) || 15;
 
 const MODELS: Record<string, string> = { sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', opus: 'claude-opus-5-5' };
 type Effort = 'low' | 'medium' | 'high';
-interface Config { name: string; model: string; effort: Effort; stills: number }
+interface Config { name: string; model: string; effort: Effort; stills: number; examples: boolean; check: boolean }
 const parseConfig = (s: string): Config => {
-  const [m = 'sonnet', e = 'medium', n = '24'] = s.trim().split(':');
+  const [m = 'sonnet', e = 'medium', n = '24', f = ''] = s.trim().split(':');
   if (!['low', 'medium', 'high'].includes(e)) throw new Error(`effort must be low, medium or high: ${s}`);
-  return { name: s.trim(), model: MODELS[m] ?? m, effort: e as Effort, stills: Number(n) || 24 };
+  const flags = f.split('+');
+  return { name: s.trim(), model: MODELS[m] ?? m, effort: e as Effort, stills: Number(n) || 24, examples: flags.includes('ex'), check: flags.includes('x2') };
 };
 const TODAY = parseConfig('sonnet:medium');
 const configs = values.configs!.split(',').filter(Boolean).map(parseConfig);
@@ -94,10 +100,11 @@ async function ask(client: Anthropic, ex: Example, frames: { file: string; t: nu
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
   const calls: Call[] = [];
   const started = Date.now();
-  // No escalation: we want to see what each model does on its own.
-  const plan = await askPlan(client, content, calls, c.model, c.effort, null);
+  // No escalation unless the setting asks for the two-answer check: we want to see each model on its own.
+  const plan = await askPlan(client, content, calls, { model: c.model, effort: c.effort, escalate: c.check ? MODELS.sonnet! : null, examples: c.examples ? fewShot : [], check: c.check });
+  const escalated = calls.some((x) => /sonnet/.test(x.model)) && !/sonnet/.test(c.model);
   const cost = logCost(calls, `${c.name} ${(ex.sourceUrl ?? '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)} (${frames.length} stills)`);
-  return { plan: refineClips(plan, { ...clipMedia, frames }) as WorkoutPlan, cost, outputTokens: calls.reduce((n, x) => n + x.output, 0), seconds: (Date.now() - started) / 1000 };
+  return { plan: refineClips(plan, { ...clipMedia, frames }) as WorkoutPlan, cost, escalated, outputTokens: calls.reduce((n, x) => n + x.output, 0), seconds: (Date.now() - started) / 1000 };
 }
 
 type Ex = WorkoutPlan['blocks'][number]['exercises'][number];
@@ -162,13 +169,35 @@ for (const f of found.sort((a, b) => Number(Boolean(b.ex.corrected)) - Number(Bo
 }
 const picked: { ex: Example; video: string }[] = [];
 while (picked.length < limit && [...byCoach.values()].some((l) => l.length)) for (const l of byCoach.values()) if (l.length && picked.length < limit) picked.push(l.shift()!);
+// Worked examples: other saved posts (never one being tested), different coaches and kinds of
+// workout, your fixed ones first, not too long, at least one with several rounds.
+const testIds = new Set(picked.map((p) => p.ex.id));
+const testLinks = new Set(picked.map((p) => p.ex.sourceUrl));
+const pool = [...byLink.values()]
+  .filter((e) => !testIds.has(e.id) && !testLinks.has(e.sourceUrl) && e.input.length < 3000)
+  .filter((e) => { const n = e.label.blocks.reduce((k, b) => k + b.exercises.length, 0); return n >= 3 && n <= 10; })
+  .sort((a, b) => Number(Boolean(b.corrected)) - Number(Boolean(a.corrected)) || b.createdAt - a.createdAt);
+const fewShot: FewShot[] = [];
+const usedCoaches = new Set<string>();
+const usedKinds = new Set<string>();
+const take = (e: Example) => { fewShot.push({ input: e.input, label: e.label }); usedCoaches.add(creatorOf(e.input)); usedKinds.add(e.label.category); };
+const wanted = Number(values.examples) || 0;
+const rounds = pool.find((e) => e.label.blocks.some((b) => b.rounds > 1));
+if (rounds && wanted) take(rounds);
+for (const e of pool) if (fewShot.length < wanted && !usedKinds.has(e.label.category) && !usedCoaches.has(creatorOf(e.input)) && !fewShot.some((f) => f.input === e.input)) take(e);
+for (const e of pool) if (fewShot.length < wanted && !usedCoaches.has(creatorOf(e.input)) && !fewShot.some((f) => f.input === e.input)) take(e);
+console.log(`Worked examples for "ex" settings: ${fewShot.length} (${[...usedCoaches].join(', ')}).`);
+if (values['save-few-shot']) {
+  await writeFile(path.join(dataDir, 'few-shot.json'), JSON.stringify(fewShot, null, 2));
+  console.log(`Saved them as ${path.join(dataDir, 'few-shot.json')} (what the server uses with Haiku).`);
+}
 console.log(`Testing ${picked.length} posts from ${new Set(picked.map((p) => creatorOf(p.ex.input))).size} coaches, ${picked.filter((p) => p.ex.corrected).length} with your fixes.`);
 console.log(`Settings: today (${TODAY.name}, 24 stills) vs ${configs.map((c) => c.name).join(', ')}\n`);
 
 const client = claudeClient();
-const per = new Map<string, { scores: Score[]; fixScores: Score[]; cost: number[]; seconds: number[]; drift: number[]; failed: number }>();
+const per = new Map<string, { scores: Score[]; fixScores: Score[]; cost: number[]; seconds: number[]; drift: number[]; failed: number; escalated: number }>();
 // 'today' is the reference run; a setting named like today's (sonnet:medium) is its second run.
-for (const k of ['today', ...configs.map((c) => c.name)]) per.set(k, { scores: [], fixScores: [], cost: [], seconds: [], drift: [], failed: 0 });
+for (const k of ['today', ...configs.map((c) => c.name)]) per.set(k, { scores: [], fixScores: [], cost: [], seconds: [], drift: [], failed: 0, escalated: 0 });
 const rows: Record<string, unknown>[] = [];
 
 for (const [i, { ex, video }] of picked.entries()) {
@@ -196,12 +225,13 @@ for (const [i, { ex, video }] of picked.entries()) {
         r.scores.push(s);
         r.cost.push(out.cost);
         r.seconds.push(out.seconds);
+        if (out.escalated) r.escalated++;
         const drift = clipDrift(today.plan, out.plan);
         if (drift != null) r.drift.push(drift);
         if (ex.corrected) r.fixScores.push(scorePlan(out.plan, ex.label));
         const lost = missing(today.plan, out.plan);
         const added = missing(out.plan, today.plan);
-        console.log(`  ${k.padEnd(18)} overall ${pct(s.overall)}, names ${pct(s.names)}, rounds ${pct(s.rounds)}, ${usd(out.cost)}, ${out.seconds.toFixed(0)} s${lost.length || added.length ? `  (only today: ${lost.join(', ') || '-'}; only here: ${added.join(', ') || '-'})` : ''}`);
+        console.log(`  ${k.padEnd(18)} overall ${pct(s.overall)}, names ${pct(s.names)}, rounds ${pct(s.rounds)}, ${usd(out.cost)}, ${out.seconds.toFixed(0)} s${out.escalated ? ', asked Sonnet' : ''}${lost.length || added.length ? `  (only today: ${lost.join(', ') || '-'}; only here: ${added.join(', ') || '-'})` : ''}`);
         (row.results as Record<string, unknown>)[k] = { ...out, score: s, onlyToday: lost, onlyHere: added };
       } catch (e) {
         r.failed++;
@@ -226,7 +256,7 @@ for (const c of configs) {
   if (!r.scores.length) continue;
   const a = averageScores(r.scores);
   const fix = r.fixScores.length ? `, vs your fixes ${pct(averageScores(r.fixScores).overall)}` : '';
-  console.log(`${c.name.padEnd(22)}  overall ${pct(a.overall)}, names ${pct(a.names)}, amounts ${pct(a.amount)}, sets ${pct(a.sets)}, rounds ${pct(a.rounds)}, clip edges moved ${avg(r.drift).toFixed(1)} s, ${usd(avg(r.cost))} per import (${pct(avg(r.cost) / Math.max(1e-9, avg(t.cost)))} of today), ${avg(r.seconds).toFixed(0)} s${r.failed ? `, ${r.failed} failed` : ''}${fix}`);
+  console.log(`${c.name.padEnd(22)}  overall ${pct(a.overall)}, names ${pct(a.names)}, amounts ${pct(a.amount)}, sets ${pct(a.sets)}, rounds ${pct(a.rounds)}, clip edges moved ${avg(r.drift).toFixed(1)} s, ${usd(avg(r.cost))} per import (${pct(avg(r.cost) / Math.max(1e-9, avg(t.cost)))} of today), ${avg(r.seconds).toFixed(0)} s${r.escalated ? `, Sonnet asked on ${r.escalated} of ${r.scores.length}` : ''}${r.failed ? `, ${r.failed} failed` : ''}${fix}`);
 }
 if (t.fixScores.length) console.log(`today vs your fixes     overall ${pct(averageScores(t.fixScores).overall)}`);
 if (configs.some((c) => c.name === TODAY.name)) console.log(`\nThe ${TODAY.name} line is today's setting run again: a setting that scores about as well changes the workouts no more than Claude does by itself.`);
@@ -234,5 +264,5 @@ if (configs.some((c) => c.name === TODAY.name)) console.log(`\nThe ${TODAY.name}
 const outDir = path.join(dataDir, 'eval');
 await mkdir(outDir, { recursive: true });
 const out = path.join(outDir, `model-test-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
-await writeFile(out, JSON.stringify({ configs: [TODAY, ...configs], rows }, null, 2));
+await writeFile(out, JSON.stringify({ configs: [TODAY, ...configs], fewShot, rows }, null, 2));
 console.log(`\nDetails: ${out}`);
