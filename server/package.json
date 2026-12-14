@@ -13,7 +13,8 @@
     "reread-dataset": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/reread-dataset.ts",
     "fix-videos": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/fix-videos.ts",
     "bulk-import": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/bulk-import.ts",
-    "stills-test": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/stills-test.ts"
+    "stills-test": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/stills-test.ts",
+    "model-test": "node --env-file-if-exists=.env node_modules/.bin/tsx scripts/model-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
