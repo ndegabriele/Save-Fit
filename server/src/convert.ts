@@ -332,7 +332,11 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'i
 }
 
 /** Changes whenever the prompt, schema, model or effort of the video call changes, so old cached answers aren't reused. */
-export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? '', process.env.FEW_SHOT ?? ''].join('\n')).digest('hex').slice(0, 16);
+export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? ''].join('\n')).digest('hex').slice(0, 16);
+
+/** The cache version for a prompt with these worked examples: new or changed examples start a fresh cache. */
+export const cacheVersion = (examples: FewShot[]) =>
+  examples.length ? createHash('sha256').update(CACHE_VERSION + fewShotText(examples)).digest('hex').slice(0, 16) : CACHE_VERSION;
 
 /** A worked example for the video call: a post as text and the workout it should become. */
 export interface FewShot {
@@ -375,10 +379,15 @@ export function plansAgree(a: WorkoutPlan, b: WorkoutPlan): boolean {
   if (a.isWorkout !== b.isWorkout) return false;
   if (!a.isWorkout) return true;
   if (a.blocks.length !== b.blocks.length) return false;
-  const count = (p: WorkoutPlan) => p.blocks.reduce((n, x) => n + x.exercises.length, 0);
-  if (count(a) !== count(b)) return false;
+  // Block by block: the same rounds, the same number of moves and mostly the same moves, so a move
+  // can't sit in a 3-round block in one answer and a 1-round block in the other.
+  for (const [i, x] of a.blocks.entries()) {
+    const y = b.blocks[i]!;
+    if (x.rounds !== y.rounds || x.exercises.length !== y.exercises.length) return false;
+    if (scorePlan({ ...a, blocks: [x] }, { ...b, blocks: [y] }).names < 0.5) return false;
+  }
   const s = scorePlan(a, b);
-  return s.rounds === 1 && s.sets === 1 && s.amount >= 0.9 && s.mode === 1 && s.names >= 0.5;
+  return s.sets === 1 && s.amount >= 0.9 && s.mode === 1 && s.names >= 0.5;
 }
 
 export interface PlanOptions {
@@ -431,14 +440,15 @@ export async function convertToWorkout(
   const key = media.ownVideo || hasOwnNotes(extraText) ? null : postKey(sourceUrl);
   if (!key) return freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
   const input = { frames: media.frames.length, photos: media.photos?.length ?? 0, caption: Boolean(media.caption?.trim()) };
-  const hit = await readCached<ClaudeWorkout>(dataDir, key, CACHE_VERSION, input);
+  const version = cacheVersion(await loadFewShot(dataDir));
+  const hit = await readCached<ClaudeWorkout>(dataDir, key, version, input);
   if (hit) {
     console.log(`[cost] ${key}: from the shared post cache, no AI call ≈ $0.000`);
     return hit;
   }
   return shareInFlight(key, input, async () => {
     const workout = await freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
-    if (workout.isWorkout) await writeCached(dataDir, key, CACHE_VERSION, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
+    if (workout.isWorkout) await writeCached(dataDir, key, version, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
     return workout;
   });
 }

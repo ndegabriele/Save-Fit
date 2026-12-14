@@ -34,6 +34,20 @@ test('plansAgree ignores small name differences but not rounds, amounts or missi
   assert.equal(plansAgree(plan(3), plan(4)), false, 'rounds');
   assert.equal(plansAgree(plan(3), plan(3, [ex('Kettlebell Halo'), ex('Kettlebell Swing', 20)])), false, 'reps');
   assert.equal(plansAgree(plan(3), plan(3, [ex('Kettlebell Halo')])), false, 'a move missing');
+  const two = (first: string, second: string) => {
+    const p = plan(3, [ex(first)]);
+    return { ...p, blocks: [p.blocks[0]!, { ...p.blocks[0]!, rounds: 1, exercises: [ex(second)] }] };
+  };
+  assert.equal(plansAgree(two('Squat', 'Push-Up'), two('Squat', 'Push-Up')), true);
+  assert.equal(plansAgree(two('Squat', 'Push-Up'), two('Push-Up', 'Squat')), false, 'moves swapped between a 3-round and a 1-round block');
+});
+
+test('worked examples change the post cache version', async () => {
+  const { CACHE_VERSION, cacheVersion } = await import('../src/convert.ts');
+  assert.equal(cacheVersion([]), CACHE_VERSION);
+  const a = cacheVersion([{ input: 'one', label: plan(3) }]);
+  assert.notEqual(a, CACHE_VERSION);
+  assert.notEqual(cacheVersion([{ input: 'two', label: plan(3) }]), a);
 });
 
 test('ask twice: agreeing answers keep the small model, differing ones go to Sonnet', async () => {
