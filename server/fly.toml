@@ -17,6 +17,9 @@ kill_timeout = 120
   CLAUDE_MODEL = "claude-sonnet-5-5"
   CLAUDE_COACH_MODEL = "claude-haiku-5-5"
   CLAUDE_EFFORT = "medium"
+  # Same post saved by several people = one AI call: its workout is reused for 60 days (src/post-cache.ts).
+  POST_CACHE = "on"
+  POST_CACHE_DAYS = "60"
   IMPORT_ENGINE = "claude"
   CONCURRENCY = "2"
   # Locked down for the internet (see src/guard.ts).

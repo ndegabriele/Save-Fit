@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { stillForClaude, type Media } from './media.ts';
@@ -7,6 +8,7 @@ import { refineClips } from './clips.ts';
 import { EDGE_PROMPT, EdgeAnswerSchema, refineEdges } from './edges.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
+import { hasOwnNotes, postKey, readCached, shareInFlight, writeCached } from './post-cache.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
@@ -57,6 +59,14 @@ export const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 // Writes the how-to for exercises the library doesn't have yet: plain text in, short text out,
 // no video, so the small model does it well at a twentieth of the price.
 export const COACH_MODEL = process.env.CLAUDE_COACH_MODEL || 'claude-haiku-5-5';
+/**
+ * Asked when the main model can't give a usable answer (a refusal, or JSON that still doesn't match
+ * after one fix). Defaults to Sonnet when the main model is Haiku, so a cheap first try never fails
+ * an import that Sonnet could do. CLAUDE_ESCALATE_MODEL=off turns it off.
+ */
+export const ESCALATE_MODEL = ((m) => (m === 'off' ? null : m))(process.env.CLAUDE_ESCALATE_MODEL || (/haiku/.test(MODEL) ? 'claude-sonnet-5-5' : 'off'));
+/** Haiku has no server-side refusal fallback: sending the fallbacks list there is a 400. */
+export const hasServerFallback = (model: string) => !/haiku/.test(model);
 
 /** List prices in $ per million tokens (input, output, cache read), for the per-import cost line in the log. */
 const PRICES: Record<string, [number, number, number]> = {
@@ -219,7 +229,7 @@ export async function coach(client: Client | null, plan: WorkoutPlan, dataDir: s
   const content: Anthropic.Beta.BetaContentBlockParam[] = [{ type: 'text', text: `Exercises:\n${list}` }];
   for (const model of [...new Set([COACH_MODEL, MODEL])]) {
     try {
-      const batch = await askJson(client, { model, system: COACH_PROMPT, content, schema: CoachingBatchSchema, effort: 'low', maxTokens: 8000, serverFallback: model !== COACH_MODEL }, calls);
+      const batch = await askJson(client, { model, system: COACH_PROMPT, content, schema: CoachingBatchSchema, effort: 'low', maxTokens: 8000, serverFallback: hasServerFallback(model) }, calls);
       const fresh: LibraryEntry[] = [];
       for (const { name, ...coaching } of batch.exercises) {
         const key = exerciseKey(name);
@@ -318,6 +328,21 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'i
   return ` (shot ${i + 1}: ${edges[i]}s to ${Number.isFinite(end) ? `${Math.round(end * 10) / 10}s` : 'end'})`;
 }
 
+/** Changes whenever the prompt, schema, model or effort of the video call changes, so old cached answers aren't reused. */
+export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema)].join('\n')).digest('hex').slice(0, 16);
+
+/** The video call: the main model first, the escalation model when the main one can't answer. */
+export async function askPlan(client: Client, content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[], model = MODEL, effort = EFFORT, escalate = ESCALATE_MODEL): Promise<WorkoutPlan> {
+  const ask = (m: string) => askJson(client, { model: m, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
+  try {
+    return await ask(model);
+  } catch (e) {
+    if (!escalate || escalate === model) throw e;
+    console.warn(`[convert] ${model} couldn't answer (${(e as Error).message}); asking ${escalate}`);
+    return ask(escalate);
+  }
+}
+
 export async function convertToWorkout(
   media: Media,
   dir: string,
@@ -327,6 +352,32 @@ export async function convertToWorkout(
   dataDir = dir,
   /** The user agreed to share this import, anonymously, to train the in-app model. */
   share = false,
+): Promise<ClaudeWorkout> {
+  // A public post someone already turned into a workout: the same workout, without asking the AI again.
+  // Never for the user's own video or when they added their own notes (those change the answer).
+  const key = media.ownVideo || hasOwnNotes(extraText) ? null : postKey(sourceUrl);
+  if (!key) return freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
+  const input = { frames: media.frames.length, photos: media.photos?.length ?? 0, caption: Boolean(media.caption?.trim()) };
+  const hit = await readCached<ClaudeWorkout>(dataDir, key, CACHE_VERSION, input);
+  if (hit) {
+    console.log(`[cost] ${key}: from the shared post cache, no AI call ≈ $0.000`);
+    return hit;
+  }
+  return shareInFlight(key, async () => {
+    const workout = await freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
+    if (workout.isWorkout) await writeCached(dataDir, key, CACHE_VERSION, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
+    return workout;
+  });
+}
+
+async function freshWorkout(
+  media: Media,
+  dir: string,
+  extraText: string | null,
+  sourceUrl: string | null,
+  apiKey: string | null | undefined,
+  dataDir: string,
+  share: boolean,
 ): Promise<ClaudeWorkout> {
   const client = claudeClient(apiKey);
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
@@ -353,7 +404,7 @@ export async function convertToWorkout(
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
     // Then edges inside one take (no cut to snap to) are checked by the small model and placed with the marks (edges.ts).
-    const answer = refineClips(await askJson(client, { model: MODEL, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort: EFFORT, maxTokens: 16000, serverFallback: true }, calls), media);
+    const answer = refineClips(await askPlan(client, content, calls), media);
     const checkEdges = (edgeContent: Anthropic.Beta.BetaContentBlockParam[]) =>
       askJson(client, { model: COACH_MODEL, system: EDGE_PROMPT, content: edgeContent, schema: EdgeAnswerSchema, effort: 'low', maxTokens: 4000, serverFallback: false }, calls);
     const plan = slideClips(answer.isWorkout ? await refineEdges(answer, media, dir, checkEdges) : answer, media);
