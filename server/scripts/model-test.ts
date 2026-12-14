@@ -16,6 +16,8 @@
  *   x2  ask twice; if the two answers differ, ask Sonnet instead (see plansAgree)
  * Google's models (GEMINI_API_KEY in .env, see scripts/gemini.ts): "gemini" is Gemini Flash, "gemini-lite"
  * the newest Flash-Lite, or a full id such as gemini-3.8-flash. effort sets their thinking level.
+ * Other companies' models through OpenRouter (OPENROUTER_API_KEY, see scripts/openrouter.ts): luna, qwen-vl,
+ * qwen-vl-flash, mistral, nova, or or/<openrouter id>.
  *
  * Uses the imports downloaded on this Mac (data/jobs/<id>/video.mp4) that have a saved example in
  * data/dataset (bulk imports do). Needs ANTHROPIC_API_KEY in server/.env and ffmpeg.
@@ -31,6 +33,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { refineClips } from '../src/clips.ts';
 import { askPlan, type Call, claudeClient, type FewShot, fewShotText, logCost, shotLabel, SYSTEM_PROMPT } from '../src/convert.ts';
 import { askGemini, resolveGemini } from './gemini.ts';
+import { askOpenRouter, isOpenRouter, resolveOpenRouter } from './openrouter.ts';
 import { cleanSourceUrl, loadExamples, type Example } from '../src/dataset.ts';
 import { exerciseKey } from '../src/library.ts';
 import { pickStills, stillForClaude } from '../src/media.ts';
@@ -94,6 +97,7 @@ const cutsFrom = (input: string): number[] => {
 const creatorOf = (input: string) => input.match(/^Creator: (.+)$/m)?.[1]?.trim() ?? '?';
 
 const geminiIds: Record<string, string> = {};
+const routerIds: Record<string, string> = {};
 
 /** The same request a streamed import makes (stills shrunk as the server does), with one setting. */
 async function ask(client: Anthropic, ex: Example, frames: { file: string; t: number }[], dir: string, clipMedia: { duration: number | null; cuts: number[] }, c: Config) {
@@ -109,6 +113,12 @@ async function ask(client: Anthropic, ex: Example, frames: { file: string; t: nu
     const model = (geminiIds[c.model] ??= await resolveGemini(c.model));
     const g = await askGemini(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : ''), content);
     console.log(`[cost] ${label}: ${model}, ${g.input.toLocaleString('en-US')} in + ${g.output.toLocaleString('en-US')} out tokens ${g.priced ? `≈ $${g.cost.toFixed(4)}` : '(no price for this model)'}`);
+    return { plan: refineClips(g.plan, { ...clipMedia, frames }) as WorkoutPlan, cost: g.cost, escalated: false, outputTokens: g.output, seconds: (Date.now() - started) / 1000 };
+  }
+  if (isOpenRouter(c.model)) {
+    const model = (routerIds[c.model] ??= await resolveOpenRouter(c.model));
+    const g = await askOpenRouter(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : ''), content);
+    console.log(`[cost] ${label}: ${model}, ${g.input.toLocaleString('en-US')} in + ${g.output.toLocaleString('en-US')} out tokens ≈ $${g.cost.toFixed(4)}`);
     return { plan: refineClips(g.plan, { ...clipMedia, frames }) as WorkoutPlan, cost: g.cost, escalated: false, outputTokens: g.output, seconds: (Date.now() - started) / 1000 };
   }
   const calls: Call[] = [];
