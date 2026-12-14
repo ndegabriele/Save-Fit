@@ -24,15 +24,24 @@ function key(): string {
   return k;
 }
 
+/** Google often answers 503 (busy) or 429 (per-minute limit): wait and try again, up to 6 times. */
 async function call(pathAndQuery: string, body?: unknown): Promise<any> {
-  const res = await fetch(`${API}/${pathAndQuery}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'x-goog-api-key': key(), 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${text.slice(0, 300)}`);
-  return JSON.parse(text);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${API}/${pathAndQuery}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'x-goog-api-key': key(), 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    if (res.ok) return JSON.parse(text);
+    if ((res.status === 503 || res.status === 429 || res.status === 500) && attempt < 6) {
+      const wait = Math.min(60, 5 * 2 ** attempt);
+      console.log(`  (Gemini ${res.status}, retrying in ${wait} s)`);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      continue;
+    }
+    throw new Error(`Gemini ${res.status}: ${text.slice(0, 300)}`);
+  }
 }
 
 /**
