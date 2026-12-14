@@ -63,8 +63,13 @@ export function postKey(url: string | null): string | null {
     return id ? `youtube:${id}` : null;
   }
   if (host === 'youtu.be') return parts[0] ? `youtube:${parts[0]}` : null;
-  // Facebook and the rest: host and path, lower case, without query or trailing slash.
-  return parts.length ? `${host}/${parts.join('/').toLowerCase()}` : null;
+  // Facebook and the rest: host and path, lower case, without trailing slash, plus the query values
+  // that name the post (watch?v=, story.php?story_fbid=&id=). Other query parts are share tracking.
+  const ids = ['v', 'story_fbid', 'fbid', 'id'].flatMap((k) => (u.searchParams.get(k) ? [`${k}=${u.searchParams.get(k)}`] : []));
+  if (!parts.length) return null;
+  // A page that needs its query to say which post it is, without it, can't be told apart: no key.
+  if (!ids.length && ['watch', 'story.php', 'permalink.php', 'photo.php', 'photo', 'video.php'].includes(parts.at(-1)!.toLowerCase())) return null;
+  return `${host}/${parts.join('/').toLowerCase()}${ids.length ? `?${ids.join('&')}` : ''}`;
 }
 
 /** Notes count as none when they're only the post's link again (share sheets often send it). */
@@ -86,8 +91,7 @@ export async function readCached<T>(dataDir: string, key: string, version: strin
     const entry = JSON.parse(await readFile(fileOf(dataDir, key), 'utf8')) as CacheEntry<T>;
     if (entry.key !== key || entry.version !== version) return null;
     if (now - entry.savedAt > maxAgeMs()) return null;
-    const richer = input.frames > entry.input.frames || input.photos > entry.input.photos || (input.caption && !entry.input.caption);
-    return richer ? null : entry.workout;
+    return richerThan(input, entry.input) ? null : entry.workout;
   } catch {
     return null;
   }
@@ -103,13 +107,20 @@ export async function writeCached<T>(dataDir: string, key: string, version: stri
   await rename(tmp, file);
 }
 
-/** Imports of the same post running at the same time share one AI call. */
-const inFlight = new Map<string, Promise<unknown>>();
+const richerThan = (a: CachedInput, b: CachedInput) => a.frames > b.frames || a.photos > b.photos || (a.caption && !b.caption);
 
-export function shareInFlight<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const running = inFlight.get(key) as Promise<T> | undefined;
-  if (running) return running;
-  const p = run().finally(() => inFlight.delete(key));
-  inFlight.set(key, p);
-  return p;
+/**
+ * Imports of the same post running at the same time share one AI call, unless the later one sees
+ * more of the post than the one running: then it runs on its own (and its answer is the one kept).
+ */
+const inFlight = new Map<string, { input: CachedInput; promise: Promise<unknown> }>();
+
+export function shareInFlight<T>(key: string, input: CachedInput, run: () => Promise<T>): Promise<T> {
+  const running = inFlight.get(key);
+  if (running && !richerThan(input, running.input)) return running.promise as Promise<T>;
+  const promise = run().finally(() => {
+    if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
+  });
+  inFlight.set(key, { input, promise });
+  return promise;
 }

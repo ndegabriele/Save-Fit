@@ -167,7 +167,8 @@ console.log(`Settings: today (${TODAY.name}, 24 stills) vs ${configs.map((c) => 
 
 const client = claudeClient();
 const per = new Map<string, { scores: Score[]; fixScores: Score[]; cost: number[]; seconds: number[]; drift: number[]; failed: number }>();
-for (const c of [TODAY, ...configs]) per.set(c.name === TODAY.name ? 'today' : c.name, { scores: [], fixScores: [], cost: [], seconds: [], drift: [], failed: 0 });
+// 'today' is the reference run; a setting named like today's (sonnet:medium) is its second run.
+for (const k of ['today', ...configs.map((c) => c.name)]) per.set(k, { scores: [], fixScores: [], cost: [], seconds: [], drift: [], failed: 0 });
 const rows: Record<string, unknown>[] = [];
 
 for (const [i, { ex, video }] of picked.entries()) {

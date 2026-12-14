@@ -16,6 +16,10 @@ test('postKey gives one key per post, whatever link it was shared with', () => {
   assert.equal(postKey('https://www.youtube.com/watch?v=abc_DEF&t=3'), 'youtube:abc_DEF');
   assert.equal(postKey('https://youtu.be/abc_DEF'), 'youtube:abc_DEF');
   assert.equal(postKey('https://m.facebook.com/reel/123/?mibextid=x'), 'facebook.com/reel/123');
+  assert.equal(postKey('https://www.facebook.com/watch/?v=111&mibextid=x'), 'facebook.com/watch?v=111');
+  assert.notEqual(postKey('https://www.facebook.com/watch/?v=111'), postKey('https://www.facebook.com/watch/?v=222'));
+  assert.equal(postKey('https://www.facebook.com/story.php?story_fbid=5&id=7'), 'facebook.com/story.php?story_fbid=5&id=7');
+  assert.equal(postKey('https://www.facebook.com/watch/'), null);
   assert.equal(postKey('https://www.instagram.com/coach/'), null);
   assert.equal(postKey('not a link'), null);
   assert.equal(postKey(null), null);
@@ -60,10 +64,20 @@ test('POST_CACHE=off turns the cache off', async () => {
 test('imports of the same post at the same time share one run', async () => {
   let runs = 0;
   const run = () => new Promise<number>((r) => setTimeout(() => r(++runs), 10));
-  const [a, b] = await Promise.all([shareInFlight('p', run), shareInFlight('p', run)]);
+  const some = { frames: 10, photos: 0, caption: true };
+  const [a, b] = await Promise.all([shareInFlight('p', some, run), shareInFlight('p', { ...some, frames: 8 }, run)]);
   assert.equal(runs, 1);
   assert.equal(a, b);
-  assert.equal(await shareInFlight('p', run), 2, 'a later import runs again');
+  assert.equal(await shareInFlight('p', some, run), 2, 'a later import runs again');
+});
+
+test('an import that sees more of the post than the one running runs on its own', async () => {
+  let runs = 0;
+  const run = () => new Promise<number>((r) => setTimeout(() => r(++runs), 10));
+  const some = { frames: 10, photos: 0, caption: true };
+  const [a, b] = await Promise.all([shareInFlight('q', some, run), shareInFlight('q', { ...some, photos: 4 }, run)]);
+  assert.equal(runs, 2);
+  assert.notEqual(a, b);
 });
 
 test('convertToWorkout answers a post seen before from the cache, without the AI', async () => {

@@ -363,7 +363,7 @@ export async function convertToWorkout(
     console.log(`[cost] ${key}: from the shared post cache, no AI call ≈ $0.000`);
     return hit;
   }
-  return shareInFlight(key, async () => {
+  return shareInFlight(key, input, async () => {
     const workout = await freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
     if (workout.isWorkout) await writeCached(dataDir, key, CACHE_VERSION, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
     return workout;
