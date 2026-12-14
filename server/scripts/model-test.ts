@@ -14,6 +14,8 @@
  * is how many stills it sees at most (default 24; the phone sends up to 40). flags, joined with +:
  *   ex  worked examples from your other saved posts in the instructions (see fewShotText)
  *   x2  ask twice; if the two answers differ, ask Sonnet instead (see plansAgree)
+ * Google's models (GEMINI_API_KEY in .env, see scripts/gemini.ts): "gemini" is Gemini Flash, "gemini-lite"
+ * the newest Flash-Lite, or a full id such as gemini-3.8-flash. effort sets their thinking level.
  *
  * Uses the imports downloaded on this Mac (data/jobs/<id>/video.mp4) that have a saved example in
  * data/dataset (bulk imports do). Needs ANTHROPIC_API_KEY in server/.env and ffmpeg.
@@ -27,7 +29,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type Anthropic from '@anthropic-ai/sdk';
 import { refineClips } from '../src/clips.ts';
-import { askPlan, type Call, claudeClient, type FewShot, logCost, shotLabel } from '../src/convert.ts';
+import { askPlan, type Call, claudeClient, type FewShot, fewShotText, logCost, shotLabel, SYSTEM_PROMPT } from '../src/convert.ts';
+import { askGemini, resolveGemini } from './gemini.ts';
 import { cleanSourceUrl, loadExamples, type Example } from '../src/dataset.ts';
 import { exerciseKey } from '../src/library.ts';
 import { pickStills, stillForClaude } from '../src/media.ts';
@@ -38,7 +41,7 @@ const { values } = parseArgs({
   options: {
     data: { type: 'string', default: process.env.DATA_DIR || './data' },
     limit: { type: 'string', default: '15' },
-    configs: { type: 'string', default: 'sonnet:medium,haiku:medium,haiku:medium:24:ex,haiku:high:24:ex,haiku:medium:24:ex+x2' },
+    configs: { type: 'string', default: 'sonnet:medium,haiku:medium,gemini:low,gemini:medium,gemini-lite:low,gemini-lite:medium' },
     examples: { type: 'string', default: '4' },
     'save-few-shot': { type: 'boolean', default: false },
   },
@@ -90,6 +93,8 @@ const cutsFrom = (input: string): number[] => {
 };
 const creatorOf = (input: string) => input.match(/^Creator: (.+)$/m)?.[1]?.trim() ?? '?';
 
+const geminiIds: Record<string, string> = {};
+
 /** The same request a streamed import makes (stills shrunk as the server does), with one setting. */
 async function ask(client: Anthropic, ex: Example, frames: { file: string; t: number }[], dir: string, clipMedia: { duration: number | null; cuts: number[] }, c: Config) {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [{ type: 'text', text: ex.input || 'No caption available.' }];
@@ -98,12 +103,19 @@ async function ask(client: Anthropic, ex: Example, frames: { file: string; t: nu
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await stillForClaude(path.join(dir, f.file)) } });
   }
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
-  const calls: Call[] = [];
   const started = Date.now();
+  const label = `${c.name} ${(ex.sourceUrl ?? '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)} (${frames.length} stills)`;
+  if (c.model.startsWith('gemini')) {
+    const model = (geminiIds[c.model] ??= await resolveGemini(c.model));
+    const g = await askGemini(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : ''), content);
+    console.log(`[cost] ${label}: ${model}, ${g.input.toLocaleString('en-US')} in + ${g.output.toLocaleString('en-US')} out tokens ${g.priced ? `≈ $${g.cost.toFixed(4)}` : '(no price for this model)'}`);
+    return { plan: refineClips(g.plan, { ...clipMedia, frames }) as WorkoutPlan, cost: g.cost, escalated: false, outputTokens: g.output, seconds: (Date.now() - started) / 1000 };
+  }
+  const calls: Call[] = [];
   // No escalation unless the setting asks for the two-answer check: we want to see each model on its own.
   const plan = await askPlan(client, content, calls, { model: c.model, effort: c.effort, escalate: c.check ? MODELS.sonnet! : null, examples: c.examples ? fewShot : [], check: c.check });
   const escalated = calls.some((x) => /sonnet/.test(x.model)) && !/sonnet/.test(c.model);
-  const cost = logCost(calls, `${c.name} ${(ex.sourceUrl ?? '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)} (${frames.length} stills)`);
+  const cost = logCost(calls, label);
   return { plan: refineClips(plan, { ...clipMedia, frames }) as WorkoutPlan, cost, escalated, outputTokens: calls.reduce((n, x) => n + x.output, 0), seconds: (Date.now() - started) / 1000 };
 }
 

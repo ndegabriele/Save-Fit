@@ -13,7 +13,7 @@ import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { scorePlan } from './score.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
-const jsonInstructions = (schema: z.ZodType) => `
+export const jsonInstructions = (schema: z.ZodType) => `
 
 Answer with one JSON object and nothing else (no prose, no code fences). It must match this JSON Schema exactly, using null for unknown nullable fields:
 ${JSON.stringify(z.toJSONSchema(schema))}`;
