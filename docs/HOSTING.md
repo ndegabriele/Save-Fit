@@ -95,6 +95,9 @@ Settings → Server can still point at your Mac for testing.
   effort starts a fresh cache. `POST_CACHE = "off"` turns it off; `POST_CACHE_DAYS` (60) is how long an answer is reused.
 - **Cheaper model**: `CLAUDE_MODEL = "claude-haiku-5-5"` makes Haiku do the video call too; any answer it can't give
   is asked again of Sonnet (`CLAUDE_ESCALATE_MODEL`, `off` to stop). Check it first with `npm run model-test` on the Mac.
+  Dec 14 test: Haiku alone scored 79–83% against Sonnet's 97% run-to-run, so Sonnet stays. Two helpers for Haiku:
+  worked examples in its instructions (`/data/few-shot.json`, made on the Mac with `npm run model-test -- --save-few-shot`,
+  `FEW_SHOT=off` to stop) and `CLAUDE_CHECK = "on"` (Haiku answers twice; if the answers differ, Sonnet answers).
 - **Allowances**: `BILLING = "off"` while you test (counted, never blocked). Turn it on before the App Store.
 - **Training data**: `DATASET = "on"` keeps each import's caption, notes and resulting workout (never a streamed
   post's stills) in `/data/dataset` for the small on-device model. Download it with

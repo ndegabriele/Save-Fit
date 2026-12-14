@@ -10,6 +10,7 @@ import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { hasOwnNotes, postKey, readCached, shareInFlight, writeCached } from './post-cache.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
+import { scorePlan } from './score.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
 const jsonInstructions = (schema: z.ZodType) => `
@@ -65,6 +66,8 @@ export const COACH_MODEL = process.env.CLAUDE_COACH_MODEL || 'claude-haiku-5-5';
  * an import that Sonnet could do. CLAUDE_ESCALATE_MODEL=off turns it off.
  */
 export const ESCALATE_MODEL = ((m) => (m === 'off' ? null : m))(process.env.CLAUDE_ESCALATE_MODEL || (/haiku/.test(MODEL) ? 'claude-sonnet-5-5' : 'off'));
+/** Effort for the escalation model (Sonnet's usual medium), whatever the main model's effort is. */
+export const ESCALATE_EFFORT = (process.env.CLAUDE_ESCALATE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
 /** Haiku has no server-side refusal fallback: sending the fallbacks list there is a 400. */
 export const hasServerFallback = (model: string) => !/haiku/.test(model);
 
@@ -329,17 +332,96 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'i
 }
 
 /** Changes whenever the prompt, schema, model or effort of the video call changes, so old cached answers aren't reused. */
-export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema)].join('\n')).digest('hex').slice(0, 16);
+export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? ''].join('\n')).digest('hex').slice(0, 16);
 
-/** The video call: the main model first, the escalation model when the main one can't answer. */
-export async function askPlan(client: Client, content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[], model = MODEL, effort = EFFORT, escalate = ESCALATE_MODEL): Promise<WorkoutPlan> {
-  const ask = (m: string) => askJson(client, { model: m, system: SYSTEM_PROMPT, content, schema: PlanSchema, effort, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
+/** The cache version for a prompt with these worked examples: new or changed examples start a fresh cache. */
+export const cacheVersion = (examples: FewShot[]) =>
+  examples.length ? createHash('sha256').update(CACHE_VERSION + fewShotText(examples)).digest('hex').slice(0, 16) : CACHE_VERSION;
+
+/** A worked example for the video call: a post as text and the workout it should become. */
+export interface FewShot {
+  input: string;
+  label: WorkoutPlan;
+}
+
+/**
+ * Worked examples appended to the system prompt, so a smaller model copies the naming style
+ * ("Kneeling Kettlebell Halo", "Two-Handed Kettlebell Swing") and how rounds are counted. They're in
+ * the cached part of the prompt, so they cost almost nothing after the first import.
+ */
+export function fewShotText(examples: FewShot[]): string {
+  if (!examples.length) return '';
+  const one = (e: FewShot, i: number) => `<example ${i + 1}>\n<post>\n${e.input.trim()}\n</post>\n(The frames of this post aren't shown here.)\n<workout>\n${JSON.stringify(e.label)}\n</workout>\n</example ${i + 1}>`;
+  return `\n\nWorked examples: earlier posts and the workouts an expert made from them. Follow their naming style (specific names with the equipment and position, e.g. "Kneeling", "Two-Handed", "Alternating"), how they split blocks and count rounds, and their level of detail. They are examples only: never copy their moves into another post.\n\n${examples.map(one).join('\n\n')}`;
+}
+
+/**
+ * The examples the server gives the video call: FEW_SHOT_FILE (default DATA_DIR/few-shot.json, made
+ * with `npm run model-test -- --save-few-shot`). Only used when the model isn't Sonnet or bigger
+ * (FEW_SHOT=on forces them on, off turns them off). Read once.
+ */
+let fewShotCache: Promise<FewShot[]> | null = null;
+export function loadFewShot(dataDir: string, model = MODEL): Promise<FewShot[]> {
+  const mode = process.env.FEW_SHOT || 'auto';
+  if (mode === 'off' || (mode === 'auto' && !/haiku/.test(model))) return Promise.resolve([]);
+  fewShotCache ??= readFile(process.env.FEW_SHOT_FILE || path.join(dataDir, 'few-shot.json'), 'utf8')
+    .then((t) => JSON.parse(t) as FewShot[])
+    .catch(() => []);
+  return fewShotCache;
+}
+
+/**
+ * Whether two answers for the same post agree on what matters to the person doing the workout:
+ * the same blocks and rounds, the same amounts and sets, and mostly the same moves. Used to check a
+ * small model against itself: when two of its answers differ, it wasn't sure.
+ */
+export function plansAgree(a: WorkoutPlan, b: WorkoutPlan): boolean {
+  if (a.isWorkout !== b.isWorkout) return false;
+  if (!a.isWorkout) return true;
+  if (a.blocks.length !== b.blocks.length) return false;
+  // Block by block: the same rounds, the same number of moves and mostly the same moves, so a move
+  // can't sit in a 3-round block in one answer and a 1-round block in the other.
+  for (const [i, x] of a.blocks.entries()) {
+    const y = b.blocks[i]!;
+    if (x.rounds !== y.rounds || x.exercises.length !== y.exercises.length) return false;
+    if (scorePlan({ ...a, blocks: [x] }, { ...b, blocks: [y] }).names < 0.5) return false;
+  }
+  const s = scorePlan(a, b);
+  return s.sets === 1 && s.amount >= 0.9 && s.mode === 1 && s.names >= 0.5;
+}
+
+export interface PlanOptions {
+  model?: string;
+  effort?: 'low' | 'medium' | 'high';
+  /** Asked when the main model can't answer (or, with check, when its two answers differ). */
+  escalate?: string | null;
+  /** Worked examples for the system prompt. */
+  examples?: FewShot[];
+  /** Ask the main model twice; if the answers differ, ask the escalation model instead. */
+  check?: boolean;
+}
+
+/** CLAUDE_CHECK=on: ask a small main model twice and give disagreements to the escalation model. */
+export const CHECK = process.env.CLAUDE_CHECK === 'on';
+
+/** The video call: the main model first, the escalation model when the main one can't (or isn't sure). */
+export async function askPlan(client: Client, content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[], opts: PlanOptions = {}): Promise<WorkoutPlan> {
+  const model = opts.model ?? MODEL;
+  const effort = opts.effort ?? EFFORT;
+  const escalate = opts.escalate === undefined ? ESCALATE_MODEL : opts.escalate;
+  const ask = (m: string) =>
+    askJson(client, { model: m, system: SYSTEM_PROMPT + (m === model ? fewShotText(opts.examples ?? []) : ''), content, schema: PlanSchema, effort: m === model ? effort : ESCALATE_EFFORT, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
+  const toEscalate = escalate && escalate !== model ? escalate : null;
   try {
-    return await ask(model);
+    if (!opts.check || !toEscalate) return await ask(model);
+    const [a, b] = await Promise.all([ask(model), ask(model)]);
+    if (plansAgree(a, b)) return a;
+    console.log(`[convert] ${model}'s two answers differ; asking ${toEscalate}`);
+    return await ask(toEscalate);
   } catch (e) {
-    if (!escalate || escalate === model) throw e;
-    console.warn(`[convert] ${model} couldn't answer (${(e as Error).message}); asking ${escalate}`);
-    return ask(escalate);
+    if (!toEscalate) throw e;
+    console.warn(`[convert] ${model} couldn't answer (${(e as Error).message}); asking ${toEscalate}`);
+    return ask(toEscalate);
   }
 }
 
@@ -358,14 +440,15 @@ export async function convertToWorkout(
   const key = media.ownVideo || hasOwnNotes(extraText) ? null : postKey(sourceUrl);
   if (!key) return freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
   const input = { frames: media.frames.length, photos: media.photos?.length ?? 0, caption: Boolean(media.caption?.trim()) };
-  const hit = await readCached<ClaudeWorkout>(dataDir, key, CACHE_VERSION, input);
+  const version = cacheVersion(await loadFewShot(dataDir));
+  const hit = await readCached<ClaudeWorkout>(dataDir, key, version, input);
   if (hit) {
     console.log(`[cost] ${key}: from the shared post cache, no AI call ≈ $0.000`);
     return hit;
   }
   return shareInFlight(key, input, async () => {
     const workout = await freshWorkout(media, dir, extraText, sourceUrl, apiKey, dataDir, share);
-    if (workout.isWorkout) await writeCached(dataDir, key, CACHE_VERSION, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
+    if (workout.isWorkout) await writeCached(dataDir, key, version, input, workout).catch((e) => console.warn(`[post-cache] couldn't save: ${(e as Error).message}`));
     return workout;
   });
 }
@@ -404,7 +487,7 @@ async function freshWorkout(
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
     // Then edges inside one take (no cut to snap to) are checked by the small model and placed with the marks (edges.ts).
-    const answer = refineClips(await askPlan(client, content, calls), media);
+    const answer = refineClips(await askPlan(client, content, calls, { examples: await loadFewShot(dataDir), check: CHECK }), media);
     const checkEdges = (edgeContent: Anthropic.Beta.BetaContentBlockParam[]) =>
       askJson(client, { model: COACH_MODEL, system: EDGE_PROMPT, content: edgeContent, schema: EdgeAnswerSchema, effort: 'low', maxTokens: 4000, serverFallback: false }, calls);
     const plan = slideClips(answer.isWorkout ? await refineEdges(answer, media, dir, checkEdges) : answer, media);
