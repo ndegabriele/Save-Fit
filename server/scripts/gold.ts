@@ -166,13 +166,15 @@ pre { white-space:pre-wrap; color:var(--dim); font:12px/1.4 ui-monospace, monosp
 .top select { width:auto; }
 .blabels { display:grid; grid-template-columns: 2fr 1fr 80px 110px; gap:8px; color:var(--dim); font-size:12px; margin-bottom:4px; }
 .block { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
-.row { display:grid; grid-template-columns: 2.2fr 1.6fr 92px 84px 70px 70px 66px 28px; gap:6px; align-items:start; margin:6px 0; }
+.row { display:grid; grid-template-columns: 2.6fr 1.6fr 88px 84px 60px 64px 60px 28px; gap:6px; align-items:start; margin:6px 0; }
 .head { color:var(--dim); font-size:12px; }
 input, select { width:100%; background:#0f1211; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 6px; font:inherit; }
 input[type=checkbox] { width:auto; margin-top:8px; }
 .hint { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; }
 .hint span { font-size:11px; color:var(--warn); border:1px solid #4a3a1e; border-radius:4px; padding:0 4px; }
-.bhead { display:grid; grid-template-columns: 2fr 1fr 80px 110px; gap:8px; }
+.hint button.name { font:11px system-ui; color:var(--warn); background:none; border:1px solid #4a3a1e; border-radius:4px; padding:0 4px; cursor:pointer; }
+.hint button.name.ok { color:#0b0d0c; background:var(--lime); border-color:var(--lime); }
+.bhead { display:grid; grid-template-columns: 2fr 1fr 80px 110px; gap:8px; align-items:start; }
 .actions { position:fixed; bottom:0; right:0; left:240px; padding:12px 20px; background:linear-gradient(transparent, var(--bg) 30%); display:flex; gap:10px; justify-content:flex-end; align-items:center; }
 .primary { background:var(--lime); color:#0b0d0c; border:0; border-radius:10px; padding:10px 18px; font:600 14px system-ui; cursor:pointer; }
 .msg { color:var(--dim); }
@@ -210,6 +212,27 @@ function matchFor(other, bi, ei, name) {
   const all = other.blocks.flatMap((b, i) => b.exercises.map((e, j) => ({ e, i, j })));
   return all.find((x) => key(x.e.name) === key(name)) || all.find((x) => x.i === bi && x.j === ei);
 }
+/** Other models' names for this move, as buttons: a click adds the name to "Also OK" (again removes it). */
+function nameHints(e, otherNames, missing, getInput) {
+  const box = $('div', { class: 'hint' });
+  const draw = () => {
+    box.replaceChildren();
+    const list = form.aliases[e.name] || [];
+    for (const [name, models] of otherNames) {
+      const on = list.some((a) => key(a) === key(name));
+      box.append($('button', { class: 'name' + (on ? ' ok' : ''), title: (on ? 'Accepted. Click to remove. ' : 'Click to accept this name. ') + 'Said by ' + models.join(', '), text: (on ? '✓ ' : '') + name, onclick: () => {
+        const cur = form.aliases[e.name] || [];
+        form.aliases[e.name] = on ? cur.filter((a) => key(a) !== key(name)) : [...cur, name];
+        getInput().value = form.aliases[e.name].join(', ');
+        draw();
+      } }));
+    }
+    if (missing.length) box.append($('span', { text: 'missing in ' + missing.join(', ') }));
+  };
+  draw();
+  box.redraw = draw;
+  return box;
+}
 function hints(list) { const h = $('div', { class: 'hint' }); for (const t of list) h.append($('span', { text: t })); return h; }
 function renderForm() {
   const p = posts[cur], right = document.getElementById('right'); right.replaceChildren();
@@ -230,11 +253,12 @@ function renderForm() {
         $('input', { type: 'number', min: '0', value: b.restBetweenRoundsSec, title: 'Rest between rounds (s)', oninput: (e) => (b.restBetweenRoundsSec = Number(e.target.value)) })),
       $('div', { class: 'row head' }, ...['Move', 'Also OK', 'Type', 'Amount', 'Sets', 'Rest s', 'Per side', ''].map((t) => $('div', { text: t }))));
     b.exercises.forEach((e, ei) => {
-      const diffs = { name: [], amount: [], sets: [], rest: [], side: [] };
+      const diffs = { amount: [], sets: [], rest: [], side: [] };
+      const otherNames = new Map(), missing = [];
       for (const o of p.others) {
         const m = matchFor(o.plan, bi, ei, e.name);
-        if (!m) { diffs.name.push(o.name + ': (missing)'); continue; }
-        if (key(m.e.name) !== key(e.name)) diffs.name.push(o.name + ': ' + m.e.name);
+        if (!m) { missing.push(o.name); continue; }
+        if (key(m.e.name) !== key(e.name)) { const n = otherNames.get(m.e.name) || []; n.push(o.name); otherNames.set(m.e.name, n); }
         if (amountOf(m.e) !== amountOf(e)) diffs.amount.push(o.name + ': ' + amountOf(m.e));
         if (m.e.sets !== e.sets) diffs.sets.push(o.name + ': ' + m.e.sets);
         if (Math.abs(m.e.restSec - e.restSec) > 5) diffs.rest.push(o.name + ': ' + m.e.restSec);
@@ -245,9 +269,11 @@ function renderForm() {
         return $('input', { type: 'number', min: '0', value: e[field] ?? '', title: e.mode === 'reps' ? 'Reps' : e.mode === 'time' ? 'Seconds' : 'Metres', oninput: (ev) => { e[field] = ev.target.value === '' ? null : Number(ev.target.value); } });
       };
       const amountCell = $('div', {}, amountInput(), hints(diffs.amount));
+      const alsoOk = $('input', { value: (form.aliases[e.name] || []).join(', '), placeholder: otherNames.size ? 'Click a name below the move' : '', oninput: (ev) => { form.aliases[e.name] = ev.target.value.split(',').map((s) => s.trim()).filter(Boolean); nh.redraw(); } });
+      const nh = nameHints(e, otherNames, missing, () => alsoOk);
       box.append($('div', { class: 'row' },
-        $('div', {}, $('input', { value: e.name, onchange: (ev) => { const old = e.name; e.name = ev.target.value; if (form.aliases[old]) { form.aliases[e.name] = form.aliases[old]; delete form.aliases[old]; } } }), hints(diffs.name)),
-        $('input', { value: (form.aliases[e.name] || []).join(', '), placeholder: 'e.g. ' + (diffs.name[0] ? diffs.name[0].split(': ')[1] : ''), oninput: (ev) => { form.aliases[e.name] = ev.target.value.split(',').map((s) => s.trim()).filter(Boolean); } }),
+        $('div', {}, $('input', { value: e.name, onchange: (ev) => { const old = e.name; e.name = ev.target.value; if (form.aliases[old]) { form.aliases[e.name] = form.aliases[old]; delete form.aliases[old]; } } }), nh),
+        alsoOk,
         sel(['reps', 'time', 'distance'], e.mode, (v) => { e.mode = v; e.reps = v === 'reps' ? e.reps : null; e.durationSec = v === 'time' ? e.durationSec : null; e.distanceM = v === 'distance' ? e.distanceM : null; renderForm(); }),
         amountCell,
         $('div', {}, $('input', { type: 'number', min: '1', value: e.sets, oninput: (ev) => (e.sets = Number(ev.target.value)) }), hints(diffs.sets)),
