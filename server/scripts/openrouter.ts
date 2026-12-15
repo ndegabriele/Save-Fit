@@ -5,6 +5,7 @@
  *
  * Short names pick the newest matching model that takes images, from OpenRouter's model list:
  *   luna          OpenAI GPT-6 Luna
+ *   deepseek      DeepSeek V4.x Flash (the newest one that takes images)
  *   terra / sol   OpenAI's middle / top GPT (newest)
  *   qwen-vl       Alibaba Qwen VL Plus
  *   qwen-vl-flash Alibaba Qwen VL Flash
@@ -21,6 +22,7 @@ const API = 'https://openrouter.ai/api/v1';
 
 const PATTERNS: Record<string, RegExp> = {
   luna: /^openai\/gpt-[\d.]+-luna$|^openai\/gpt-luna/,
+  deepseek: /^deepseek\/deepseek-v[\d.]+-flash/,
   terra: /^openai\/gpt-[\d.]+-terra$/,
   sol: /^openai\/gpt-[\d.]+-sol$/,
   'qwen-vl': /^qwen\/qwen[\d.]*-vl-plus/,
