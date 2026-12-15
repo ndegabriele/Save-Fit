@@ -26,28 +26,59 @@ export interface Score {
 
 type Ex = WorkoutPlan['blocks'][number]['exercises'][number] & { rounds: number };
 
-const flat = (p: WorkoutPlan): Ex[] => p.blocks.flatMap((b) => b.exercises.map((e) => ({ ...e, rounds: b.rounds })));
 const share = (hits: number, n: number) => (n ? hits / n : 1);
 
-export function scorePlan(pred: WorkoutPlan, gold: WorkoutPlan): Score {
+export interface ScoreOptions {
+  /** Other accepted names for a reference move, by the reference name (a hand-checked answer's "also OK"). */
+  aliases?: Record<string, string[]>;
+  /**
+   * Also pair moves whose names differ by their place in the same block, so their numbers are still
+   * compared ("Kettlebell Halo" vs "Kneeling Kettlebell Halo"). Names are scored on name matches only.
+   */
+  byPosition?: boolean;
+}
+
+type Paired = Ex & { block: number; at: number };
+const flatAt = (p: WorkoutPlan): Paired[] => p.blocks.flatMap((b, block) => b.exercises.map((e, at) => ({ ...e, rounds: b.rounds, block, at })));
+
+/** Pairs of (model's move, reference move): same name (or an accepted alias) first, then by place if asked. */
+export function pairMoves(pred: WorkoutPlan, gold: WorkoutPlan, opts: ScoreOptions = {}): { pairs: [Paired, Paired][]; named: number; got: number; want: number } {
+  const want = flatAt(gold);
+  const pool = flatAt(pred).map((e) => ({ e, key: exerciseKey(e.name), used: false }));
+  const aliasKeys = new Map(Object.entries(opts.aliases ?? {}).map(([k, v]) => [exerciseKey(k), new Set(v.map(exerciseKey))]));
+  const pairs: [Paired, Paired][] = [];
+  const open: Paired[] = [];
+  for (const g of want) {
+    const key = exerciseKey(g.name);
+    const ok = (k: string) => k === key || Boolean(aliasKeys.get(key)?.has(k));
+    const hit = pool.find((p) => !p.used && ok(p.key));
+    if (hit) {
+      hit.used = true;
+      pairs.push([hit.e, g]);
+    } else open.push(g);
+  }
+  const named = pairs.length;
+  if (opts.byPosition) {
+    for (const g of open) {
+      const same = pool.filter((p) => !p.used && p.e.block === g.block);
+      const hit = same.find((p) => p.e.at === g.at) ?? same[0];
+      if (hit) {
+        hit.used = true;
+        pairs.push([hit.e, g]);
+      }
+    }
+  }
+  return { pairs, named, got: pool.length, want: want.length };
+}
+
+export function scorePlan(pred: WorkoutPlan, gold: WorkoutPlan, opts: ScoreOptions = {}): Score {
   if (pred.isWorkout !== gold.isWorkout || !gold.isWorkout) {
     const same = pred.isWorkout === gold.isWorkout ? 1 : 0;
     return { isWorkout: !!same, names: same, mode: same, amount: same, sets: same, rest: same, perSide: same, rounds: same, overall: same };
   }
-  const want = flat(gold);
-  const got = flat(pred);
-  const pool = got.map((e) => ({ e, key: exerciseKey(e.name), used: false }));
-  const pairs: [Ex, Ex][] = [];
-  for (const g of want) {
-    const key = exerciseKey(g.name);
-    const hit = pool.find((p) => !p.used && p.key === key);
-    if (hit) {
-      hit.used = true;
-      pairs.push([hit.e, g]);
-    }
-  }
-  const recall = share(pairs.length, want.length);
-  const precision = share(pairs.length, got.length);
+  const { pairs, named, got, want } = pairMoves(pred, gold, opts);
+  const recall = share(named, want);
+  const precision = share(named, got);
   const names = recall + precision ? (2 * recall * precision) / (recall + precision) : 0;
 
   const count = (ok: (p: Ex, g: Ex) => boolean) => (pairs.length ? pairs.filter(([p, g]) => ok(p, g)).length / pairs.length : 0);

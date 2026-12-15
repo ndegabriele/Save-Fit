@@ -106,3 +106,16 @@ test('recordExample saves workouts only, and loadExamples reads them back', asyn
   const file = await readFile(path.join(dir, 'dataset', `${all[0].id}.json`), 'utf8');
   assert.ok(!file.includes('base64'));
 });
+
+test('scorePlan byPosition compares numbers of renamed moves, and aliases count as the same name', () => {
+  const gold = expandPlan(mini, { uploader: null, handle: null });
+  const renamed = structuredClone(mini);
+  renamed.blocks[0].exercises[1].name = 'Jumping Jack';
+  const pred = expandPlan(renamed, { uploader: null, handle: null });
+  const strict = scorePlan(pred, gold);
+  const loose = scorePlan(pred, gold, { byPosition: true });
+  assert.equal(loose.names, strict.names, 'names are scored on name matches only');
+  assert.equal(loose.amount, 1, 'the renamed move is paired by place and its numbers match');
+  const goldName = mini.blocks[0].exercises[1].name;
+  assert.equal(scorePlan(pred, gold, { aliases: { [goldName]: ['Jumping Jack'] } }).names, 1);
+});
