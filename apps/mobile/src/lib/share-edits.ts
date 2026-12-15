@@ -21,6 +21,9 @@ export function correctionOf(w: Workout): Record<string, unknown> | null {
       kind: b.kind,
       rounds: b.rounds,
       restBetweenRoundsSec: b.restBetweenRoundsSec,
+      format: b.format ?? null,
+      timeCapSec: b.timeCapSec ?? null,
+      everySec: b.everySec ?? null,
       exercises: b.exercises.map((e) => ({
         name: e.name,
         mode: e.mode,

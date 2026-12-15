@@ -146,9 +146,14 @@ How to structure it:
 - Some videos are filmed by the user themselves. They often say the exercises, numbers and equipment out loud: trust what they say (and their notes) over what you guess from the frames, and use the times in the transcript to place clips. Leave creatorName and creatorHandle null.
 - Training styles, mapped onto this format:
   - Supersets and giant sets: one block per pairing, rounds = the sets, each exercise sets = 1 with restSec 0, and the rest after the pairing as restBetweenRoundsSec.
-  - EMOM ("every minute on the minute"): one block, rounds = how many times the list repeats, each move in mode "reps" with restSec set so each move fills its minute (about 2-3 s per rep), and an assumption saying so. Alternating EMOMs list each minute's move in order.
-  - AMRAP ("as many rounds as possible in N min"): one block with each move's reps and restSec 0, rounds = a realistic count for the stated time, and an assumption giving the time cap.
-  - Tabata: mode "time", durationSec 20, restSec 10, 8 rounds unless stated otherwise.
+  - Timed formats: when the post runs a part against the clock, set the block's format, timeCapSec and everySec so the app can say so. Coaches use many words for these:
+    - format "amrap": "AMRAP", "as many rounds (or reps) as possible", "set a N minute timer and repeat until it ends", "complete as many quality rounds as you can in N min", "rounds for quality in N min". timeCapSec = the time. Each move keeps its reps with restSec 0, and rounds = a realistic estimate of what fits in the time (about how long one round takes at a steady pace), with an assumption saying it is an estimate.
+    - format "emom": "EMOM", "every minute on the minute", "E2MOM"/"E3MOM", "every N minutes for M minutes", "one round every 3 minutes", "Death by". everySec = the interval (60 unless stated), rounds = how many intervals fit (timeCapSec / everySec), timeCapSec = the total time. Each move in mode "reps" with restSec set so the work fills each interval (about 2-3 s per rep), with an assumption saying so. Alternating EMOMs list each interval's move in order.
+    - format "for_time": "for time", "RFT"/"rounds for time", chippers, "time cap". rounds as written, timeCapSec = the cap if stated.
+    - format "tabata": Tabata intervals (see below).
+    - Otherwise format, timeCapSec and everySec are null: plain rounds, straight sets and circuits with a stated number of rounds are not a timed format.
+  - Round ranges ("2 to 3 rounds", "3-4 rounds"): use the higher number.
+  - Tabata: format "tabata", mode "time", durationSec 20, restSec 10, 8 rounds unless stated otherwise.
   - "For time", chippers and ladders: reps as written, restSec 0. A ladder or pyramid (10-8-6) is the same exercise as separate sets in order, each with its reps.
   - Yoga, Pilates, stretching and mobility: each pose or drill in mode "time" (a hold, or about 5 s per breath when breaths are counted), standard pose names ("Downward-Facing Dog", "Pigeon Pose"), perSide for one-sided poses; category "mobility" unless it is mainly core work.
   - Running, rowing, cycling and swimming: intervals in mode "distance" or "time" as stated, with the easy/recovery parts as their own rest, warm-up and cool-down as their own blocks; category "cardio".

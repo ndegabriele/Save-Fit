@@ -142,6 +142,9 @@ export const CorrectionBody = z.object({
         kind: z.enum(['warmup', 'main', 'circuit', 'finisher', 'cooldown']),
         rounds: num(100),
         restBetweenRoundsSec: num(3600),
+        format: z.enum(['amrap', 'emom', 'for_time', 'tabata']).nullish(),
+        timeCapSec: num(4 * 3600).nullish(),
+        everySec: num(3600).nullish(),
         exercises: z
           .array(
             z.object({

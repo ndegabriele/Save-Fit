@@ -92,11 +92,24 @@ export function scorePlan(pred: WorkoutPlan, gold: WorkoutPlan, opts: ScoreOptio
 
   const n = Math.max(pred.blocks.length, gold.blocks.length);
   let same = 0;
-  for (let i = 0; i < Math.min(pred.blocks.length, gold.blocks.length); i++) if (pred.blocks.at(i)?.rounds === gold.blocks.at(i)?.rounds) same++;
+  for (let i = 0; i < Math.min(pred.blocks.length, gold.blocks.length); i++) if (sameRounds(pred.blocks[i]!, gold.blocks[i]!)) same++;
   const rounds = share(same, n);
 
   const parts = [names, mode, amount, sets, rest, perSide, rounds];
   return { isWorkout: true, names, mode, amount, sets, rest, perSide, rounds, overall: parts.reduce((a, b) => a + b, 0) / parts.length };
+}
+
+/**
+ * A block's rounds match. An answer saved before timed formats existed (no format key) compares rounds only.
+ * Otherwise the format must match too, and an AMRAP is judged by its time cap, not by the estimated rounds.
+ */
+function sameRounds(p: WorkoutPlan['blocks'][number], g: WorkoutPlan['blocks'][number]): boolean {
+  if (g.format === undefined) return p.rounds === g.rounds;
+  if ((p.format ?? null) !== (g.format ?? null)) return false;
+  const capOk = !g.timeCapSec || Math.abs((p.timeCapSec ?? 0) - g.timeCapSec) <= g.timeCapSec * 0.1;
+  if (g.format === 'amrap') return capOk;
+  if (g.format === 'emom') return capOk && (p.everySec ?? 60) === (g.everySec ?? 60);
+  return p.rounds === g.rounds && capOk;
 }
 
 export const SCORE_FIELDS = ['names', 'mode', 'amount', 'sets', 'rest', 'perSide', 'rounds', 'overall'] as const;

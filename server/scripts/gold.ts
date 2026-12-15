@@ -164,7 +164,7 @@ pre { white-space:pre-wrap; color:var(--dim); font:12px/1.4 ui-monospace, monosp
 .top { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
 .top a { color:var(--dim); }
 .top select { width:auto; }
-.blabels { display:grid; grid-template-columns: 2fr 1fr 80px 110px; gap:8px; color:var(--dim); font-size:12px; margin-bottom:4px; }
+.blabels { display:grid; grid-template-columns: 2fr 1fr 80px 110px 100px 80px 80px; gap:8px; color:var(--dim); font-size:12px; margin-bottom:4px; }
 .block { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
 .row { display:grid; grid-template-columns: 2.6fr 1.6fr 88px 84px 60px 64px 60px 28px; gap:6px; align-items:start; margin:6px 0; }
 .head { color:var(--dim); font-size:12px; }
@@ -174,7 +174,7 @@ input[type=checkbox] { width:auto; margin-top:8px; }
 .hint span { font-size:11px; color:var(--warn); border:1px solid #4a3a1e; border-radius:4px; padding:0 4px; }
 .hint button.name { font:11px system-ui; color:var(--warn); background:none; border:1px solid #4a3a1e; border-radius:4px; padding:0 4px; cursor:pointer; }
 .hint button.name.ok { color:#0b0d0c; background:var(--lime); border-color:var(--lime); }
-.bhead { display:grid; grid-template-columns: 2fr 1fr 80px 110px; gap:8px; align-items:start; }
+.bhead { display:grid; grid-template-columns: 2fr 1fr 80px 110px 100px 80px 80px; gap:8px; align-items:start; }
 .actions { position:fixed; bottom:0; right:0; left:240px; padding:12px 20px; background:linear-gradient(transparent, var(--bg) 30%); display:flex; gap:10px; justify-content:flex-end; align-items:center; }
 .primary { background:var(--lime); color:#0b0d0c; border:0; border-radius:10px; padding:10px 18px; font:600 14px system-ui; cursor:pointer; }
 .msg { color:var(--dim); }
@@ -244,13 +244,18 @@ function renderForm() {
   form.blocks.forEach((b, bi) => {
     const roundsHint = p.others.map((o) => o.plan.blocks[bi] && o.plan.blocks[bi].rounds !== b.rounds ? o.name + ': ' + o.plan.blocks[bi].rounds : null).filter(Boolean);
     if (p.others.some((o) => o.plan.blocks.length !== form.blocks.length) && bi === 0) roundsHint.push(...p.others.filter((o) => o.plan.blocks.length !== form.blocks.length).map((o) => o.name + ': ' + o.plan.blocks.length + ' blocks'));
+    const fmtOf = (x) => (x.format ? x.format + (x.timeCapSec ? ' ' + Math.round(x.timeCapSec / 60) + ' min' : '') : 'none');
+    const formatHint = p.others.map((o) => o.plan.blocks[bi] && fmtOf(o.plan.blocks[bi]) !== fmtOf(b) && o.plan.blocks[bi].format !== undefined ? o.name + ': ' + fmtOf(o.plan.blocks[bi]) : null).filter(Boolean);
     const box = $('div', { class: 'block' },
-      $('div', { class: 'blabels' }, ...['Block', 'Kind', 'Rounds', 'Rest after round s'].map((t) => $('div', { text: t }))),
+      $('div', { class: 'blabels' }, ...['Block', 'Kind', 'Rounds', 'Rest after round s', 'Timed format', 'Time min', 'EMOM every s'].map((t) => $('div', { text: t }))),
       $('div', { class: 'bhead' },
         $('input', { value: b.title, oninput: (e) => (b.title = e.target.value) }),
         sel(['warmup', 'main', 'circuit', 'finisher', 'cooldown'], b.kind, (v) => (b.kind = v)),
         $('div', {}, $('input', { type: 'number', min: '1', value: b.rounds, title: 'Rounds', oninput: (e) => (b.rounds = Number(e.target.value)) }), hints(roundsHint)),
-        $('input', { type: 'number', min: '0', value: b.restBetweenRoundsSec, title: 'Rest between rounds (s)', oninput: (e) => (b.restBetweenRoundsSec = Number(e.target.value)) })),
+        $('input', { type: 'number', min: '0', value: b.restBetweenRoundsSec, title: 'Rest between rounds (s)', oninput: (e) => (b.restBetweenRoundsSec = Number(e.target.value)) }),
+        $('div', {}, sel(['none', 'amrap', 'emom', 'for_time', 'tabata'], b.format || 'none', (v) => (b.format = v === 'none' ? null : v)), hints(formatHint)),
+        $('input', { type: 'number', min: '0', value: b.timeCapSec ? Math.round(b.timeCapSec / 60) : '', title: 'AMRAP/EMOM length or For time cap, in minutes', oninput: (e) => (b.timeCapSec = e.target.value ? Number(e.target.value) * 60 : null) }),
+        $('input', { type: 'number', min: '0', value: b.everySec ?? '', title: 'EMOM: a new round every N seconds', oninput: (e) => (b.everySec = e.target.value ? Number(e.target.value) : null) })),
       $('div', { class: 'row head' }, ...['Move', 'Also OK', 'Type', 'Amount', 'Sets', 'Rest s', 'Per side', ''].map((t) => $('div', { text: t }))));
     b.exercises.forEach((e, ei) => {
       const diffs = { amount: [], sets: [], rest: [], side: [] };
@@ -291,7 +296,7 @@ function renderForm() {
 function sel(options, value, onchange) { return $('select', { onchange: (e) => onchange(e.target.value) }, ...options.map((o) => { const op = $('option', { value: o, text: o }); op.selected = o === value; return op; })); }
 document.getElementById('save').addEventListener('click', async () => {
   const p = posts[cur], msg = document.getElementById('msg');
-  const blocks = form.blocks.map((b) => ({ title: b.title, kind: b.kind, rounds: b.rounds, restBetweenRoundsSec: b.restBetweenRoundsSec, exercises: b.exercises.map((e) => ({ name: e.name.trim(), mode: e.mode, durationSec: e.durationSec ?? null, reps: e.reps ?? null, distanceM: e.distanceM ?? null, sets: e.sets, restSec: e.restSec, perSide: e.perSide, equipment: e.equipment || [], clipStartSec: e.clipStartSec ?? null, clipEndSec: e.clipEndSec ?? null })) }));
+  const blocks = form.blocks.map((b) => ({ title: b.title, kind: b.kind, rounds: b.rounds, restBetweenRoundsSec: b.restBetweenRoundsSec, format: b.format || null, timeCapSec: b.format && b.format !== 'tabata' ? b.timeCapSec || null : null, everySec: b.format === 'emom' ? b.everySec || 60 : null, exercises: b.exercises.map((e) => ({ name: e.name.trim(), mode: e.mode, durationSec: e.durationSec ?? null, reps: e.reps ?? null, distanceM: e.distanceM ?? null, sets: e.sets, restSec: e.restSec, perSide: e.perSide, equipment: e.equipment || [], clipStartSec: e.clipStartSec ?? null, clipEndSec: e.clipEndSec ?? null })) }));
   const names = new Set(blocks.flatMap((b) => b.exercises.map((e) => e.name)));
   const aliases = Object.fromEntries(Object.entries(form.aliases).filter(([k, v]) => names.has(k) && v.length));
   const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, category: form.category, difficulty: form.difficulty, equipment: form.equipment, blocks, aliases }) });

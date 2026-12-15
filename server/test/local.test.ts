@@ -119,3 +119,19 @@ test('scorePlan byPosition compares numbers of renamed moves, and aliases count 
   const goldName = mini.blocks[0].exercises[1].name;
   assert.equal(scorePlan(pred, gold, { aliases: { [goldName]: ['Jumping Jack'] } }).names, 1);
 });
+
+test('an AMRAP is judged by its format and time cap, not by the estimated rounds', () => {
+  const gold = expandPlan(mini, { uploader: null, handle: null });
+  Object.assign(gold.blocks[0], { format: 'amrap', timeCapSec: 1200, everySec: null, rounds: 1 });
+  const guess = structuredClone(gold);
+  guess.blocks[0].rounds = 8;
+  assert.equal(scorePlan(guess, gold).rounds, 1);
+  guess.blocks[0].timeCapSec = 1800;
+  assert.equal(scorePlan(guess, gold).rounds, 0);
+  const plain = structuredClone(gold);
+  plain.blocks[0].format = null;
+  assert.equal(scorePlan(plain, gold).rounds, 0);
+  // Answers saved before formats existed still compare rounds only.
+  const legacy = expandPlan(mini, { uploader: null, handle: null });
+  assert.equal(scorePlan({ ...legacy, blocks: [{ ...legacy.blocks[0], format: 'amrap' }] }, legacy).rounds, 1);
+});

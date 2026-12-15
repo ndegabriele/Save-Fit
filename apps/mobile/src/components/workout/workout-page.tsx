@@ -21,7 +21,7 @@ import { FavoriteButton } from '@/components/workout/favorite-button';
 import { WorkoutHistory } from '@/components/workout/history';
 import { StreamNotice } from '@/components/workout/stream-resolver';
 import { Thumb, workoutThumbnail } from '@/components/workout/thumb';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, shortDuration } from '@/lib/format';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, plural, roundsLabel, shortDuration } from '@/lib/format';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG } from '@/lib/theme';
 import type { Block, Workout } from '@/lib/types';
@@ -232,12 +232,11 @@ function BlockHeader({ block, showSource }: { block: Block; showSource: boolean 
         <AppText variant="title">{block.title}</AppText>
         {showSource && block.source?.creator ? <PartSource source={block.source} /> : null}
       </View>
-      {block.rounds > 1 ? (
+      {roundsLabel(block) ? (
         <View className="flex-row items-center gap-2 rounded-full bg-foreground px-3 py-2">
-          <Icon icon={Repeat} size={16} color="background" />
+          <Icon icon={block.format ? Timer : Repeat} size={16} color="background" />
           <AppText variant="label" className="text-[12px] leading-[16px] text-background">
-            {plural(block.rounds, 'round')}
-            {block.restBetweenRoundsSec ? ` · ${shortDuration(block.restBetweenRoundsSec)} rest` : ''}
+            {roundsLabel(block)}
           </AppText>
         </View>
       ) : null}

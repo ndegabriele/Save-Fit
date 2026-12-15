@@ -1,4 +1,4 @@
-import type { Block, BlockKind, Category, Creator, Difficulty, Exercise, SourceItem, Workout } from './types';
+import type { Block, BlockFormat, BlockKind, Category, Creator, Difficulty, Exercise, SourceItem, Workout } from './types';
 
 /**
  * Every imported workout has the same shape, so every workout page looks the same.
@@ -20,6 +20,16 @@ export type WorkoutDraft = Partial<Omit<Workout, 'blocks'>> & {
 const CATS: Category[] = ['strength', 'hiit', 'cardio', 'mobility', 'core', 'mixed'];
 const DIFFS: Difficulty[] = ['beginner', 'intermediate', 'advanced'];
 const KINDS: BlockKind[] = ['warmup', 'main', 'circuit', 'finisher', 'cooldown'];
+const FORMATS: BlockFormat[] = ['amrap', 'emom', 'for_time', 'tabata'];
+
+/** A part's timed format, its time cap and EMOM interval, only when they make sense together. */
+export function normalizeFormat(b: { format?: unknown; timeCapSec?: unknown; everySec?: unknown }): Pick<Block, 'format' | 'timeCapSec' | 'everySec'> {
+  const format = FORMATS.includes(b.format as BlockFormat) ? (b.format as BlockFormat) : null;
+  if (!format) return { format: null, timeCapSec: null, everySec: null };
+  const cap = typeof b.timeCapSec === 'number' && b.timeCapSec > 0 ? int(b.timeCapSec, 0, 30, 4 * 3600) : null;
+  const every = format === 'emom' ? int(b.everySec, 60, 15, 1800) : null;
+  return { format, timeCapSec: format === 'tabata' ? null : cap, everySec: every };
+}
 
 const int = (v: unknown, fallback: number, min = 0, max = 10_000) => {
   const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
@@ -115,6 +125,7 @@ export function normalizeDraft(
       kind: KINDS.includes(b.kind as BlockKind) ? (b.kind as BlockKind) : 'main',
       rounds: int(b.rounds, 1, 1, 20),
       restBetweenRoundsSec: int(b.restBetweenRoundsSec, 0, 0, 900),
+      ...normalizeFormat(b),
       exercises: mergeSides((b.exercises ?? []).map((e) => normalizeExercise(e, newId))),
       source: b.source ?? null,
     }))

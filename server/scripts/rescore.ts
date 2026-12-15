@@ -28,7 +28,8 @@ const aliases = await loadAliases(dataDir);
 
 type Result = { plan?: WorkoutPlan; cost?: number; seconds?: number };
 /** A workout's blocks in short: "main x3 (4 moves) + finisher x1 (2 moves)". */
-const shape = (p: WorkoutPlan) => p.blocks.map((b) => `${b.kind} x${b.rounds} (${b.exercises.length} move${b.exercises.length === 1 ? '' : 's'})`).join(' + ');
+const fmt = (b: WorkoutPlan['blocks'][number]) => (b.format ? ` ${b.format.toUpperCase()}${b.timeCapSec ? ` ${Math.round(b.timeCapSec / 60)} min` : ''}${b.format === 'emom' && b.everySec && b.everySec !== 60 ? ` every ${b.everySec}s` : ''}` : '');
+const shape = (p: WorkoutPlan) => p.blocks.map((b) => `${b.kind}${fmt(b)} x${b.rounds} (${b.exercises.length} move${b.exercises.length === 1 ? '' : 's'})`).join(' + ');
 const shapesByPost = new Map<string, Map<string, string[]>>();
 const dir = path.join(dataDir, 'eval');
 const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => /^model-test-.*\.json$/.test(f)).sort();
