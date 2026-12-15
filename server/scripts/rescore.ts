@@ -3,6 +3,7 @@
  * (npm run gold). Free and instant: no model is asked again.
  *
  *   npm run rescore
+ *   npm run rescore -- --rounds   # also, post by post: your blocks and rounds next to every model's
  *
  * Every run of a setting counts, so a setting tried several times shows its average and how much it
  * moved from run to run. Sonnet's "today" answers count as sonnet:medium.
@@ -15,7 +16,7 @@ import type { WorkoutPlan } from '../src/schema.ts';
 import { averageScores, scorePlan, type Score } from '../src/score.ts';
 import { loadAliases } from './test-posts.ts';
 
-const { values } = parseArgs({ options: { data: { type: 'string', default: process.env.DATA_DIR || './data' } } });
+const { values } = parseArgs({ options: { data: { type: 'string', default: process.env.DATA_DIR || './data' }, rounds: { type: 'boolean', default: false } } });
 const dataDir = path.resolve(values.data!);
 
 const gold = new Map((await loadExamples(dataDir, { corrections: true })).filter((e) => e.corrected).map((e) => [e.id, e]));
@@ -26,6 +27,9 @@ if (!gold.size) {
 const aliases = await loadAliases(dataDir);
 
 type Result = { plan?: WorkoutPlan; cost?: number; seconds?: number };
+/** A workout's blocks in short: "main x3 (4 moves) + finisher x1 (2 moves)". */
+const shape = (p: WorkoutPlan) => p.blocks.map((b) => `${b.kind} x${b.rounds} (${b.exercises.length} move${b.exercises.length === 1 ? '' : 's'})`).join(' + ');
+const shapesByPost = new Map<string, Map<string, string[]>>();
 const dir = path.join(dataDir, 'eval');
 const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => /^model-test-.*\.json$/.test(f)).sort();
 const per = new Map<string, { scores: Score[]; byRun: Map<string, number[]>; cost: number[]; seconds: number[]; posts: Set<string> }>();
@@ -50,6 +54,10 @@ for (const f of files) {
       if (typeof r.seconds === 'number') p.seconds.push(r.seconds);
       p.posts.add(row.id);
       per.set(name, p);
+      const shapes = shapesByPost.get(row.id) ?? new Map<string, string[]>();
+      const sh = shape(r.plan);
+      shapes.set(sh, [...(shapes.get(sh) ?? []), name]);
+      shapesByPost.set(row.id, shapes);
     }
   }
 }
@@ -64,3 +72,40 @@ for (const { name, p, a } of lines) {
   console.log(`${name.padEnd(22)} overall ${pct(a.overall)}, names ${pct(a.names)}, amounts ${pct(a.amount)}, sets ${pct(a.sets)}, rounds ${pct(a.rounds)}, per side ${pct(a.perSide)}, $${avg(p.cost).toFixed(4)} per import, ${avg(p.seconds).toFixed(0)} s  (${p.scores.length} answers on ${p.posts.size} posts, ${runs.length} run${runs.length === 1 ? '' : 's'}${spread})`);
 }
 console.log('\nNames count as right when they match your answer or one of your "also OK" names. Moves with other names still have their numbers checked against the move in the same place.');
+
+if (values.rounds) {
+  const HINT = /\b(rounds?|rds|sets?|x ?\d+|\d+ ?x|emom|amrap|tabata|every minute|minutes?|mins?|times|repeat|circuit|superset)\b/i;
+  const tally = (names: string[]) => [...names.reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map<string, number>())].map(([n, k]) => (k > 1 ? `${n} x${k}` : n)).join(', ');
+  let sameBlocks = 0;
+  let otherBlocks = 0;
+  let total = 0;
+  console.log('\n=== Rounds, post by post (your answer first, then each different answer and who gave it) ===');
+  for (const ex of gold.values()) {
+    const shapes = shapesByPost.get(ex.id);
+    if (!shapes) continue;
+    console.log(`\n${ex.input.match(/^Creator: (.+)$/m)?.[1] ?? '?'}  ${ex.sourceUrl ?? ''}`);
+    let section = 'post';
+    const hints: string[] = [];
+    for (const line of ex.input.split('\n')) {
+      if (/^Caption:/.test(line)) section = 'caption';
+      else if (/^On-screen text/.test(line)) section = 'on screen';
+      else if (/^(Spoken|What the user says)/.test(line)) section = 'speech';
+      else if (/^Text on the post's photos/.test(line)) section = 'photo text';
+      else if (HINT.test(line) && !/^(Scene cuts|Video length|Link|Platform)/.test(line)) hints.push(`  [${section}] ${line.trim().slice(0, 110)}`);
+    }
+    console.log(hints.length ? hints.slice(0, 8).join('\n') : '  (no text about rounds, sets or time in the caption, speech or on-screen text)');
+    const mine = shape(ex.label);
+    console.log(`  YOURS     ${mine}`);
+    for (const [sh, names] of [...shapes].sort((a, b) => b[1].length - a[1].length)) {
+      const ok = sh === mine;
+      console.log(`  ${ok ? 'same     ' : 'DIFFERENT'} ${sh}  <- ${tally(names)}`);
+      if (!ok) {
+        total += names.length;
+        const p = sh.split(' + ').length;
+        if (p === ex.label.blocks.length) sameBlocks += names.length;
+        else otherBlocks += names.length;
+      }
+    }
+  }
+  console.log(`\nOf ${total} answers that differ from yours: ${sameBlocks} have the same blocks with other rounds or moves, ${otherBlocks} split the workout into a different number of blocks.`);
+}
