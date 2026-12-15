@@ -43,7 +43,7 @@ for (const f of files) {
       if (!r?.plan?.blocks) continue;
       const name = raw === 'today' ? 'sonnet:medium' : raw;
       const s = scorePlan(r.plan, ex.label, { aliases: aliases[ex.sourceUrl ?? ''] ?? {}, byPosition: true });
-      const p = per.get(name) ?? { scores: [], byRun: new Map(), cost: [], seconds: [], posts: new Set() };
+      const p = per.get(name) ?? { scores: [] as Score[], byRun: new Map<string, number[]>(), cost: [] as number[], seconds: [] as number[], posts: new Set<string>() };
       p.scores.push(s);
       p.byRun.set(f, [...(p.byRun.get(f) ?? []), s.overall]);
       if (typeof r.cost === 'number') p.cost.push(r.cost);

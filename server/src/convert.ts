@@ -73,7 +73,7 @@ export const hasServerFallback = (model: string) => !/haiku/.test(model);
 
 /** List prices in $ per million tokens (input, output, cache read), for the per-import cost line in the log. */
 const PRICES: Record<string, [number, number, number]> = {
-  'claude-opus-5-5': [4, 20, 0.4],
+  'claude-opus-5-5': [4, 20, 0.2],
   'claude-sonnet-5-5': [2, 10, 0.1],
   'claude-sonnet-5': [2, 10, 0.2],
   'claude-haiku-5-5': [0.1, 0.5, 0.01],
