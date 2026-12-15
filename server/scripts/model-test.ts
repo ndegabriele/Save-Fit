@@ -60,6 +60,9 @@ const parseConfig = (s: string): Config => {
   const [m = 'sonnet', e = 'medium', n = '24', f = ''] = s.trim().split(':');
   if (!['low', 'medium', 'high'].includes(e)) throw new Error(`effort must be low, medium or high: ${s}`);
   const flags = f.split('+');
+  const other = (MODELS[m] ?? m).startsWith('gemini') || isOpenRouter(MODELS[m] ?? m);
+  if (other && flags.includes('x2')) throw new Error(`x2 only works with Claude models: ${s}`);
+  if (!other && flags.includes('tune')) throw new Error(`tune only works with Gemini and OpenRouter models: ${s}`);
   return { name: s.trim(), model: MODELS[m] ?? m, effort: e as Effort, stills: Number(n) || 24, examples: flags.includes('ex'), check: flags.includes('x2'), tune: flags.includes('tune') };
 };
 const TODAY = parseConfig('sonnet:medium');
