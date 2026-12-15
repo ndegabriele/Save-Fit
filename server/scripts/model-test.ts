@@ -14,6 +14,7 @@
  * is how many stills it sees at most (default 24; the phone sends up to 40). flags, joined with +:
  *   ex  worked examples from your other saved posts in the instructions (see fewShotText)
  *   x2  ask twice; if the two answers differ, ask Sonnet instead (see plansAgree)
+ *   tune  extra rules for smaller models, aimed at the mistakes they made in earlier runs (TUNE below)
  * Google's models (GEMINI_API_KEY in .env, see scripts/gemini.ts): "gemini" is Gemini Flash, "gemini-lite"
  * the newest Flash-Lite, or a full id such as gemini-3.8-flash. effort sets their thinking level.
  * Other companies' models through OpenRouter (OPENROUTER_API_KEY, see scripts/openrouter.ts): luna, qwen-vl,
@@ -54,12 +55,12 @@ const limit = Number(values.limit) || 15;
 
 const MODELS: Record<string, string> = { sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', opus: 'claude-opus-5-5' };
 type Effort = 'low' | 'medium' | 'high';
-interface Config { name: string; model: string; effort: Effort; stills: number; examples: boolean; check: boolean }
+interface Config { name: string; model: string; effort: Effort; stills: number; examples: boolean; check: boolean; tune: boolean }
 const parseConfig = (s: string): Config => {
   const [m = 'sonnet', e = 'medium', n = '24', f = ''] = s.trim().split(':');
   if (!['low', 'medium', 'high'].includes(e)) throw new Error(`effort must be low, medium or high: ${s}`);
   const flags = f.split('+');
-  return { name: s.trim(), model: MODELS[m] ?? m, effort: e as Effort, stills: Number(n) || 24, examples: flags.includes('ex'), check: flags.includes('x2') };
+  return { name: s.trim(), model: MODELS[m] ?? m, effort: e as Effort, stills: Number(n) || 24, examples: flags.includes('ex'), check: flags.includes('x2'), tune: flags.includes('tune') };
 };
 const TODAY = parseConfig('sonnet:medium');
 const configs = values.configs!.split(',').filter(Boolean).map(parseConfig);
@@ -96,6 +97,18 @@ const cutsFrom = (input: string): number[] => {
 };
 const creatorOf = (input: string) => input.match(/^Creator: (.+)$/m)?.[1]?.trim() ?? '?';
 
+/**
+ * Extra rules for smaller models (the "tune" flag), written from Luna's, Terra's and Haiku's misses on
+ * the 15 test reels: short names that drop the position, and wrong round or rep counts.
+ */
+const TUNE = `
+
+Extra care (read before answering):
+- Names: keep every word that says how the move is done: position (Kneeling, Half-Kneeling, Standing, Seated, Lying), arms or sides (Single-Arm, Two-Handed, Alternating, Double), and grip or stance (Close-Grip, Sumo). "Kneeling Kettlebell Halo" is a different move from "Kettlebell Halo". Use the most common English name for the move, equipment first after those words.
+- Rounds: before answering, look for a round or set count in the caption and in every frame: on-screen text like "3 rounds", "x3", "3 sets", "Round 2/4", a timer or counter. If the same list of moves is shown more than once, count how many times. Only use 1 round when nothing says otherwise.
+- Reps and times: take each number from the caption or on-screen text for that move. Don't round, guess or reuse another move's number. If a move shows "10/side" or "each side", keep 10 and mark it per side.
+- Check before answering: every number in your answer should come from the post. Fix any that don't.`;
+
 const geminiIds: Record<string, string> = {};
 const routerIds: Record<string, string> = {};
 
@@ -111,13 +124,13 @@ async function ask(client: Anthropic, ex: Example, frames: { file: string; t: nu
   const label = `${c.name} ${(ex.sourceUrl ?? '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)} (${frames.length} stills)`;
   if (c.model.startsWith('gemini')) {
     const model = (geminiIds[c.model] ??= await resolveGemini(c.model));
-    const g = await askGemini(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : ''), content);
+    const g = await askGemini(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : '') + (c.tune ? TUNE : ''), content);
     console.log(`[cost] ${label}: ${model}, ${g.input.toLocaleString('en-US')} in + ${g.output.toLocaleString('en-US')} out tokens ${g.priced ? `≈ $${g.cost.toFixed(4)}` : '(no price for this model)'}`);
     return { plan: refineClips(g.plan, { ...clipMedia, frames }) as WorkoutPlan, cost: g.cost, escalated: false, outputTokens: g.output, seconds: (Date.now() - started) / 1000 };
   }
   if (isOpenRouter(c.model)) {
     const model = (routerIds[c.model] ??= await resolveOpenRouter(c.model));
-    const g = await askOpenRouter(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : ''), content);
+    const g = await askOpenRouter(model, c.effort, SYSTEM_PROMPT + (c.examples ? fewShotText(fewShot) : '') + (c.tune ? TUNE : ''), content);
     console.log(`[cost] ${label}: ${model}, ${g.input.toLocaleString('en-US')} in + ${g.output.toLocaleString('en-US')} out tokens ≈ $${g.cost.toFixed(4)}`);
     return { plan: refineClips(g.plan, { ...clipMedia, frames }) as WorkoutPlan, cost: g.cost, escalated: false, outputTokens: g.output, seconds: (Date.now() - started) / 1000 };
   }
