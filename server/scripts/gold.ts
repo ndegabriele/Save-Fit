@@ -65,9 +65,11 @@ async function otherAnswers(): Promise<Map<string, Map<string, WorkoutPlan>>> {
 async function listPosts() {
   const others = await otherAnswers();
   const aliases = await loadAliases(dataDir);
-  return posts.map(({ ex, job }) => ({
+  return posts.map(({ ex, job, video, frames }) => ({
     id: ex.id,
     job,
+    hasVideo: Boolean(video),
+    stills: frames.map((f) => f.t),
     url: ex.sourceUrl,
     coach: creatorOf(ex.input),
     text: ex.input,
@@ -125,8 +127,15 @@ const server = http.createServer(async (req, res) => {
     } else if (req.method === 'GET' && url.pathname.startsWith('/video/')) {
       const job = url.pathname.slice(7);
       const post = posts.find((p) => p.job === job);
-      if (!post || !existsSync(post.video)) return json(res, 404, { error: 'No video' });
+      if (!post?.video || !existsSync(post.video)) return json(res, 404, { error: 'No video' });
       sendVideo(req, res, post.video);
+    } else if (req.method === 'GET' && url.pathname.startsWith('/still/')) {
+      // A live-server post has no video here: its kept stills, by index.
+      const [job, n] = url.pathname.slice(7).split('/');
+      const f = posts.find((p) => p.job === job)?.frames[Number(n)];
+      if (!f || !existsSync(f.file)) return json(res, 404, { error: 'No still' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      createReadStream(f.file).pipe(res);
     } else if (req.method === 'POST' && url.pathname === '/api/save') {
       let raw = '';
       for await (const chunk of req) raw += chunk;
@@ -157,6 +166,8 @@ nav .dot.done { background:var(--lime); border-color:var(--lime); }
 main { display:grid; grid-template-columns: minmax(280px, 380px) 1fr; gap:20px; padding:20px; overflow:hidden; }
 .left { overflow:auto; }
 video { width:100%; max-height:62vh; background:#000; border-radius:12px; }
+.stills { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; max-height:62vh; overflow:auto; }
+.stills figure { margin:0; } .stills img { width:100%; border-radius:6px; display:block; } .stills figcaption { font-size:11px; color:var(--dim); }
 .speeds button, .small { background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:6px; padding:3px 8px; cursor:pointer; font:inherit; font-size:12px; }
 .speeds { display:flex; gap:6px; margin:8px 0; }
 pre { white-space:pre-wrap; color:var(--dim); font:12px/1.4 ui-monospace, monospace; background:var(--card); padding:10px; border-radius:8px; }
@@ -203,8 +214,15 @@ function open(i) {
   form = { category: p.label.category, difficulty: p.label.difficulty, equipment: p.label.equipment, blocks: structuredClone(p.label.blocks), aliases: structuredClone(p.aliases || {}) };
   renderList();
   const left = document.getElementById('left'); left.replaceChildren();
-  const v = $('video', { src: '/video/' + p.job, controls: '', playsinline: '' });
-  left.append(v, $('div', { class: 'speeds' }, ...[0.5, 0.75, 1, 1.5].map((r) => $('button', { text: r + 'x', onclick: () => { v.playbackRate = r; } }))), $('pre', { text: p.text }));
+  if (p.hasVideo) {
+    const v = $('video', { src: '/video/' + p.job, controls: '', playsinline: '' });
+    left.append(v, $('div', { class: 'speeds' }, ...[0.5, 0.75, 1, 1.5].map((r) => $('button', { text: r + 'x', onclick: () => { v.playbackRate = r; } }))));
+  } else {
+    // From the live server: only the stills the AI saw. Open the post for the video itself.
+    left.append($('div', { class: 'legend' }, 'No video on this Mac for this post: these are the stills the AI saw. Use "Open post" to watch it.'),
+      $('div', { class: 'stills' }, ...p.stills.map((t, i) => $('figure', {}, $('img', { src: '/still/' + p.job + '/' + i, loading: 'lazy' }), $('figcaption', { text: t + ' s' })))));
+  }
+  left.append($('pre', { text: p.text }));
   renderForm(); document.getElementById('msg').textContent = p.checked ? 'Checked earlier. Saving again replaces your answer.' : '';
 }
 /** Each other model's move for a move in your answer: same name first, else the same place in the block. */

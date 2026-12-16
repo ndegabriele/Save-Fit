@@ -6,11 +6,18 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { cleanSourceUrl, loadExamples, type Example } from '../src/dataset.ts';
+import { cleanSourceUrl, framesDir, loadExamples, type Example } from '../src/dataset.ts';
 
 export const creatorOf = (input: string) => input.match(/^Creator: (.+)$/m)?.[1]?.trim() ?? '?';
 
-export interface TestPost { ex: Example; video: string; job: string }
+/**
+ * A post to test: its downloaded video (bulk imports on this Mac), or else the stills the live server
+ * kept with its example (dataset/frames/<id>, copied from the server), which are the stills Claude saw.
+ */
+export interface TestPost { ex: Example; video: string | null; frames: { file: string; t: number }[]; job: string }
+
+/** Below this many kept stills an example from the server isn't worth testing on. */
+const MIN_FRAMES = 6;
 
 export async function pickTestPosts(dataDir: string, limit: number): Promise<{ picked: TestPost[]; byLink: Map<string, Example> }> {
   // Saved examples by link (with your fixes applied where you made one), and the downloaded imports that have one.
@@ -28,11 +35,20 @@ export async function pickTestPosts(dataDir: string, limit: number): Promise<{ p
       const ex = link ? byLink.get(link) : undefined;
       if (ex && !seen.has(ex.id)) {
         seen.add(ex.id);
-        found.push({ ex, video, job: id });
+        found.push({ ex, video, frames: [], job: id });
       }
     } catch {
       // A job without its details can't be matched to its example.
     }
+  }
+  // Imports from the live server (no video here, only their kept stills).
+  for (const ex of byLink.values()) {
+    if (seen.has(ex.id) || (ex.frameFiles?.length ?? 0) < MIN_FRAMES) continue;
+    const dir = framesDir(dataDir, ex.id);
+    const frames = (ex.frameFiles ?? []).map((f) => ({ file: path.join(dir, f.file), t: f.t })).filter((f) => existsSync(f.file));
+    if (frames.length < MIN_FRAMES) continue;
+    seen.add(ex.id);
+    found.push({ ex, video: null, frames, job: `ex-${ex.id}` });
   }
   // Every post you checked first (so the same posts stay in the test once checked), then one per
   // coach in turn, newest first.

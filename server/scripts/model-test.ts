@@ -120,7 +120,7 @@ async function ask(client: Anthropic, ex: Example, frames: { file: string; t: nu
   const content: Anthropic.Beta.BetaContentBlockParam[] = [{ type: 'text', text: ex.input || 'No caption available.' }];
   for (const f of frames) {
     content.push({ type: 'text', text: `Frame at ${f.t}s${shotLabel(f.t, clipMedia)}` });
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await stillForClaude(path.join(dir, f.file)) } });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await stillForClaude(path.resolve(dir, f.file)) } });
   }
   content.push({ type: 'text', text: 'Turn this into a structured workout.' });
   const started = Date.now();
@@ -213,14 +213,15 @@ const per = new Map<string, { scores: Score[]; fixScores: Score[]; cost: number[
 for (const k of ['today', ...configs.map((c) => c.name)]) per.set(k, { scores: [], fixScores: [], cost: [], seconds: [], drift: [], failed: 0, escalated: 0 });
 const rows: Record<string, unknown>[] = [];
 
-for (const [i, { ex, video }] of picked.entries()) {
+for (const [i, { ex, video, frames }] of picked.entries()) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'model-test-'));
   console.log(`${i + 1}/${picked.length} ${creatorOf(ex.input)} ${ex.sourceUrl ?? ''}${ex.corrected ? ' (fixed by you)' : ''}`);
   const row: Record<string, unknown> = { id: ex.id, sourceUrl: ex.sourceUrl, results: {} };
   try {
-    const d = await duration(video);
+    // A post from the live server has no video here: its kept stills (already chosen, with their times) stand in.
+    const d = video ? await duration(video) : (frames.at(-1)?.t ?? 0) + 1;
     const cuts = cutsFrom(ex.input);
-    const all = await stillsEverySecond(video, dir);
+    const all = video ? await stillsEverySecond(video, dir) : frames;
     const clipMedia = { duration: d, cuts };
     const stillsFor = (n: number) => pickStills(all, cuts, d, n, 1);
     const today = await ask(client, ex, stillsFor(24), dir, clipMedia, TODAY);
