@@ -306,6 +306,9 @@ export function toDraft(w: ClaudeWorkout, media: Media, job: Pick<Job, 'id' | 'u
       kind: b.kind,
       rounds: b.rounds,
       restBetweenRoundsSec: b.restBetweenRoundsSec,
+      format: b.format ?? null,
+      timeCapSec: b.timeCapSec ?? null,
+      everySec: b.everySec ?? null,
       source,
       exercises: b.exercises.map((e) => ({
         name: e.name,

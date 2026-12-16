@@ -9,11 +9,12 @@ import { EDGE_PROMPT, EdgeAnswerSchema, refineEdges } from './edges.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { hasOwnNotes, postKey, readCached, shareInFlight, writeCached } from './post-cache.ts';
+import { askOpenRouterJson, resolveOpenRouter } from './openrouter.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { scorePlan } from './score.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
 
-const jsonInstructions = (schema: z.ZodType) => `
+export const jsonInstructions = (schema: z.ZodType) => `
 
 Answer with one JSON object and nothing else (no prose, no code fences). It must match this JSON Schema exactly, using null for unknown nullable fields:
 ${JSON.stringify(z.toJSONSchema(schema))}`;
@@ -73,7 +74,7 @@ export const hasServerFallback = (model: string) => !/haiku/.test(model);
 
 /** List prices in $ per million tokens (input, output, cache read), for the per-import cost line in the log. */
 const PRICES: Record<string, [number, number, number]> = {
-  'claude-opus-5-5': [4, 20, 0.4],
+  'claude-opus-5-5': [4, 20, 0.2],
   'claude-sonnet-5-5': [2, 10, 0.1],
   'claude-sonnet-5': [2, 10, 0.2],
   'claude-haiku-5-5': [0.1, 0.5, 0.01],
@@ -86,6 +87,8 @@ export interface Call {
   cacheWrite?: number;
   cacheRead?: number;
   output: number;
+  /** What the call cost when the provider says so (OpenRouter), instead of the price table. */
+  cost?: number;
 }
 
 /** Adds up what one import used and prints it with its approximate cost. Never logs the key or content. */
@@ -99,10 +102,10 @@ export function logCost(calls: Call[], label: string): number {
   const parts: string[] = [];
   for (const c of calls) {
     const price = PRICES[c.model.replace(/-\d{8}$/, '')];
-    const one = price ? (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6 : 0;
-    if (!price) known = false;
+    const one = c.cost ?? (price ? (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6 : 0);
+    if (!price && c.cost === undefined) known = false;
     cost += one;
-    parts.push(`${c.model.replace(/^claude-/, '')} ${(c.input + (c.cacheRead ?? 0)).toLocaleString('en-US')} in / ${c.output.toLocaleString('en-US')} out${price ? ` $${one.toFixed(3)}` : ''}`);
+    parts.push(`${c.model.replace(/^claude-/, '')} ${(c.input + (c.cacheRead ?? 0)).toLocaleString('en-US')} in / ${c.output.toLocaleString('en-US')} out${price || c.cost !== undefined ? ` $${one.toFixed(3)}` : ''}`);
   }
   const models = [...new Set(calls.map((c) => c.model))].join(', ');
   const money = known ? `≈ $${cost.toFixed(3)}` : '(cost unknown for this model)';
@@ -115,6 +118,14 @@ export function logCost(calls: Call[], label: string): number {
 }
 
 export const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
+
+/**
+ * VIDEO_MODEL: another company's model for the video call, through OpenRouter (needs OPENROUTER_API_KEY),
+ * e.g. "luna" (OpenAI GPT-6 Luna) or "or/<openrouter id>". Claude (MODEL) answers when it fails.
+ * Unset: Claude only. VIDEO_EFFORT: its reasoning effort (low by default: as good as medium in model-test, faster).
+ */
+export const VIDEO_MODEL = process.env.VIDEO_MODEL?.trim() || null;
+export const VIDEO_EFFORT = (process.env.VIDEO_EFFORT || 'low') as 'low' | 'medium' | 'high';
 
 /** The video call: what the workout is. How to do each exercise comes from the library (see coach()). */
 export const SYSTEM_PROMPT = `You are an elite coach across every kind of training: strength & conditioning, bodybuilding, HIIT and CrossFit-style conditioning, running, rowing and cycling, yoga, Pilates, mobility and stretching, calisthenics, kettlebells and combat sports. You turn social-media workout posts (Instagram reels, TikToks, Shorts, Facebook videos) into clear, structured workouts that someone can follow on their phone with a timer. First recognise which style the post is, then keep its structure faithfully; the same post must always come out the same way, whichever platform it came from.
@@ -146,9 +157,14 @@ How to structure it:
 - Some videos are filmed by the user themselves. They often say the exercises, numbers and equipment out loud: trust what they say (and their notes) over what you guess from the frames, and use the times in the transcript to place clips. Leave creatorName and creatorHandle null.
 - Training styles, mapped onto this format:
   - Supersets and giant sets: one block per pairing, rounds = the sets, each exercise sets = 1 with restSec 0, and the rest after the pairing as restBetweenRoundsSec.
-  - EMOM ("every minute on the minute"): one block, rounds = how many times the list repeats, each move in mode "reps" with restSec set so each move fills its minute (about 2-3 s per rep), and an assumption saying so. Alternating EMOMs list each minute's move in order.
-  - AMRAP ("as many rounds as possible in N min"): one block with each move's reps and restSec 0, rounds = a realistic count for the stated time, and an assumption giving the time cap.
-  - Tabata: mode "time", durationSec 20, restSec 10, 8 rounds unless stated otherwise.
+  - Timed formats: when the post runs a part against the clock, set the block's format, timeCapSec and everySec so the app can say so. Coaches use many words for these:
+    - format "amrap": "AMRAP", "as many rounds (or reps) as possible", "set a N minute timer and repeat until it ends", "complete as many quality rounds as you can in N min", "rounds for quality in N min". timeCapSec = the time. Each move keeps its reps with restSec 0, and rounds = a realistic estimate of what fits in the time (about how long one round takes at a steady pace), with an assumption saying it is an estimate.
+    - format "emom": "EMOM", "every minute on the minute", "E2MOM"/"E3MOM", "every N minutes for M minutes", "one round every 3 minutes", "Death by". everySec = the interval (60 unless stated), rounds = how many intervals fit (timeCapSec / everySec), timeCapSec = the total time. Each move in mode "reps" with restSec set so the work fills each interval (about 2-3 s per rep), with an assumption saying so. Alternating EMOMs list each interval's move in order.
+    - format "for_time": "for time", "RFT"/"rounds for time", chippers, "time cap". rounds as written, timeCapSec = the cap if stated.
+    - format "tabata": Tabata intervals (see below).
+    - Otherwise format, timeCapSec and everySec are null: plain rounds, straight sets and circuits with a stated number of rounds are not a timed format. A workout's length in a title or hook ("try this 30-minute workout", "7-minute morning routine") is not a time cap either: use a format only when the post says how the clock runs the rounds (as many as possible, every N minutes, for time).
+  - Round ranges ("2 to 3 rounds", "3-4 rounds"): use the higher number.
+  - Tabata: format "tabata", mode "time", durationSec 20, restSec 10, 8 rounds unless stated otherwise.
   - "For time", chippers and ladders: reps as written, restSec 0. A ladder or pyramid (10-8-6) is the same exercise as separate sets in order, each with its reps.
   - Yoga, Pilates, stretching and mobility: each pose or drill in mode "time" (a hold, or about 5 s per breath when breaths are counted), standard pose names ("Downward-Facing Dog", "Pigeon Pose"), perSide for one-sided poses; category "mobility" unless it is mainly core work.
   - Running, rowing, cycling and swimming: intervals in mode "distance" or "time" as stated, with the easy/recovery parts as their own rest, warm-up and cool-down as their own blocks; category "cardio".
@@ -332,7 +348,7 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'i
 }
 
 /** Changes whenever the prompt, schema, model or effort of the video call changes, so old cached answers aren't reused. */
-export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? ''].join('\n')).digest('hex').slice(0, 16);
+export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? '', VIDEO_MODEL ? `${VIDEO_MODEL}:${VIDEO_EFFORT}` : ''].join('\n')).digest('hex').slice(0, 16);
 
 /** The cache version for a prompt with these worked examples: new or changed examples start a fresh cache. */
 export const cacheVersion = (examples: FewShot[]) =>
@@ -404,6 +420,14 @@ export interface PlanOptions {
 /** CLAUDE_CHECK=on: ask a small main model twice and give disagreements to the escalation model. */
 export const CHECK = process.env.CLAUDE_CHECK === 'on';
 
+/** The video call on VIDEO_MODEL through OpenRouter: the same prompt, stills and schema as Claude's. */
+async function askVideoModel(content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[]): Promise<WorkoutPlan> {
+  const id = await resolveOpenRouter(VIDEO_MODEL!);
+  const r = await askOpenRouterJson(id, VIDEO_EFFORT, SYSTEM_PROMPT + jsonInstructions(PlanSchema), content, (text) => parseJson(text, PlanSchema), 1);
+  calls.push({ model: id, input: r.input, output: r.output, cost: r.cost });
+  return r.value as WorkoutPlan;
+}
+
 /** The video call: the main model first, the escalation model when the main one can't (or isn't sure). */
 export async function askPlan(client: Client, content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[], opts: PlanOptions = {}): Promise<WorkoutPlan> {
   const model = opts.model ?? MODEL;
@@ -412,6 +436,14 @@ export async function askPlan(client: Client, content: Anthropic.Beta.BetaConten
   const ask = (m: string) =>
     askJson(client, { model: m, system: SYSTEM_PROMPT + (m === model ? fewShotText(opts.examples ?? []) : ''), content, schema: PlanSchema, effort: m === model ? effort : ESCALATE_EFFORT, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
   const toEscalate = escalate && escalate !== model ? escalate : null;
+  // Another company's model first when VIDEO_MODEL is set (only for the server's own setting, not tests that pick a model).
+  if (VIDEO_MODEL && !opts.model) {
+    try {
+      return await askVideoModel(content, calls);
+    } catch (e) {
+      console.warn(`[convert] ${VIDEO_MODEL} couldn't answer (${(e as Error).message}); asking ${model}`);
+    }
+  }
   try {
     if (!opts.check || !toEscalate) return await ask(model);
     const [a, b] = await Promise.all([ask(model), ask(model)]);
@@ -494,7 +526,7 @@ async function freshWorkout(
     // Only shared imports of public posts: never the user's own video, and never their notes.
     if (share && sourceUrl && !media.ownVideo) {
       const link = cleanSourceUrl(sourceUrl);
-      const example = { input: describePost(media, null, link), frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl: link };
+      const example = { input: describePost(media, null, link), frames: media.frames.length, label: plan, model: calls[0]?.model ?? MODEL, sourceUrl: link };
       await recordExample(dataDir, example, { dir, frames: media.frames });
     }
     if (!plan.isWorkout) return { ...plan, blocks: [] };

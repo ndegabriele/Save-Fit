@@ -4,6 +4,7 @@ import { cn } from 'heroui-native';
 import { View } from 'react-native';
 import { AppText } from '@/components/ui/text';
 import type { Step } from '@/lib/sequence';
+import { roundsLabel } from '@/lib/format';
 
 /** Round of each step; rests take the round of the move before them (or after, at the start of a part). */
 export function stepRounds(steps: Step[]): number[] {
@@ -33,8 +34,10 @@ export function RoundsBar({ steps, index }: { steps: Step[]; index: number }) {
   const total = Math.max(1, ...steps.filter((s) => s.blockIndex === block).map((s) => (s.kind === 'work' ? s.rounds : 1)));
   const current = rounds[Math.min(index, steps.length - 1)] ?? 1;
 
-  return (
-    <View className="mx-5 mb-2 mt-6 flex-row gap-1" accessible accessibilityLabel={total > 1 ? `Round ${current} of ${total}` : step.block.title}>
+  // A timed part (AMRAP, EMOM, For time, Tabata) says so above its rounds: for an AMRAP the rounds are an estimate.
+  const timed = step.block.format ? roundsLabel(step.block) : null;
+  const bar = (
+    <View className={cn('mx-5 flex-row gap-1', timed ? 'mb-2' : 'mb-2 mt-6')} accessible accessibilityLabel={`${timed ? `${timed}. ` : ''}${total > 1 ? `Round ${current} of ${total}` : step.block.title}`}>
       {Array.from({ length: total }, (_, r) => {
         const round = r + 1;
         const idx = steps.map((s, i) => (s.blockIndex === block && rounds[i] === round ? i : -1)).filter((i) => i >= 0);
@@ -64,6 +67,15 @@ export function RoundsBar({ steps, index }: { steps: Step[]; index: number }) {
           </View>
         );
       })}
+    </View>
+  );
+  if (!timed) return bar;
+  return (
+    <View className="mt-4 gap-2">
+      <AppText variant="label" numberOfLines={1} className="mx-5 text-center text-[14px] leading-[20px] text-muted">
+        {timed}
+      </AppText>
+      {bar}
     </View>
   );
 }

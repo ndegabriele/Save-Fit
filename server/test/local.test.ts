@@ -106,3 +106,32 @@ test('recordExample saves workouts only, and loadExamples reads them back', asyn
   const file = await readFile(path.join(dir, 'dataset', `${all[0].id}.json`), 'utf8');
   assert.ok(!file.includes('base64'));
 });
+
+test('scorePlan byPosition compares numbers of renamed moves, and aliases count as the same name', () => {
+  const gold = expandPlan(mini, { uploader: null, handle: null });
+  const renamed = structuredClone(mini);
+  renamed.blocks[0].exercises[1].name = 'Jumping Jack';
+  const pred = expandPlan(renamed, { uploader: null, handle: null });
+  const strict = scorePlan(pred, gold);
+  const loose = scorePlan(pred, gold, { byPosition: true });
+  assert.equal(loose.names, strict.names, 'names are scored on name matches only');
+  assert.equal(loose.amount, 1, 'the renamed move is paired by place and its numbers match');
+  const goldName = mini.blocks[0].exercises[1].name;
+  assert.equal(scorePlan(pred, gold, { aliases: { [goldName]: ['Jumping Jack'] } }).names, 1);
+});
+
+test('an AMRAP is judged by its format and time cap, not by the estimated rounds', () => {
+  const gold = expandPlan(mini, { uploader: null, handle: null });
+  Object.assign(gold.blocks[0], { format: 'amrap', timeCapSec: 1200, everySec: null, rounds: 1 });
+  const guess = structuredClone(gold);
+  guess.blocks[0].rounds = 8;
+  assert.equal(scorePlan(guess, gold).rounds, 1);
+  guess.blocks[0].timeCapSec = 1800;
+  assert.equal(scorePlan(guess, gold).rounds, 0);
+  const plain = structuredClone(gold);
+  plain.blocks[0].format = null;
+  assert.equal(scorePlan(plain, gold).rounds, 0);
+  // Answers saved before formats existed still compare rounds only.
+  const legacy = expandPlan(mini, { uploader: null, handle: null });
+  assert.equal(scorePlan({ ...legacy, blocks: [{ ...legacy.blocks[0], format: 'amrap' }] }, legacy).rounds, 1);
+});

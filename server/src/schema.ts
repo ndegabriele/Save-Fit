@@ -45,8 +45,11 @@ export const CoachingBatchSchema = z.object({
 const block = <E extends z.ZodType>(exercise: E) => z.object({
   title: z.string().describe('The standard name for the kind ("Warm-up", "Main set", "Circuit", "Finisher", "Cool-down"). Not the creator\'s nickname for it.'),
   kind: z.enum(['warmup', 'main', 'circuit', 'finisher', 'cooldown']),
-  rounds: z.number().describe('How many times the block is repeated.'),
+  rounds: z.number().describe('How many times the block is repeated. For an AMRAP, a realistic estimate for the time cap.'),
   restBetweenRoundsSec: z.number(),
+  format: z.enum(['amrap', 'emom', 'for_time', 'tabata']).nullish().describe('Only when the post names a timed format: amrap (as many rounds as possible in a time, or repeat until a timer ends), emom (a new round every minute or every N minutes), for_time (as fast as possible, maybe with a cap), tabata (20 s on / 10 s off). Null for plain rounds and sets.'),
+  timeCapSec: z.number().nullish().describe('The stated total time of an amrap or emom, or the cap of a for_time, in seconds. Null when not stated or no format.'),
+  everySec: z.number().nullish().describe('emom only: seconds between round starts (60 every minute, 180 every 3 minutes). Null otherwise.'),
   exercises: z.array(exercise),
 });
 export const BlockSchema = block(ExerciseSchema);

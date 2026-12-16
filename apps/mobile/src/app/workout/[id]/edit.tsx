@@ -13,14 +13,14 @@ import { AppText } from '@/components/ui/text';
 import { Choice } from '@/components/ui/choice';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { haptic } from '@/lib/feedback';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, shortDuration } from '@/lib/format';
+import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, FORMAT_LABEL, shortDuration } from '@/lib/format';
 import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
 import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
-import type { Block, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
+import type { Block, BlockFormat, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
 import { Column } from '@/components/ui/column';
 
 /** One-tap rests between exercises, beside the stepper. */
@@ -167,7 +167,49 @@ export default function EditWorkout() {
               onChange={(kind) => patchBlock(block.id, (b) => ({ ...b, kind, title: BLOCK_LABEL[kind] }))}
             />
             {/* Full-width rows, like "rest between exercises": "1 min 30s" needs the room. */}
-            <Stepper label="rounds" value={block.rounds} min={1} max={20} onChange={(rounds) => patchBlock(block.id, (b) => ({ ...b, rounds }))} />
+            {/* Timed formats (AMRAP, EMOM, For time, Tabata): shown on the part's pill and in the player. */}
+            <Choice<BlockFormat | 'none'>
+              value={block.format ?? 'none'}
+              options={['none', ...(Object.keys(FORMAT_LABEL) as BlockFormat[])]}
+              format={(f) => (f === 'none' ? 'Rounds' : FORMAT_LABEL[f])}
+              onChange={(f) =>
+                patchBlock(block.id, (b) => ({
+                  ...b,
+                  format: f === 'none' ? null : f,
+                  timeCapSec: f === 'none' || f === 'tabata' ? null : (b.timeCapSec ?? 20 * 60),
+                  everySec: f === 'emom' ? (b.everySec ?? 60) : null,
+                }))
+              }
+            />
+            {block.format && block.format !== 'tabata' ? (
+              <Stepper
+                label={block.format === 'for_time' ? 'time cap' : 'total time'}
+                value={block.timeCapSec ?? 0}
+                step={60}
+                min={0}
+                max={120 * 60}
+                format={(v) => (v ? shortDuration(v) : 'None')}
+                onChange={(timeCapSec) => patchBlock(block.id, (b) => ({ ...b, timeCapSec: timeCapSec || null }))}
+              />
+            ) : null}
+            {block.format === 'emom' ? (
+              <Stepper
+                label="new round every"
+                value={block.everySec ?? 60}
+                step={30}
+                min={30}
+                max={10 * 60}
+                format={shortDuration}
+                onChange={(everySec) => patchBlock(block.id, (b) => ({ ...b, everySec }))}
+              />
+            ) : null}
+            <Stepper
+              label={block.format === 'amrap' ? 'rounds (estimate)' : 'rounds'}
+              value={block.rounds}
+              min={1}
+              max={20}
+              onChange={(rounds) => patchBlock(block.id, (b) => ({ ...b, rounds }))}
+            />
             <Stepper
               label="round rest"
               value={block.restBetweenRoundsSec}

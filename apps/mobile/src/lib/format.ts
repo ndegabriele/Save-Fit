@@ -1,4 +1,4 @@
-import type { BlockKind, Category, Creator, Difficulty, Exercise } from './types';
+import type { Block, BlockFormat, BlockKind, Category, Creator, Difficulty, Exercise } from './types';
 
 export function clock(totalSec: number): string {
   const s = Math.max(0, Math.ceil(totalSec));
@@ -49,6 +49,44 @@ export const BLOCK_LABEL: Record<BlockKind, string> = {
   finisher: 'Finisher',
   cooldown: 'Cool-down',
 };
+
+export const FORMAT_LABEL: Record<BlockFormat, string> = {
+  amrap: 'AMRAP',
+  emom: 'EMOM',
+  for_time: 'For time',
+  tabata: 'Tabata',
+};
+
+/** "20 min", "90 s", "1 min 30 s". */
+function minutes(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  if (!m) return `${s} s`;
+  return s ? `${m} min ${s} s` : `${m} min`;
+}
+
+/**
+ * What a part's round pill says. With a timed format: "AMRAP 20 min · about 8 rounds",
+ * "EMOM 30 min · every 3 min", "For time · 20 min cap", "Tabata · 8 rounds". Null for a plain single round.
+ */
+export function roundsLabel(b: Pick<Block, 'rounds' | 'restBetweenRoundsSec' | 'format' | 'timeCapSec' | 'everySec'>): string | null {
+  const rest = b.restBetweenRoundsSec ? ` · ${shortDuration(b.restBetweenRoundsSec)} rest` : '';
+  switch (b.format) {
+    case 'amrap':
+      return `AMRAP${b.timeCapSec ? ` ${minutes(b.timeCapSec)}` : ''} · about ${plural(b.rounds, 'round')}`;
+    case 'emom': {
+      const every = b.everySec ?? 60;
+      const total = b.timeCapSec ?? every * b.rounds;
+      return `EMOM ${minutes(total)}${every !== 60 ? ` · every ${minutes(every)}` : ''}`;
+    }
+    case 'for_time':
+      return `For time${b.timeCapSec ? ` · ${minutes(b.timeCapSec)} cap` : ''}${b.rounds > 1 ? ` · ${plural(b.rounds, 'round')}` : ''}`;
+    case 'tabata':
+      return `Tabata · ${plural(b.rounds, 'round')}`;
+    default:
+      return b.rounds > 1 ? `${plural(b.rounds, 'round')}${rest}` : null;
+  }
+}
 
 export function plural(n: number, word: string, many = `${word}s`): string {
   return `${n} ${n === 1 ? word : many}`;

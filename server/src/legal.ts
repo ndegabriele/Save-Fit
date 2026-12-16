@@ -51,7 +51,7 @@ function privacy(): string {
 <p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone, and turns on sync (below).</p>
 
 <h2>Saving a workout from a post</h2>
-<p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to Anthropic's Claude AI to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
+<p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to an AI model (Anthropic's Claude${process.env.VIDEO_MODEL ? ', or OpenAI\'s GPT through OpenRouter' : ''}) to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
 
 <h2>Saving a workout from your own video</h2>
 <p>When you film a workout or pick a video from your library, it's uploaded to our server and kept there so the workout can play it back. Our server turns what's said in it into text with a speech model that runs on our own server, and sends that text and still pictures from the video to Anthropic's Claude AI to write the workout. Your video is never shared with anyone and is deleted when you delete your account.</p>
@@ -71,7 +71,7 @@ function privacy(): string {
 <ul>
   <li><b>Fly.io</b> hosts our server in Frankfurt, Germany.</li>
   <li><b>Anthropic</b> (Claude) reads posts and videos to write workouts. Under Anthropic's commercial terms, what we send isn't used to train their models.</li>
-  <li><b>RevenueCat</b> confirms purchases.</li>
+${process.env.VIDEO_MODEL ? `  <li><b>OpenAI</b>, through <b>OpenRouter</b>, also reads the caption, notes and still pictures of saved posts to write workouts. Neither uses what we send to train their models.</li>\n` : ''}  <li><b>RevenueCat</b> confirms purchases.</li>
   <li><b>Apple</b> provides Sign in with Apple, payments and, if you use them, Apple Health and speech recognition.</li>
 </ul>
 <p>Our server keeps short logs (errors and the cost of each import) for a limited time to keep the service running. Network addresses are used for rate limits in memory and aren't stored with your data.</p>

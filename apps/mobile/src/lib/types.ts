@@ -9,6 +9,15 @@
 export type Category = 'strength' | 'hiit' | 'cardio' | 'mobility' | 'core' | 'mixed';
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type BlockKind = 'warmup' | 'main' | 'circuit' | 'finisher' | 'cooldown';
+/**
+ * How a part is done against the clock, when the coach says so. `rounds` stays the number the player
+ * walks through: for an AMRAP it's an estimate of what fits in the time cap.
+ * - amrap: as many rounds as possible in timeCapSec (also "repeat until the timer ends").
+ * - emom: one round every everySec (60 = every minute, 180 = every 3 minutes), timeCapSec in total.
+ * - for_time: done as fast as possible, timeCapSec the cap if given.
+ * - tabata: 20 s work / 10 s rest intervals.
+ */
+export type BlockFormat = 'amrap' | 'emom' | 'for_time' | 'tabata';
 /** time: a timer runs. reps: a count, tap when done. distance: metres ("400 m run", "50 m ski"), tap when done. */
 export type ExerciseMode = 'time' | 'reps' | 'distance';
 export type Platform = 'instagram' | 'tiktok' | 'youtube' | 'other';
@@ -92,6 +101,12 @@ export interface Block {
   kind: BlockKind;
   rounds: number;
   restBetweenRoundsSec: number;
+  /** Set only when the post names a timed format (AMRAP, EMOM, For time, Tabata). */
+  format?: BlockFormat | null;
+  /** The format's total time (AMRAP or EMOM length, For time cap). */
+  timeCapSec?: number | null;
+  /** EMOM only: a new round starts every this many seconds. */
+  everySec?: number | null;
   exercises: Exercise[];
   source?: Source | null;
 }
