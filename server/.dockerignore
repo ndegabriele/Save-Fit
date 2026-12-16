@@ -4,6 +4,7 @@
 !.env.example
 data/
 models/
+.venv/
 node_modules/
 test/
 *.log
