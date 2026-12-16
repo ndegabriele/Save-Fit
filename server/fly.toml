@@ -17,6 +17,8 @@ kill_timeout = 120
   CLAUDE_MODEL = "claude-sonnet-5-5"
   CLAUDE_COACH_MODEL = "claude-haiku-5-5"
   CLAUDE_EFFORT = "medium"
+  # Video call on another company's model (src/openrouter.ts), Claude as fallback. Off unless set as secrets:
+  #   fly secrets set OPENROUTER_API_KEY=... VIDEO_MODEL=luna -a wod-api    (off again: fly secrets unset VIDEO_MODEL)
   # Same post saved by several people = one AI call: its workout is reused for 60 days (src/post-cache.ts).
   POST_CACHE = "on"
   POST_CACHE_DAYS = "60"

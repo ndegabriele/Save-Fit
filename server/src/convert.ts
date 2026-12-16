@@ -9,6 +9,7 @@ import { EDGE_PROMPT, EdgeAnswerSchema, refineEdges } from './edges.ts';
 import { cleanSourceUrl, recordExample } from './dataset.ts';
 import { addSpend } from './guard.ts';
 import { hasOwnNotes, postKey, readCached, shareInFlight, writeCached } from './post-cache.ts';
+import { askOpenRouterJson, resolveOpenRouter } from './openrouter.ts';
 import { exerciseKey, lookup, remember, type LibraryEntry } from './library.ts';
 import { scorePlan } from './score.ts';
 import { CoachingBatchSchema, PlanSchema, WorkoutSchema, type ClaudeWorkout, type ExerciseCoaching, type WorkoutPlan } from './schema.ts';
@@ -86,6 +87,8 @@ export interface Call {
   cacheWrite?: number;
   cacheRead?: number;
   output: number;
+  /** What the call cost when the provider says so (OpenRouter), instead of the price table. */
+  cost?: number;
 }
 
 /** Adds up what one import used and prints it with its approximate cost. Never logs the key or content. */
@@ -99,10 +102,10 @@ export function logCost(calls: Call[], label: string): number {
   const parts: string[] = [];
   for (const c of calls) {
     const price = PRICES[c.model.replace(/-\d{8}$/, '')];
-    const one = price ? (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6 : 0;
-    if (!price) known = false;
+    const one = c.cost ?? (price ? (c.input * price[0] + (c.cacheWrite ?? 0) * price[0] * 0.25 + (c.cacheRead ?? 0) * price[2] + c.output * price[1]) / 1e6 : 0);
+    if (!price && c.cost === undefined) known = false;
     cost += one;
-    parts.push(`${c.model.replace(/^claude-/, '')} ${(c.input + (c.cacheRead ?? 0)).toLocaleString('en-US')} in / ${c.output.toLocaleString('en-US')} out${price ? ` $${one.toFixed(3)}` : ''}`);
+    parts.push(`${c.model.replace(/^claude-/, '')} ${(c.input + (c.cacheRead ?? 0)).toLocaleString('en-US')} in / ${c.output.toLocaleString('en-US')} out${price || c.cost !== undefined ? ` $${one.toFixed(3)}` : ''}`);
   }
   const models = [...new Set(calls.map((c) => c.model))].join(', ');
   const money = known ? `≈ $${cost.toFixed(3)}` : '(cost unknown for this model)';
@@ -115,6 +118,14 @@ export function logCost(calls: Call[], label: string): number {
 }
 
 export const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'high';
+
+/**
+ * VIDEO_MODEL: another company's model for the video call, through OpenRouter (needs OPENROUTER_API_KEY),
+ * e.g. "luna" (OpenAI GPT-6 Luna) or "or/<openrouter id>". Claude (MODEL) answers when it fails.
+ * Unset: Claude only. VIDEO_EFFORT: its reasoning effort (low by default: as good as medium in model-test, faster).
+ */
+export const VIDEO_MODEL = process.env.VIDEO_MODEL?.trim() || null;
+export const VIDEO_EFFORT = (process.env.VIDEO_EFFORT || 'low') as 'low' | 'medium' | 'high';
 
 /** The video call: what the workout is. How to do each exercise comes from the library (see coach()). */
 export const SYSTEM_PROMPT = `You are an elite coach across every kind of training: strength & conditioning, bodybuilding, HIIT and CrossFit-style conditioning, running, rowing and cycling, yoga, Pilates, mobility and stretching, calisthenics, kettlebells and combat sports. You turn social-media workout posts (Instagram reels, TikToks, Shorts, Facebook videos) into clear, structured workouts that someone can follow on their phone with a timer. First recognise which style the post is, then keep its structure faithfully; the same post must always come out the same way, whichever platform it came from.
@@ -337,7 +348,7 @@ export function shotLabel(t: number, media: Pick<Media, 'cuts' | 'duration' | 'i
 }
 
 /** Changes whenever the prompt, schema, model or effort of the video call changes, so old cached answers aren't reused. */
-export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? ''].join('\n')).digest('hex').slice(0, 16);
+export const CACHE_VERSION = createHash('sha256').update([MODEL, EFFORT, SYSTEM_PROMPT, jsonInstructions(PlanSchema), process.env.CLAUDE_CHECK ?? '', VIDEO_MODEL ? `${VIDEO_MODEL}:${VIDEO_EFFORT}` : ''].join('\n')).digest('hex').slice(0, 16);
 
 /** The cache version for a prompt with these worked examples: new or changed examples start a fresh cache. */
 export const cacheVersion = (examples: FewShot[]) =>
@@ -409,6 +420,14 @@ export interface PlanOptions {
 /** CLAUDE_CHECK=on: ask a small main model twice and give disagreements to the escalation model. */
 export const CHECK = process.env.CLAUDE_CHECK === 'on';
 
+/** The video call on VIDEO_MODEL through OpenRouter: the same prompt, stills and schema as Claude's. */
+async function askVideoModel(content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[]): Promise<WorkoutPlan> {
+  const id = await resolveOpenRouter(VIDEO_MODEL!);
+  const r = await askOpenRouterJson(id, VIDEO_EFFORT, SYSTEM_PROMPT + jsonInstructions(PlanSchema), content, (text) => parseJson(text, PlanSchema), 1);
+  calls.push({ model: id, input: r.input, output: r.output, cost: r.cost });
+  return r.value as WorkoutPlan;
+}
+
 /** The video call: the main model first, the escalation model when the main one can't (or isn't sure). */
 export async function askPlan(client: Client, content: Anthropic.Beta.BetaContentBlockParam[], calls: Call[], opts: PlanOptions = {}): Promise<WorkoutPlan> {
   const model = opts.model ?? MODEL;
@@ -417,6 +436,14 @@ export async function askPlan(client: Client, content: Anthropic.Beta.BetaConten
   const ask = (m: string) =>
     askJson(client, { model: m, system: SYSTEM_PROMPT + (m === model ? fewShotText(opts.examples ?? []) : ''), content, schema: PlanSchema, effort: m === model ? effort : ESCALATE_EFFORT, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
   const toEscalate = escalate && escalate !== model ? escalate : null;
+  // Another company's model first when VIDEO_MODEL is set (only for the server's own setting, not tests that pick a model).
+  if (VIDEO_MODEL && !opts.model) {
+    try {
+      return await askVideoModel(content, calls);
+    } catch (e) {
+      console.warn(`[convert] ${VIDEO_MODEL} couldn't answer (${(e as Error).message}); asking ${model}`);
+    }
+  }
   try {
     if (!opts.check || !toEscalate) return await ask(model);
     const [a, b] = await Promise.all([ask(model), ask(model)]);
@@ -499,7 +526,7 @@ async function freshWorkout(
     // Only shared imports of public posts: never the user's own video, and never their notes.
     if (share && sourceUrl && !media.ownVideo) {
       const link = cleanSourceUrl(sourceUrl);
-      const example = { input: describePost(media, null, link), frames: media.frames.length, label: plan, model: calls.at(-1)?.model ?? MODEL, sourceUrl: link };
+      const example = { input: describePost(media, null, link), frames: media.frames.length, label: plan, model: calls[0]?.model ?? MODEL, sourceUrl: link };
       await recordExample(dataDir, example, { dir, frames: media.frames });
     }
     if (!plan.isWorkout) return { ...plan, blocks: [] };
