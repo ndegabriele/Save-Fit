@@ -16,7 +16,7 @@ import type { WorkoutPlan } from '../src/schema.ts';
 import { averageScores, scorePlan, type Score } from '../src/score.ts';
 import { loadAliases } from './test-posts.ts';
 
-const { values } = parseArgs({ options: { data: { type: 'string', default: process.env.DATA_DIR || './data' }, rounds: { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { data: { type: 'string', default: process.env.DATA_DIR || './data' }, rounds: { type: 'boolean', default: false }, since: { type: 'string' } } });
 const dataDir = path.resolve(values.data!);
 
 const gold = new Map((await loadExamples(dataDir, { corrections: true })).filter((e) => e.corrected).map((e) => [e.id, e]));
@@ -32,7 +32,11 @@ const fmt = (b: WorkoutPlan['blocks'][number]) => (b.format ? ` ${b.format.toUpp
 const shape = (p: WorkoutPlan) => p.blocks.map((b) => `${b.kind}${fmt(b)} x${b.rounds} (${b.exercises.length} move${b.exercises.length === 1 ? '' : 's'})`).join(' + ');
 const shapesByPost = new Map<string, Map<string, string[]>>();
 const dir = path.join(dataDir, 'eval');
-const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => /^model-test-.*\.json$/.test(f)).sort();
+// --since 2026-12-15T14: only runs started then or later (file names carry the start time, with - for : and .).
+const files = (await readdir(dir).catch(() => [] as string[]))
+  .filter((f) => /^model-test-.*\.json$/.test(f))
+  .filter((f) => !values.since || f.slice('model-test-'.length) >= values.since.replace(/[:.]/g, '-'))
+  .sort();
 const per = new Map<string, { scores: Score[]; byRun: Map<string, number[]>; cost: number[]; seconds: number[]; posts: Set<string> }>();
 for (const f of files) {
   let run: { rows?: { id: string; results?: Record<string, Result> }[] };
