@@ -16,7 +16,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { CorrectionBody, correctionsDir, loadExamples, type Correction } from '../src/dataset.ts';
+import { cleanSourceUrl, CorrectionBody, correctionsDir, loadExamples, type Correction } from '../src/dataset.ts';
 import type { WorkoutPlan } from '../src/schema.ts';
 import { aliasesFile, creatorOf, loadAliases, pickTestPosts, type TestPost } from './test-posts.ts';
 
@@ -87,7 +87,7 @@ async function save(body: { id: string; category: string; difficulty: string; eq
   if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
   const { url: _url, ...rest } = parsed.data;
   // Exact time, not just the day: it must win over any fix of the same post sent the same day.
-  const fix: Correction = { id: `gold-${post.ex.id}`, createdAt: Date.now(), sourceUrl: post.ex.sourceUrl, ...rest };
+  const fix: Correction = { id: `gold-${post.ex.id}`, createdAt: Date.now(), sourceUrl: cleanSourceUrl(post.ex.sourceUrl) ?? post.ex.sourceUrl, ...rest };
   await mkdir(correctionsDir(dataDir), { recursive: true });
   await writeFile(path.join(correctionsDir(dataDir), `${fix.id}.json`), JSON.stringify(fix, null, 2));
   const all = await loadAliases(dataDir);
@@ -95,6 +95,8 @@ async function save(body: { id: string; category: string; difficulty: string; eq
   all[post.ex.sourceUrl] = clean;
   await writeFile(aliasesFile(dataDir), JSON.stringify(all, null, 2));
   await refresh();
+  // Say so when the answer didn't take, instead of a silent "ok".
+  if (!posts.find((p) => p.ex.id === body.id)?.ex.corrected) throw new Error('Saved, but the answer was not picked up for this post');
 }
 
 function sendVideo(req: http.IncomingMessage, res: http.ServerResponse, file: string) {

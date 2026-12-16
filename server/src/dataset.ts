@@ -190,7 +190,8 @@ export async function recordCorrection(dataDir: string, input: CorrectionInput):
 /** The newest fix of each post replaces Claude's moves and numbers; title, coach and tips stay Claude's. */
 export function applyCorrections(examples: Example[], corrections: Correction[]): Example[] {
   const latest = new Map<string, Correction>();
-  for (const c of [...corrections].sort((a, b) => a.createdAt - b.createdAt)) latest.set(c.sourceUrl, c);
+  // Keyed by the clean link on both sides: a fix saved with a share-tracking query (?igsh=…) still applies.
+  for (const c of [...corrections].sort((a, b) => a.createdAt - b.createdAt)) latest.set(cleanSourceUrl(c.sourceUrl) ?? c.sourceUrl, c);
   return examples.map((ex) => {
     const fix = ex.sourceUrl ? latest.get(cleanSourceUrl(ex.sourceUrl) ?? '') : undefined;
     if (!fix) return ex;
