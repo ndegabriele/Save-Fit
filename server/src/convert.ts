@@ -151,7 +151,7 @@ How to structure it:
     - format "emom": "EMOM", "every minute on the minute", "E2MOM"/"E3MOM", "every N minutes for M minutes", "one round every 3 minutes", "Death by". everySec = the interval (60 unless stated), rounds = how many intervals fit (timeCapSec / everySec), timeCapSec = the total time. Each move in mode "reps" with restSec set so the work fills each interval (about 2-3 s per rep), with an assumption saying so. Alternating EMOMs list each interval's move in order.
     - format "for_time": "for time", "RFT"/"rounds for time", chippers, "time cap". rounds as written, timeCapSec = the cap if stated.
     - format "tabata": Tabata intervals (see below).
-    - Otherwise format, timeCapSec and everySec are null: plain rounds, straight sets and circuits with a stated number of rounds are not a timed format.
+    - Otherwise format, timeCapSec and everySec are null: plain rounds, straight sets and circuits with a stated number of rounds are not a timed format. A workout's length in a title or hook ("try this 30-minute workout", "7-minute morning routine") is not a time cap either: use a format only when the post says how the clock runs the rounds (as many as possible, every N minutes, for time).
   - Round ranges ("2 to 3 rounds", "3-4 rounds"): use the higher number.
   - Tabata: format "tabata", mode "time", durationSec 20, restSec 10, 8 rounds unless stated otherwise.
   - "For time", chippers and ladders: reps as written, restSec 0. A ladder or pyramid (10-8-6) is the same exercise as separate sets in order, each with its reps.
