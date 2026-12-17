@@ -10,6 +10,9 @@ import { CAPTURE_HOOK, commandScript, GENERIC_DRIVER, POST_READER, tiktokFrameSc
  */
 const DESKTOP_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
 
+/** A site's own address for the answer "only essential cookies" (Facebook: /cookie/consent/?accept_only_essential=1). */
+const ESSENTIAL_ONLY = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\/cookie\/consent\/?\?(.*&)?accept_only_essential=1(&|$)/i;
+
 export type StreamPlayerHandle = { send: (c: StreamCommand) => void };
 
 type WebViewRef = { injectJavaScript: (script: string) => void };
@@ -90,6 +93,13 @@ export function StreamPlayer({
       onShouldStartLoadWithRequest={(req) => {
         // Redirects while the post first loads, and frames inside it (the official players), are fine.
         if (!loaded.current || req.isTopFrame === false || req.url.startsWith('about:')) return true;
+        // Our "only essential cookies" answer on Facebook in Europe goes through its consent address, which
+        // then sends the page back to the post: let both through, as when the post first loads.
+        if (ESSENTIAL_ONLY.test(req.url)) {
+          loaded.current = false;
+          onMessage({ type: 'log', message: 'Let the cookie answer through (only essential cookies)' });
+          return true;
+        }
         onMessage({ type: 'log', message: `Kept the player on the post (blocked ${req.url.slice(0, 80)})` });
         return false;
       }}

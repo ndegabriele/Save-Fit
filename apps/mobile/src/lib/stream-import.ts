@@ -236,7 +236,7 @@ function findAddress(post: string, carousel = false, pageOnly = false): Promise<
       const f = store.getState().posts[post];
       if (f?.state === 'ready' && (f.address || f.items)) return done(() => resolve({ address: f.address ?? null, items: f.items ?? null }));
       if (f?.state === 'failed') return done(() => reject(new Error(f.error ?? 'The post’s page didn’t show its video.')));
-      if (f?.state === 'ask') return done(() => reject(new Error(`${postPlatform(post) === 'facebook' ? 'Facebook' : 'Instagram'} asked for a login before showing this post. Try again later, or on another connection.`)));
+      if (f?.state === 'ask') return done(() => reject(new Error(`${postPlatform(post) === 'facebook' ? 'Facebook' : 'Instagram'} wanted an answer (a login or its cookie question) before showing this post. Try again later, or on another connection.`)));
     };
     const timer = setTimeout(() => done(() => reject(new Error('The post’s video didn’t show in time. Try again.'))), FIND_MS);
     const unsub = store.subscribe(check);
