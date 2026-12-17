@@ -1,6 +1,8 @@
 import { ScrollView, View } from 'react-native';
 import { BuildingProgress, type BuildKind } from '@/components/import/building-progress';
 import { ActionButton } from '@/components/ui/action-button';
+import { Icon } from '@/components/ui/icon';
+import { Sparkles } from '@/components/ui/icons';
 import { AppText } from '@/components/ui/text';
 import type { ImportStage } from '@/lib/api';
 
@@ -40,6 +42,8 @@ export function ImportProgress({
         )}
       </View>
       <View className="gap-3 pt-4">
+        {/* Every way in (share sheet, link, own video, notes) lands here, so the AI note is said once, here (Nick, 2026-12-17). */}
+        {stage === 'failed' ? null : <AiNote />}
         {/* Small and plain, like the allowance line over Save workout. */}
         {stage === 'failed' ? null : (
           <AppText variant="label" className="text-center text-muted">
@@ -50,5 +54,17 @@ export function ImportProgress({
         <ActionButton variant="tertiary" size="lg" label="Back to library" onPress={onLibrary} />
       </View>
     </ScrollView>
+  );
+}
+
+/** The small "AI can make mistakes" note: a quiet pill, so it reads as a footnote and not a warning. */
+function AiNote() {
+  return (
+    <View className="flex-row items-center gap-2 self-center rounded-full bg-surface-secondary px-3 py-2">
+      <Icon icon={Sparkles} size={16} color="muted" />
+      <AppText variant="caption" className="shrink text-muted">
+        AI can make mistakes. Exercise names may be off.
+      </AppText>
+    </View>
   );
 }

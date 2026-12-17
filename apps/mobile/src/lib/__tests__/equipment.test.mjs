@@ -20,3 +20,10 @@ test('a workout uses everything its moves use', () => {
   const blocks = [{ exercises: [{ equipment: ['Dumbbells'] }, { equipment: ['Mat', 'dumbbells'] }] }, { exercises: [{ equipment: [] }] }];
   assert.deepEqual(workoutEquipment(blocks), ['Dumbbells', 'Mat']);
 });
+
+test('an imported name and the picked standard name make one tag', () => {
+  assert.deepEqual(uniqueEquipment(['Kettlebell', 'Kettlebells']), ['Kettlebells']);
+  assert.deepEqual(uniqueEquipment(['Parallettes', 'parallettes', 'DBs']), ['Parallettes', 'Dumbbells']);
+  const blocks = [{ exercises: [{ equipment: ['Kettlebell'] }] }, { exercises: [{ equipment: ['Kettlebells', 'Mat'] }] }];
+  assert.deepEqual(workoutEquipment(blocks), ['Kettlebells', 'Mat']);
+});

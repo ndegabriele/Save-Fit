@@ -3,7 +3,7 @@ import { Input, TextArea, TextField } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
-import { ClipboardPaste, Images, Lightbulb, Sparkles, Video, X } from '@/components/ui/icons';
+import { ClipboardPaste, Images, Lightbulb, Video, X } from '@/components/ui/icons';
 import { InfoButton } from '@/components/ui/info-button';
 import { RoundButton } from '@/components/ui/round-button';
 import { Section } from '@/components/ui/section';
@@ -45,33 +45,32 @@ export function SaveWorkoutForm({
 }) {
   return (
     <>
-          {/* The link lives inside the coloured tile: the main way in. */}
-          <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
-            <View className="size-11 items-center justify-center rounded-full bg-foreground">
-              <Icon icon={Sparkles} size={20} color="background" />
-            </View>
-            <View className="gap-2">
+          {/* No coloured tile (Nick, 2026-12-17): plain text and one surface card, so the screen reads like Settings and looks the same on every theme. */}
+          <View className="gap-4">
+            <View className="gap-2 px-1">
               <AppText variant="display">Drop a reel,{'\n'}get a workout.</AppText>
-              <AppText variant="body" className="text-foreground/80">
+              <AppText variant="body" className="text-muted">
                 Instagram, TikTok, YouTube and Facebook links work.
               </AppText>
             </View>
-            <TextField isInvalid={linkError}>
-              <View className="flex-row items-center gap-2">
-                <View className="flex-1">
-                  <Input
-                    value={url}
-                    onChangeText={onUrl}
-                    placeholder="Paste link here"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    accessibilityLabel="Link"
-                  />
+            <View className="rounded-[22px] bg-surface p-3 shadow-surface" style={{ borderCurve: 'continuous' }}>
+              <TextField isInvalid={linkError}>
+                <View className="flex-row items-center gap-2">
+                  <View className="flex-1">
+                    <Input
+                      value={url}
+                      onChangeText={onUrl}
+                      placeholder="Paste link here"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                      accessibilityLabel="Link"
+                    />
+                  </View>
+                  <RoundButton icon={ClipboardPaste} label="Paste from clipboard" tone="accent" size={48} feedback="none" onPress={onPaste} />
                 </View>
-                <RoundButton icon={ClipboardPaste} label="Paste from clipboard" tone="accent" size={48} feedback="none" onPress={onPaste} />
-              </View>
-            </TextField>
+              </TextField>
+            </View>
           </View>
 
           <Section title="Your own video" heading="title">

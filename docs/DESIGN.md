@@ -61,7 +61,8 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 | A number in a circle (exercise, step, merge pick) | `IndexBadge` |
 | A group of settings rows, iOS Settings style: one rounded surface per group, 32 pt ink icon tiles (lime for Upgrade, red for Delete), hairlines inset to the text, explanations in a footnote under the group rather than long row descriptions | `SettingsList` + `SettingsRow` (`NavRow`, `SwitchRow` build on it) |
 | Settings row with a switch | `SwitchRow` |
-| Pick-one pills (filters, type, level, part, rest) | `Choice` / `ChoicePill` (selected = lime) |
+| Pick-one pills (filters, rest presets) | `Choice` / `ChoicePill` (selected = lime) |
+| Pick-one lists that grew too long for pills (Edit workout's type & level, a part's kind & timing): a Settings row with the value opens a bottom sheet of grouped rows, lime tick on the pick, picks apply at once, Done closes | `OptionSheet` |
 | A workout in a list (Home list view, Merge): 64 px picture, two-line title, type · min · coach, 44 px control | `WorkoutListTile` (plain surface on Home, category colour in Merge) |
 | A workout's small picture | `Thumb` (+ `workoutThumbnail()`), `tinted` on plain surfaces |
 | Coach avatar + name (+ handle) | `CreatorRow` (`inline` above parts in the preview) |

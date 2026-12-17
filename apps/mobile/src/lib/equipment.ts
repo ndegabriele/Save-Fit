@@ -49,15 +49,21 @@ export function standardEquipment(name: string): string {
   return BY_NAME.get(k) ?? BY_NAME.get(k.replace(/\s*\(optional\)$/, '')) ?? name.trim();
 }
 
-/** Case-insensitive de-duplication that keeps the first spelling. */
+/**
+ * One tag per piece of equipment, named the way the standard list names it: "Kettlebell" from the
+ * import and "Kettlebells" picked in the exercise editor become one "Kettlebells". Names off the
+ * list keep their own spelling (first one wins, case ignored).
+ */
 export function uniqueEquipment(items: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const i of items) {
     const t = i.trim();
-    if (!t || seen.has(key(t))) continue;
-    seen.add(key(t));
-    out.push(t);
+    if (!t) continue;
+    const label = standardEquipment(t);
+    if (seen.has(key(label))) continue;
+    seen.add(key(label));
+    out.push(label);
   }
   return out;
 }
