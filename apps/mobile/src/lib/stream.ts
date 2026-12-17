@@ -435,6 +435,8 @@ export const GENERIC_DRIVER = `(function () {
   var tries = 0, lastTry = 0, webPresses = 0, askedForTap = false, consent = false, lastLook = 0, metaSent = false;
   var cookies = false, cookieLooks = 0, declines = 0, held = false, login = false;
   var MAX_TRIES = 4;
+  // How long a login form may show before it counts as the page asking for a login (see the look below).
+  var LOGIN_WAIT_MS = 6000, formSince = 0;
   // The link that lets the web carry on when a site first pushes its app, in the languages we've seen.
   var WEB_ON = /^(continue (on|to|in) (the )?(web|browser)|weiter im (web|browser)|continuar (en|na) (la )?web|continuer sur (le )?web|continua (sul|nel) web|verder (op|in) (het )?web)$/i;
   // Links that only open the app or its store page: pressing them never plays anything here.
@@ -638,7 +640,12 @@ export const GENERIC_DRIVER = `(function () {
       if (now - lastLook > 1000) {
         lastLook = now;
         // A login form instead of the post: nothing here can start, so say so once and stop trying.
-        if (!login && document.querySelector('input[type="password"]')) {
+        // Public Facebook posts keep a login bar and a "sent you a reel" sign-in box over the post while
+        // its video loads underneath, so a login form only counts once no video has come for a while.
+        var form = !!document.querySelector('input[type="password"]');
+        if (!form) { formSince = 0; }
+        else if (!formSince) { formSince = now; }
+        if (!login && form && now - formSince >= LOGIN_WAIT_MS) {
           login = true;
           send({ type: 'login', url: location.href });
         }
