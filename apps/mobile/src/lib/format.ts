@@ -50,11 +50,29 @@ export const BLOCK_LABEL: Record<BlockKind, string> = {
   cooldown: 'Cool-down',
 };
 
+/** One line under each part kind in Edit workout's part sheet. */
+export const BLOCK_DETAIL: Record<BlockKind, string> = {
+  warmup: 'Get warm and moving',
+  main: 'The main work',
+  circuit: 'Moves back to back, then repeat',
+  finisher: 'A short, hard push at the end',
+  cooldown: 'Slow down and stretch',
+};
+
 export const FORMAT_LABEL: Record<BlockFormat, string> = {
   amrap: 'AMRAP',
   emom: 'EMOM',
   for_time: 'For time',
   tabata: 'Tabata',
+};
+
+/** One line under each timing in Edit workout's part sheet ('none' = plain rounds). */
+export const FORMAT_DETAIL: Record<BlockFormat | 'none', string> = {
+  none: 'Set rounds with rest between',
+  amrap: 'As many rounds as you can in the time',
+  emom: 'A new round at the start of every minute',
+  for_time: 'Finish the work as fast as you can',
+  tabata: '20 s on, 10 s off, over and over',
 };
 
 /** "20 min", "90 s", "1 min 30 s". */

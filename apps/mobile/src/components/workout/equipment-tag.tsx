@@ -4,6 +4,7 @@ import { EquipmentIcon } from '@/components/ui/equipment-icon';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
+import { uniqueEquipment } from '@/lib/equipment';
 /**
  * The one equipment tag used everywhere: the equipment's own icon (equipment-icons.ts), a short label, on the theme's soft secondary colour (violet, blue or clay; Nick, 2026-12-01). "md" is for the workout page.
  * `muted` is the grey "No equipment" tag. Load and grip details live in "How to do it".
@@ -24,7 +25,9 @@ export function EquipmentTag({ label, size = 'sm', muted }: { label: string; siz
 }
 
 /** A move or workout with no equipment says so, so the tag row is never just missing. */
-export function EquipmentTags({ items, className, max, size }: { items: string[]; className?: string; max?: number; size?: 'sm' | 'md' }) {
+export function EquipmentTags({ items: raw, className, max, size }: { items: string[]; className?: string; max?: number; size?: 'sm' | 'md' }) {
+  // Workouts saved before names were tidied can hold "Kettlebell" and "Kettlebells": show one tag.
+  const items = uniqueEquipment(raw);
   if (!items.length)
     return (
       <View className={cn('flex-row', className)}>

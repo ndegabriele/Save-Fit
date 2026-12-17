@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Input, Label, TextField, useToast } from 'heroui-native';
-import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from '@/components/ui/icons';
+import { ArrowDown, ArrowUp, Check, Layers, Plus, Settings2, Trash2, X, Zap } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -11,9 +11,11 @@ import { RoundButton } from '@/components/ui/round-button';
 import { Stepper } from '@/components/ui/stepper';
 import { AppText } from '@/components/ui/text';
 import { Choice } from '@/components/ui/choice';
+import { OptionSheet } from '@/components/ui/option-sheet';
+import { RowChevron, SettingsList, SettingsRow } from '@/components/ui/settings-list';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { haptic } from '@/lib/feedback';
-import { BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, FORMAT_LABEL, shortDuration } from '@/lib/format';
+import { BLOCK_DETAIL, BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, FORMAT_DETAIL, FORMAT_LABEL, shortDuration } from '@/lib/format';
 import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
 import { normalizeExercise } from '@/lib/normalize';
@@ -49,6 +51,8 @@ export default function EditWorkout() {
   // Edits apply as you go (so the exercise editor sees them); Cancel puts this snapshot back.
   const original = useRef(workout);
   const [open, setOpen] = useState<string | null>(null);
+  // Which picker sheet is up: 'workout' (type & level) or a part's id (its kind & timing).
+  const [picker, setPicker] = useState<string | null>(null);
   // With "Help improve imports" on, a fixed import is sent anonymously on the way out.
   useShareEdits(id);
   // Edits save as you go, so leaving (swipe back, Save) with the title cleared would keep a blank
@@ -113,20 +117,11 @@ export default function EditWorkout() {
             <Label>Coach</Label>
             <CoachInput workout={workout} onChange={(creators) => patch({ creators })} />
           </TextField>
-          <Choice<Category>
-            label="Type"
-            value={workout.category}
-            options={Object.keys(CATEGORY_LABEL) as Category[]}
-            format={(c) => CATEGORY_LABEL[c]}
-            onChange={(category) => patch({ category })}
-          />
-          <Choice<Difficulty>
-            label="Level"
-            value={workout.difficulty}
-            options={Object.keys(DIFFICULTY_LABEL) as Difficulty[]}
-            format={(d) => DIFFICULTY_LABEL[d]}
-            onChange={(difficulty) => patch({ difficulty })}
-          />
+          {/* Type and level used to be two rows of pills; they live in one sheet now (Nick, 2026-12-17). */}
+          <SettingsList>
+            <SettingsRow icon={Settings2} title="Type" value={CATEGORY_LABEL[workout.category]} right={<RowChevron />} onPress={() => setPicker('workout')} />
+            <SettingsRow icon={Zap} title="Level" value={DIFFICULTY_LABEL[workout.difficulty]} right={<RowChevron />} onPress={() => setPicker('workout')} />
+          </SettingsList>
         </View>
 
         {workout.blocks.map((block, bi) => (
@@ -160,26 +155,43 @@ export default function EditWorkout() {
                 onPress={() => patch({ blocks: workout.blocks.filter((b) => b.id !== block.id) })}
               />
             </View>
-            <Choice<BlockKind>
-              value={block.kind}
-              options={Object.keys(BLOCK_LABEL) as BlockKind[]}
-              format={(k) => BLOCK_LABEL[k]}
-              onChange={(kind) => patchBlock(block.id, (b) => ({ ...b, kind, title: BLOCK_LABEL[kind] }))}
-            />
-            {/* Full-width rows, like "rest between exercises": "1 min 30s" needs the room. */}
-            {/* Timed formats (AMRAP, EMOM, For time, Tabata): shown on the part's pill and in the player. */}
-            <Choice<BlockFormat | 'none'>
-              value={block.format ?? 'none'}
-              options={['none', ...(Object.keys(FORMAT_LABEL) as BlockFormat[])]}
-              format={(f) => (f === 'none' ? 'Rounds' : FORMAT_LABEL[f])}
-              onChange={(f) =>
-                patchBlock(block.id, (b) => ({
-                  ...b,
-                  format: f === 'none' ? null : f,
-                  timeCapSec: f === 'none' || f === 'tabata' ? null : (b.timeCapSec ?? 20 * 60),
-                  everySec: f === 'emom' ? (b.everySec ?? 60) : null,
-                }))
-              }
+            {/* Part kind and timed format (AMRAP, EMOM, For time, Tabata) in one sheet; the format shows on the part's pill and in the player. */}
+            <SettingsList>
+              <SettingsRow
+                icon={Layers}
+                title="Part type"
+                value={`${BLOCK_LABEL[block.kind]} · ${block.format ? FORMAT_LABEL[block.format] : 'Rounds'}`}
+                right={<RowChevron />}
+                onPress={() => setPicker(block.id)}
+              />
+            </SettingsList>
+            <OptionSheet<BlockKind, BlockFormat | 'none'>
+              isOpen={picker === block.id}
+              onClose={() => setPicker(null)}
+              title={`Part ${bi + 1}`}
+              groups={[
+                {
+                  title: 'Part',
+                  value: block.kind,
+                  options: (Object.keys(BLOCK_LABEL) as BlockKind[]).map((k) => ({ value: k, label: BLOCK_LABEL[k], detail: BLOCK_DETAIL[k] })),
+                  onChange: (kind: BlockKind) => patchBlock(block.id, (b) => ({ ...b, kind, title: BLOCK_LABEL[kind] })),
+                },
+                {
+                  title: 'Timing',
+                  value: block.format ?? 'none',
+                  options: [
+                    { value: 'none' as const, label: 'Rounds', detail: FORMAT_DETAIL.none },
+                    ...(Object.keys(FORMAT_LABEL) as BlockFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f], detail: FORMAT_DETAIL[f] })),
+                  ],
+                  onChange: (f: BlockFormat | 'none') =>
+                    patchBlock(block.id, (b) => ({
+                      ...b,
+                      format: f === 'none' ? null : f,
+                      timeCapSec: f === 'none' || f === 'tabata' ? null : (b.timeCapSec ?? 20 * 60),
+                      everySec: f === 'emom' ? (b.everySec ?? 60) : null,
+                    })),
+                },
+              ]}
             />
             {block.format && block.format !== 'tabata' ? (
               <Stepper
@@ -287,6 +299,26 @@ export default function EditWorkout() {
 
         <ActionButton variant="tertiary" size="lg" icon={Plus} label="Add a part" onPress={addBlock} />
       </ScrollView>
+
+      <OptionSheet<Category, Difficulty>
+        isOpen={picker === 'workout'}
+        onClose={() => setPicker(null)}
+        title="Type & level"
+        groups={[
+          {
+            title: 'Type',
+            value: workout.category,
+            options: (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => ({ value: c, label: CATEGORY_LABEL[c] })),
+            onChange: (category: Category) => patch({ category }),
+          },
+          {
+            title: 'Level',
+            value: workout.difficulty,
+            options: (Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => ({ value: d, label: DIFFICULTY_LABEL[d] })),
+            onChange: (difficulty: Difficulty) => patch({ difficulty }),
+          },
+        ]}
+      />
 
       {/* Save, pinned like Start workout on the workout page. */}
       <BottomBar>
