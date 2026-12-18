@@ -58,6 +58,15 @@ export default function PaywallScreen() {
   // A store build only sells at the store's own price, never at a placeholder.
   const sellable = !storeAvailable() || Boolean(prices[choice].fromStore);
 
+  // A plan the store didn't return (or not yet) isn't offered: its placeholder terms are never shown.
+  const offered = (p: typeof yearly) => !storeAvailable() || Boolean(p.fromStore);
+  const showYearly = offered(yearly) || !offered(monthly);
+  const showMonthly = offered(monthly) || !offered(yearly);
+  // The chosen plan wasn't returned by the store: the one that was.
+  useEffect(() => {
+    if (choice === PRODUCTS.yearly && !showYearly) setChoice(PRODUCTS.monthly);
+    else if (choice === PRODUCTS.monthly && !showMonthly) setChoice(PRODUCTS.yearly);
+  }, [choice, showYearly, showMonthly]);
   const chosen = prices[choice];
   const days = trialDays(chosen);
   const every = chosen.period ? `${chosen.price} a ${chosen.period}` : chosen.price;
@@ -90,7 +99,7 @@ export default function PaywallScreen() {
           const ends = new Date(endsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
           toast.show(
             reminded
-              ? { variant: 'success', label: 'Your free trial has started', description: `We’ll remind you the day before it ends on ${ends}.` }
+              ? { variant: 'success', label: 'Your free trial has started', description: `It ends on ${ends}. We’ll remind you before then.` }
               : {
                   variant: 'success',
                   label: 'Your free trial has started',
@@ -128,8 +137,8 @@ export default function PaywallScreen() {
 
   const renewal = renewalTerms(chosen);
   const timeline = days ? trialTimeline(days) : null;
-  // Both plans carry the same trial in App Store Connect; this is the hero's promise when either has it.
-  const anyTrial = trialDays(yearly) ?? trialDays(monthly);
+  // "Both plans start with N days free" only when the store confirms the same trial on both.
+  const bothTrial = showYearly && showMonthly && trialDays(yearly) !== null && trialDays(yearly) === trialDays(monthly) ? trialDays(yearly) : null;
   const free = account && account.plan === 'free' ? account : null;
   const limitText = free
     ? free.allowance === 1
@@ -204,12 +213,13 @@ export default function PaywallScreen() {
         </View>
 
         <View className="gap-4 pt-2">
-          {anyTrial ? (
+          {bothTrial ? (
             // Kept smaller than the prices: Apple wants the amount billed to be the clearest number (3.1.2).
             <AppText variant="label" className="text-center text-muted">
-              Both plans start with {anyTrial} days free
+              Both plans start with {bothTrial} days free
             </AppText>
           ) : null}
+          {showYearly ? (
           <PriceOption
             title="Yearly"
             detail={trialDays(yearly) ? `${trialDays(yearly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
@@ -219,6 +229,8 @@ export default function PaywallScreen() {
             selected={choice === PRODUCTS.yearly}
             onPress={() => setChoice(PRODUCTS.yearly)}
           />
+          ) : null}
+          {showMonthly ? (
           <PriceOption
             title="Monthly"
             detail={trialDays(monthly) ? `${trialDays(monthly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
@@ -227,6 +239,7 @@ export default function PaywallScreen() {
             selected={choice === PRODUCTS.monthly}
             onPress={() => setChoice(PRODUCTS.monthly)}
           />
+          ) : null}
         </View>
 
         <Tappable onPress={() => router.replace('/credits')} accessibilityLabel="Buy a pack instead">

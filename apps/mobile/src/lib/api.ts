@@ -238,6 +238,16 @@ export async function getImport(jobId: string): Promise<ImportJob> {
   return json<ImportJob>(await request(`${apiUrl()}/v1/imports/${jobId}`, { headers: headers() }));
 }
 
+/** Stops an import whose card was removed. True when it was stopped in time (no AI call, the conversion comes back). */
+export async function cancelImport(jobId: string): Promise<boolean> {
+  try {
+    const res = await json<{ cancelled: boolean }>(await request(`${apiUrl()}/v1/imports/${jobId}`, { method: 'DELETE', headers: headers() }));
+    return res.cancelled;
+  } catch {
+    return false;
+  }
+}
+
 export async function ping(base: string): Promise<boolean> {
   try {
     const res = await request(`${base.replace(/\/+$/, '')}/health`, {}, 6_000);

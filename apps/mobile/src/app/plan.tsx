@@ -12,6 +12,7 @@ import { AppText } from '@/components/ui/text';
 import { ensureAccount, useAccount } from '@/lib/account';
 import { STORE_NAME } from '@/lib/plans';
 import { manageSubscription, restore } from '@/lib/purchases';
+import { hasReminder } from '@/lib/trial-reminder';
 
 /**
  * Plan: what you're on, what's left, and everything you can buy or manage.
@@ -27,6 +28,12 @@ export default function PlanScreen() {
   useEffect(() => {
     void ensureAccount();
   }, []);
+  // Only promise the trial reminder when it's really scheduled (notifications may be off).
+  const [reminderSet, setReminderSet] = useState(false);
+  const onTrial = Boolean(account?.trial);
+  useEffect(() => {
+    if (onTrial) void hasReminder().then(setReminderSet);
+  }, [onTrial, account?.planExpiresAt]);
 
   const paid = Boolean(account && account.plan !== 'free');
 
@@ -70,7 +77,9 @@ export default function PlanScreen() {
             </AppText>
           ) : paid && account.trial ? (
             <AppText variant="caption" className="-mt-4">
-              We’ll send you a reminder the day before your trial ends. To stop it, cancel in Manage subscription before then.
+              {reminderSet
+                ? 'We’ll send you a reminder before your trial ends. To stop it, cancel in Manage subscription at least 24 hours before the date above.'
+                : 'To stop it, cancel in Manage subscription at least 24 hours before the date above. Turn on notifications to get a reminder.'}
             </AppText>
           ) : null}
 

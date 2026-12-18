@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ensureAccount } from './account';
-import { ApiError, getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
+import { ApiError, cancelImport, getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
 import { haptic, play } from './feedback';
 import { dropHeldStills, keepMoveStills } from './move-stills';
 import { useStore } from './store';
@@ -63,6 +63,9 @@ export async function retryImport(workoutId: string): Promise<void> {
     else useStore.getState().failImport(workoutId, 'This post can’t be read again. Share it to wodstash once more.');
     return;
   }
+  // Locked straight away (the card turns into "processing"), so a second tap can't start a second job.
+  if (w.status !== 'failed') return;
+  useStore.getState().update(workoutId, (x) => ({ ...x, status: 'processing', jobId: null, jobStage: 'queued', error: null, updatedAt: Date.now() }));
   try {
     await ensureAccount();
     const job = w.uploadJobId
@@ -72,6 +75,23 @@ export async function retryImport(workoutId: string): Promise<void> {
   } catch (e) {
     useStore.getState().failImport(workoutId, e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.');
   }
+}
+
+/**
+ * Removes a card from the library. One still being imported is stopped on the server too: 'stopped'
+ * when that was in time (no AI call, the workout comes back), 'counted' when the AI was already
+ * writing it (it still counts).
+ */
+export async function removeImport(workoutId: string): Promise<'removed' | 'stopped' | 'counted'> {
+  const w = useStore.getState().workouts.find((x) => x.id === workoutId);
+  useStore.getState().remove(workoutId);
+  if (!w || w.status !== 'processing') return 'removed';
+  dropHeldStills(workoutId);
+  // Still being read on this phone: nothing was sent yet (the reading stops when it finds the card gone).
+  if (!w.jobId) return 'stopped';
+  const stopped = await cancelImport(w.jobId);
+  void ensureAccount();
+  return stopped ? 'stopped' : 'counted';
 }
 
 /** Mounted once at the root. Polls every processing workout until it is ready or failed. */
@@ -85,6 +105,9 @@ export function ImportRunner() {
       for (const w of useStore.getState().workouts) {
         if (w.status === 'processing' && !w.jobId && w.source?.streamed && !isReadingOnPhone(w.id)) {
           useStore.getState().failImport(w.id, 'The app closed while it read this post. Tap Try again.');
+        } else if (w.status === 'processing' && !w.jobId && !w.source?.streamed && Date.now() - w.updatedAt > 2 * 60_000) {
+          // Try again was tapped but the app closed before the server answered.
+          useStore.getState().failImport(w.id, 'The app closed before this import started. Tap Try again.');
         }
       }
       const pending = useStore.getState().workouts.filter((w) => w.status === 'processing' && w.jobId);

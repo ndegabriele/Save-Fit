@@ -58,3 +58,15 @@ test('price per workout is formatted in the store currency', () => {
   assert.match(eachPrice({ price: '¥1,500', amount: 1500, currency: 'JPY' }, 10), /150 each/);
   assert.equal(eachPrice({ price: '€2.99' }, 10), null);
 });
+
+test('the trial reminder names the right day (audit 21)', async () => {
+  const { trialEndingTitle, reminderTime, cancelBy } = await import('../price-terms.ts');
+  // Starts 1 Jan 08:00 local, ends 4 Jan 08:00: the reminder moves to 2 Jan 20:00, two days before.
+  const start = new Date(2027, 0, 1, 8, 0).getTime();
+  const ends = new Date(2027, 0, 4, 8, 0).getTime();
+  const at = reminderTime(ends, start);
+  assert.equal(new Date(at).getDate(), 2);
+  assert.doesNotMatch(trialEndingTitle(at, ends), /tomorrow/);
+  assert.match(trialEndingTitle(new Date(2027, 0, 3, 12).getTime(), ends), /tomorrow/);
+  assert.equal(cancelBy(ends), ends - 24 * 3_600_000);
+});

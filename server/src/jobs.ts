@@ -26,6 +26,8 @@ export interface Job {
   charge?: Charge | null;
   /** The user agreed to share this import, anonymously, for training (Settings → Help improve imports). */
   share?: boolean;
+  /** Failed, and its conversion not given back yet: a restart in between still gives it back. */
+  refundDue?: boolean;
 }
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
@@ -115,6 +117,25 @@ export async function backfillOwners(): Promise<number> {
 
 /** Imports of deleted accounts: never written to disk again, even if one was still running. */
 const deletedJobs = new Set<string>();
+/** Imports the person stopped before the AI was asked: they end as failed and give their conversion back. */
+const cancelledJobs = new Set<string>();
+
+/**
+ * Stops an import the person removed from their library. Before the AI call it's stopped and refunded
+ * (true); once the AI is writing the workout it finishes and still counts (false).
+ */
+export function cancelJob(id: string): boolean {
+  const job = jobs.get(id);
+  if (!job || job.status !== 'pending' || job.stage === 'structuring') return false;
+  cancelledJobs.add(id);
+  return true;
+}
+
+class Cancelled extends Error {
+  constructor() {
+    super('Stopped.');
+  }
+}
 
 async function save(job: Job) {
   if (deletedJobs.has(job.id)) return;
@@ -151,9 +172,8 @@ export async function createJob(
 ): Promise<Job> {
   const job: Job = { id: randomUUID(), status: 'pending', stage: 'queued', url, text, upload: upload?.name ?? null, stream: stream?.post ?? null, createdAt: Date.now(), charge, share };
   await mkdir(jobDir(job.id), { recursive: true });
-  if (upload) await upload.write(jobDir(job.id));
-  if (stream) await stream.write(jobDir(job.id));
-  if (apiKey) keys.set(job.id, apiKey);
+  // The record and its pending marker first: a restart while a big video is still being written finds
+  // the import and gives its conversion back (see recoverInterrupted).
   await save(job);
   await mkdir(pendingDir(), { recursive: true });
   await writeFile(path.join(pendingDir(), job.id), '');
@@ -161,6 +181,16 @@ export async function createJob(
     await mkdir(ownersDir(), { recursive: true });
     await appendFile(ownerFile(charge.accountId), `${job.id}\n`);
   }
+  try {
+    if (upload) await upload.write(jobDir(job.id));
+    if (stream) await stream.write(jobDir(job.id));
+  } catch (e) {
+    // The caller gives the conversion back: this import must not be refunded again at the next start.
+    await save({ ...job, status: 'failed', stage: 'failed', error: 'Couldn’t save what was sent. Try again.' });
+    await rm(path.join(pendingDir(), job.id), { force: true }).catch(() => {});
+    throw e;
+  }
+  if (apiKey) keys.set(job.id, apiKey);
   queue.push(job.id);
   void pump();
   return job;
@@ -203,9 +233,17 @@ export async function recoverInterrupted(): Promise<number> {
     if (jobs.has(id)) continue;
     try {
       const job = JSON.parse(await readFile(path.join(jobDir(id), 'job.json'), 'utf8')) as Job;
-      if (job.status === 'pending') {
-        await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ ...job, status: 'failed', stage: 'failed', error: 'The server restarted. Try again.' }));
-        await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
+      if (job.status === 'pending' || job.refundDue) {
+        const failed = job.status === 'pending' ? { status: 'failed', stage: 'failed', error: 'The server restarted. Try again.' } : {};
+        await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ ...job, ...failed, refundDue: true }));
+        try {
+          await refund(job.charge);
+        } catch (err) {
+          // Kept, with its marker, for the next start.
+          console.error(`[job ${id}] refund failed: ${(err as Error).message}`);
+          continue;
+        }
+        await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ ...job, ...failed, refundDue: false }));
         n++;
       }
       // The phone's stills of a streamed post were only for writing the workout (the privacy page
@@ -237,6 +275,7 @@ async function runJob(id: string) {
   const dir = jobDir(id);
   const setStage = async (stage: Stage) => save({ ...(jobs.get(id) as Job), stage });
   try {
+    if (cancelledJobs.has(id)) throw new Cancelled();
     let media: Media;
     if (job.stream) {
       media = await readStreamedPost(job.stream, dir, (s) => void setStage(s));
@@ -247,6 +286,8 @@ async function runJob(id: string) {
     } else {
       media = { platform: 'other', title: null, caption: null, uploader: null, handle: null, duration: null, videoFile: null, thumbnailFile: null, subtitles: null, frames: [], cuts: [] };
     }
+    // Stopped by the person while it was waiting or being read: no AI call, conversion back (catch below).
+    if (cancelledJobs.has(id)) throw new Cancelled();
     await setStage('structuring');
     const result = ENGINE === 'local'
       ? await convertLocally(media, job.text, job.url, DATA_DIR)
@@ -262,12 +303,20 @@ async function runJob(id: string) {
     error = error.match(/"message":"((?:[^"\\]|\\.)*)"/)?.[1] ?? error;
     if (/authentication|invalid x-api-key|401/i.test(error)) error = 'Your Claude API key was rejected. Check it in Settings → AI account.';
     else if (/credit balance|billing/i.test(error)) error = 'Your Anthropic account is out of credit. Add credit at console.anthropic.com.';
-    console.error(`[job ${id}] failed: ${error}`);
-    await save({ ...(jobs.get(id) as Job), status: 'failed', stage: 'failed', error });
-    // A failed import doesn't use up a conversion.
-    await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
+    if (e instanceof Cancelled) console.log(`[job ${id}] stopped by its owner before the AI call`);
+    else console.error(`[job ${id}] failed: ${error}`);
+    // A failed import doesn't use up a conversion. Marked due first, so a restart before the refund
+    // still gives it back (recoverInterrupted: the pending marker is only removed after this).
+    await save({ ...(jobs.get(id) as Job), status: 'failed', stage: 'failed', error, refundDue: Boolean(job.charge) });
+    try {
+      await refund(job.charge);
+      await save({ ...(jobs.get(id) as Job), refundDue: false });
+    } catch (err) {
+      console.error(`[job ${id}] refund failed: ${(err as Error).message}`);
+    }
   } finally {
     keys.delete(id);
+    cancelledJobs.delete(id);
     await rm(path.join(pendingDir(), id), { force: true }).catch(() => {});
     // Memory holds only running imports and recent results: at scale the map would otherwise grow forever.
     setTimeout(() => {

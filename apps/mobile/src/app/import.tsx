@@ -17,7 +17,7 @@ import { AppText } from '@/components/ui/text';
 import { type BuildKind } from '@/components/import/building-progress';
 import { ImportProgress } from '@/components/import/import-progress';
 import { SaveWorkoutForm } from '@/components/import/save-form';
-import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
+import { allowanceText, canImport, ensureAccount, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError, hasServer, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
@@ -66,8 +66,9 @@ export default function ImportScreen() {
   const [consentOpen, setConsentOpen] = useState(false);
   const started = useRef(false);
   const account = useAccount((s) => s.account);
-  /** Out of conversions: the paywall for a free account, packs for a subscriber. */
-  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
+  /** Out of conversions: the paywall for a free account, packs for a subscriber. `limit`: say they ran out (only when they have). */
+  const getMore = (a: Account | null, limit = true) =>
+    router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: limit ? { reason: 'limit' } : {} });
 
   // A recorded or picked video belongs to this visit of the screen only.
   useEffect(() => () => setVideo(null), [setVideo]);
@@ -86,7 +87,11 @@ export default function ImportScreen() {
       setLinkError(true);
       return setError('wodstash works with links from Instagram, TikTok, YouTube and Facebook.');
     }
-    if (!canImport(account)) return getMore(account);
+    // The saved numbers can be old (a refill, a purchase on another phone): check before asking for money.
+    if (!canImport(account)) {
+      const latest = await ensureAccount();
+      if (!canImport(latest ?? account)) return getMore(latest ?? account);
+    }
     if (!useStore.getState().settings.aiConsent) return setConsentOpen(true);
     setBusy(true);
     setError(null);
@@ -206,7 +211,7 @@ export default function ImportScreen() {
       {/* Pinned to the bottom so Save is always in reach while the sheet scrolls. */}
       {workoutId ? null : (
         <BottomBar>
-          {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
+          {account ? <AllowanceNote account={account} onMore={() => getMore(account, !canImport(account))} /> : null}
           <ActionButton
             icon={video ? Video : Link2}
             label={busy ? (video ? 'Uploading…' : 'Sending…') : video && url.trim() ? 'Save from your video' : 'Save workout'}

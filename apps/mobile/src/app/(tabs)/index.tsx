@@ -1,5 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import { cn } from 'heroui-native';
+import { cn, useToast } from 'heroui-native';
 import { History, Layers, Link2, Plus, Search } from '@/components/ui/icons';
 import { ActionRow } from '@/components/ui/action-row';
 import { Sheet } from '@/components/ui/sheet';
@@ -21,7 +21,7 @@ import { LibraryHeader, type LibraryFilter } from '@/components/home/library-hea
 import { homeTab } from '@/lib/home-tab';
 import { matchesQuery } from '@/lib/search';
 import { CATEGORY_LABEL } from '@/lib/format';
-import { retryImport } from '@/lib/import-runner';
+import { removeImport, retryImport } from '@/lib/import-runner';
 import { enterItem } from '@/lib/motion';
 import { useStore } from '@/lib/store';
 import { askForWorkoutReminders } from '@/lib/workout-reminders';
@@ -161,7 +161,15 @@ export default function Library() {
   );
   const playWorkout = useCallback((id: string) => router.push({ pathname: '/workout/[id]/play', params: { id } }), [router]);
   const retry = useCallback((id: string) => void retryImport(id), []);
-  const removeWorkout = useCallback((id: string) => useStore.getState().remove(id), []);
+  const { toast } = useToast();
+  // A card still being imported stops on the server too; one the AI was already writing still counts, so say so.
+  const removeWorkout = useCallback(
+    (id: string) =>
+      void removeImport(id).then((r) => {
+        if (r === 'counted') toast.show({ variant: 'default', label: 'Removed', description: 'It was already being written, so it still counts as a workout.' });
+      }),
+    [toast],
+  );
 
   return (
     // The header panel covers the status bar itself, so the screen adds no top inset.

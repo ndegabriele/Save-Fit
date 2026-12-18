@@ -108,3 +108,27 @@ export function eachPrice(p: Price, count: number): string | null {
     return null;
   }
 }
+
+/** Days between two moments on the phone's calendar (0 = the same day). */
+function calendarDays(from: number, to: number): number {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  return Math.round((day(to) - day(from)) / (24 * HOUR));
+}
+
+/**
+ * The trial reminder's title, true for the day it arrives: an evening reminder two days before
+ * the end says the weekday, not "tomorrow".
+ */
+export function trialEndingTitle(remindAt: number, endsAt: number): string {
+  const days = calendarDays(remindAt, endsAt);
+  if (days <= 0) return 'Your free trial ends today';
+  if (days === 1) return 'Your free trial ends tomorrow';
+  return `Your free trial ends on ${new Date(endsAt).toLocaleDateString(undefined, { weekday: 'long' })}`;
+}
+
+/** The last moment to cancel without being charged (Apple: at least 24 hours before the trial ends). */
+export const cancelBy = (endsAt: number) => endsAt - 24 * HOUR;

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { backfillOwners, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
+import { backfillOwners, cancelJob, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
 import { CorrectionBody, recordCorrection } from './dataset.ts';
 import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
@@ -276,6 +276,13 @@ app.get('/v1/imports/:id', async (c) => {
   const job = await getJob(c.req.param('id'));
   if (!job || !(await ownsJob(c, job))) return c.json({ error: 'Import not found' }, 404);
   return c.json(publicJob(job));
+});
+
+// The person removed an import's card: stop it if the AI hasn't been asked yet (then it's refunded).
+app.delete('/v1/imports/:id', async (c) => {
+  const job = await getJob(c.req.param('id'));
+  if (!job || !(await ownsJob(c, job))) return c.json({ error: 'Import not found' }, 404);
+  return c.json({ cancelled: cancelJob(job.id) });
 });
 
 function userKey(raw: string | undefined): string | null {
