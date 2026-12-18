@@ -3,7 +3,7 @@ import { useAccount, type Account } from './account';
 import { kv } from './kv';
 import { askToNotify, notifications, notifyPermission, scheduleAt, type NotificationsModule } from './notifications';
 import { STORE_NAME } from './plans';
-import { reminderTime } from './price-terms';
+import { cancelBy, reminderTime, trialEndingTitle } from './price-terms';
 import { useStore } from './store';
 
 /**
@@ -47,8 +47,8 @@ async function place(N: NotificationsModule, s: Saved): Promise<boolean> {
     return false;
   }
   await scheduleAt(N, 'account', ID, at, {
-    title: 'Your free trial ends tomorrow',
-    body: `wodstash plus starts on ${when(s.endsAt)}${s.price ? ` at ${s.price}` : ''}. Not for you? Cancel in your ${STORE_NAME} settings before then.`,
+    title: trialEndingTitle(at, s.endsAt),
+    body: `wodstash plus starts on ${when(s.endsAt)}${s.price ? ` at ${s.price}` : ''}. Not for you? Cancel in your ${STORE_NAME} settings before ${when(cancelBy(s.endsAt))}.`,
     url: '/plan',
   });
   return true;
@@ -108,7 +108,8 @@ export async function syncTrialReminder(a: Account | null): Promise<void> {
   if ((await notifyPermission()) === 'granted') await place(N, next).catch(() => {});
 }
 
-async function hasReminder(): Promise<boolean> {
+/** True when the trial reminder is really scheduled on this phone (Plan only promises it then). */
+export async function hasReminder(): Promise<boolean> {
   const N = notifications();
   if (!N) return false;
   const all = await N.getAllScheduledNotificationsAsync().catch(() => []);

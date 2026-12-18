@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { checkKey, MODEL } from './convert.ts';
-import { backfillOwners, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
+import { backfillOwners, cancelJob, createJob, DATA_DIR, drain, ENGINE, getJob, isDraining, recoverInterrupted, uploadFromJob } from './jobs.ts';
 import { CorrectionBody, recordCorrection } from './dataset.ts';
 import { detectPlatform, isHandle, MARKS_DIR, markFile, photoFile, UPLOAD_EXTENSIONS, type StreamedPost } from './media.ts';
 import { LOCAL_URL } from './local.ts';
@@ -278,6 +278,13 @@ app.get('/v1/imports/:id', async (c) => {
   return c.json(publicJob(job));
 });
 
+// The person removed an import's card: stop it if the AI hasn't been asked yet (then it's refunded).
+app.delete('/v1/imports/:id', async (c) => {
+  const job = await getJob(c.req.param('id'));
+  if (!job || !(await ownsJob(c, job))) return c.json({ error: 'Import not found' }, 404);
+  return c.json({ cancelled: cancelJob(job.id) });
+});
+
 function userKey(raw: string | undefined): string | null {
   if (!USER_KEYS) return null;
   const key = raw?.trim();
@@ -295,7 +302,16 @@ app.get('/media/:id/:file', async (c) => {
   if (!info?.isFile()) return c.notFound();
   const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
   const range = c.req.header('Range')?.match(/bytes=(\d*)-(\d*)/);
-  const headers: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
+  // The random job id in the address is what keeps a person's own video private, so it's never stored by
+  // shared caches or proxies (private), never sent on as a referrer and never indexed. Deleting the
+  // import or the account deletes the file, and the address stops working.
+  const headers: Record<string, string> = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+  };
   if (range) {
     const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1;

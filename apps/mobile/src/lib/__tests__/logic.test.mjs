@@ -42,8 +42,64 @@ test('reps steps carry the rep count', () => {
   assert.equal(steps[0].reps, 12);
 });
 
-test('duration estimate counts work, sides, sets and rests', () => {
-  assert.equal(workoutSeconds({ blocks: [block({ exercises: [ex({ sets: 2, perSide: true })] })] }), 2 * (30 * 2 + 10));
+test('duration estimate counts work, sides, sets and rests, but not a rest after the last move', () => {
+  assert.equal(workoutSeconds({ blocks: [block({ exercises: [ex({ sets: 2, perSide: true })] })] }), 2 * 30 * 2 + 10);
+});
+
+test('the duration matches what the player runs: back-to-back rests count once (audit 20)', () => {
+  // 3 rounds of 20 s, 60 s set rest and 60 s round rest: the player runs 20, 60, 20, 60, 20.
+  const w = { blocks: [block({ rounds: 3, restBetweenRoundsSec: 60, exercises: [ex({ durationSec: 20, restSec: 60 })] })] };
+  assert.equal(workoutSeconds(w), 180);
+});
+
+test('EMOM: one round per interval for the whole time, the rest filling each interval', () => {
+  const w = { blocks: [block({ format: 'emom', everySec: 60, timeCapSec: 20 * 60, rounds: 1, exercises: [ex({ durationSec: 20, restSec: 15 })] })] };
+  const steps = buildSequence(w);
+  const work = steps.filter((s) => s.kind === 'work');
+  assert.equal(work.length, 20);
+  assert.ok(work.every((s) => s.intervalStart && s.noCountdown));
+  const rest = steps.find((s) => s.kind === 'rest');
+  assert.equal(rest.fillTo, 60);
+  assert.equal(rest.durationSec, 40);
+  // No exercise rest inside an EMOM, and the last interval's rest is dropped at the end of the workout.
+  assert.equal(steps.length, 39);
+  assert.equal(workoutSeconds(w), 20 * 60);
+});
+
+test('Tabata: 20 s on, 10 s off for every move, round after round', () => {
+  const steps = buildSequence({ blocks: [block({ format: 'tabata', rounds: 8, exercises: [ex({ mode: 'reps', reps: 12, restSec: 45 })] })] });
+  const work = steps.filter((s) => s.kind === 'work');
+  assert.equal(work.length, 8);
+  assert.ok(work.every((s) => s.mode === 'time' && s.durationSec === 20));
+  assert.ok(steps.filter((s) => s.kind === 'rest').every((s) => s.durationSec === 10));
+});
+
+test('Tabata: a one-sided move alternates sides each round', () => {
+  const steps = buildSequence({ blocks: [block({ format: 'tabata', rounds: 8, exercises: [ex({ perSide: true })] })] });
+  const sides = steps.filter((s) => s.kind === 'work').map((s) => s.side);
+  assert.deepEqual(sides, ['left', 'right', 'left', 'right', 'left', 'right', 'left', 'right']);
+});
+
+test('AMRAP and For time take their cap as their length', () => {
+  const amrap = { blocks: [block({ format: 'amrap', timeCapSec: 12 * 60, rounds: 4, exercises: [ex({ durationSec: 30, restSec: 0 })] })] };
+  assert.equal(workoutSeconds(amrap), 12 * 60);
+  const forTime = { blocks: [block({ format: 'for_time', timeCapSec: 60, rounds: 5, exercises: [ex({ durationSec: 30, restSec: 0 })] })] };
+  assert.equal(workoutSeconds(forTime), 60);
+});
+
+test('a rest before the next part previews that part, with its own video', () => {
+  const a = block({ source: { url: 'a' }, exercises: [ex({ restSec: 20 })] });
+  const b = block({ source: { url: 'b' }, exercises: [ex({ name: 'Lunge' })] });
+  const steps = buildSequence({ blocks: [a, b] });
+  const rest = steps.find((s) => s.kind === 'rest');
+  assert.equal(rest.block.source.url, 'a');
+  assert.equal(rest.nextStep.block.source.url, 'b');
+  assert.equal(rest.next.name, 'Lunge');
+});
+
+test('imports keep up to 60 rounds', () => {
+  const w = normalizeDraft({ blocks: [{ kind: 'main', rounds: 30, exercises: [{ name: 'Burpee' }] }] }, { id: 'w', createdAt: 0 }, id, 0);
+  assert.equal(w.blocks[0].rounds, 30);
 });
 
 test('merging keeps order, credits every coach and tags block sources', () => {

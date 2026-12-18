@@ -2,7 +2,7 @@ import type { Mode, Palette } from './palettes';
 import { kv } from './kv';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { debouncedJSONStorage } from './persist';
+import { debouncedJSONStorage, setWritesBlocked } from './persist';
 import { uid } from './id';
 import { mergeWorkouts } from './merge';
 import { mergeSides, normalizeDraft, withCreator, withItems, type WorkoutDraft } from './normalize';
@@ -48,6 +48,11 @@ export interface Settings {
   reminderMinutes: number;
   /** Important account notes, such as the free trial ending. */
   accountAlerts: boolean;
+  /**
+   * The person agreed, before their first import, that posts, notes and videos go to our server and
+   * to the AI models that write workouts (App Store 5.1.2(i): name third-party AI and ask first).
+   */
+  aiConsent: boolean;
 }
 
 interface State {
@@ -58,6 +63,12 @@ interface State {
   introSeen: boolean;
   setIntroSeen: () => void;
   hydrated: boolean;
+  /**
+   * Why the saved library isn't in memory although the app opened: 'slow' (still loading after the
+   * start-up wait) or 'failed' (it couldn't be read). Either way nothing is seeded, saved or synced,
+   * so the real library on the phone and in the cloud stays as it was. Null once it has loaded.
+   */
+  loadIssue: 'slow' | 'failed' | null;
   /** Links waiting to be imported (shown on the library). */
   inbox: string[];
   dismissLink: (url: string) => void;
@@ -113,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workoutReminders: true,
   reminderMinutes: 8 * 60,
   accountAlerts: true,
+  aiConsent: false,
 };
 
 export const useStore = create<State>()(
@@ -124,6 +136,7 @@ export const useStore = create<State>()(
       introSeen: false,
       setIntroSeen: () => set({ introSeen: true }),
       hydrated: false,
+      loadIssue: null,
       inbox: STARTER_LINKS,
       dismissLink: (url) => set({ inbox: get().inbox.filter((u) => u !== url) }),
 
@@ -307,8 +320,17 @@ export const useStore = create<State>()(
         return { ...current, ...p, sessions: p.sessions ?? [], settings: { ...DEFAULT_SETTINGS, ...p.settings } };
       },
       partialize: ({ workouts, settings, seeded, introSeen, inbox, plans, sessions }) => ({ workouts, settings, seeded, introSeen, inbox, plans, sessions }),
-      onRehydrateStorage: () => () => {
-        useStore.setState({ hydrated: true });
+      onRehydrateStorage: () => (_state, error) => {
+        if (error) {
+          // Writes stay blocked (lib/persist): the unreadable library is kept, never replaced by an empty one.
+          console.warn('wodstash: saved workouts could not be read', error);
+          setWritesBlocked(true);
+          useStore.setState({ hydrated: true, loadIssue: 'failed' });
+          return;
+        }
+        // Loaded (maybe after the start-up wait gave up on it): saving works again.
+        setWritesBlocked(false);
+        useStore.setState({ hydrated: true, loadIssue: null });
       },
     },
   ),

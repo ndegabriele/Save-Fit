@@ -214,3 +214,11 @@ test('HTTP: register, see the allowance, get refused with 402 once it is used, b
   assert.equal(del.status, 200);
   assert.equal((await app.request('/v1/account', { headers })).status, 401);
 });
+
+test('a long purchase history never credits a pack twice (audit 25)', async () => {
+  const { account: a } = await acc.createAccount(T0);
+  for (let i = 0; i < 501; i++) acc.addCredits(a, `pack-${i}`, 10);
+  const once = a.credits;
+  for (let i = 0; i < 501; i++) acc.addCredits(a, `pack-${i}`, 10);
+  assert.equal(a.credits, once);
+});

@@ -13,7 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect } from 'react';
 import { endStaleLiveActivity } from '@/lib/live-activity';
-import { Dimensions, Platform, StyleSheet, useColorScheme } from 'react-native';
+import { Alert, Dimensions, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 import '../../global.css';
@@ -25,6 +25,7 @@ import { StreamResolver } from '@/components/workout/stream-resolver';
 import { StreamImportHost } from '@/components/import/stream-import-host';
 import { IS_EXPO_GO, ShareIntentHandler } from '@/lib/share-intent';
 import { resolveTheme } from '@/lib/palettes';
+import { setWritesBlocked } from '@/lib/persist';
 import { useStore } from '@/lib/store';
 
 void SplashScreen.preventAutoHideAsync();
@@ -74,18 +75,28 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => {
       if (!useStore.getState().hydrated) {
-        console.warn('wodstash: saved data took too long to load; opening anyway.');
-        useStore.setState({ hydrated: true });
+        // Open anyway, but read-only until the library arrives: an empty library saved now would replace
+        // the real one, and syncing it would delete the person's workouts in the cloud.
+        console.warn('wodstash: saved data took too long to load; opening without saving until it does.');
+        setWritesBlocked(true);
+        useStore.setState({ hydrated: true, loadIssue: 'slow' });
       }
     }, 4000);
     return () => clearTimeout(t);
   }, []);
   const seeded = useStore((s) => s.seeded);
+  const loadIssue = useStore((s) => s.loadIssue);
   const { dark } = useAppTheme();
 
   useEffect(() => {
-    if (hydrated && !seeded) useStore.getState().seedSamples();
-  }, [hydrated, seeded]);
+    if (hydrated && !seeded && !loadIssue) useStore.getState().seedSamples();
+  }, [hydrated, seeded, loadIssue]);
+
+  // The library couldn't be read: say so once (nothing on the phone or in the cloud was changed).
+  useEffect(() => {
+    if (loadIssue === 'failed')
+      Alert.alert('Couldn’t open your workouts', 'Your saved workouts couldn’t be read, so wodstash won’t change or sync anything. Close wodstash and open it again. If this keeps happening, contact support.');
+  }, [loadIssue]);
 
   // Phones stay portrait; tablets (shortest side 600+) may rotate, and the player uses landscape on them.
   useEffect(() => {

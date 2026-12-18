@@ -4,6 +4,8 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/icon';
 import { Info, Play, Trash2, X } from '@/components/ui/icons';
+import { BulletList } from '@/components/ui/info-button';
+import { Section } from '@/components/ui/section';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -12,13 +14,14 @@ import { Stepper } from '@/components/ui/stepper';
 import { RoundButton } from '@/components/ui/round-button';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { AppText } from '@/components/ui/text';
-import { BLOCK_LABEL, creatorLine, plural } from '@/lib/format';
+import { BLOCK_LABEL, creatorLine, plural, roundsLabel } from '@/lib/format';
 import { haptic } from '@/lib/feedback';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, Exercise } from '@/lib/types';
+import { MAX_ROUNDS } from '@/lib/normalize';
 import { Column } from '@/components/ui/column';
 
 /**
@@ -87,11 +90,22 @@ export default function ReviewWorkout() {
           </AppText>
         </View>
 
+        {/* What the AI had to guess, before anyone starts the timer on it (the workout page shows the same list). */}
+        {workout.assumptions.length ? (
+          <Section title="Worth a quick check">
+            <BulletList items={workout.assumptions} tone="warning" />
+          </Section>
+        ) : null}
+
         {workout.blocks.map((block) => (
           <View key={block.id} className="gap-3">
             <View className="flex-row items-center justify-between gap-3">
-              <AppText variant="headline">{block.title || BLOCK_LABEL[block.kind]}</AppText>
-              <Stepper compact label="rounds" value={block.rounds} min={1} max={20} format={(n) => plural(n, 'round')} onChange={(rounds) => patchBlock(block.id, { rounds })} />
+              <View className="min-w-0 flex-1">
+                <AppText variant="headline">{block.title || BLOCK_LABEL[block.kind]}</AppText>
+                {/* A timed part says how it runs (AMRAP 20 min, EMOM 12 min…): the player follows it. */}
+                {block.format ? <AppText variant="caption">{roundsLabel(block)}</AppText> : null}
+              </View>
+              <Stepper compact label="rounds" value={block.rounds} min={1} max={MAX_ROUNDS} format={(n) => plural(n, 'round')} onChange={(rounds) => patchBlock(block.id, { rounds })} />
             </View>
             {block.exercises.map((ex) => {
               const i = index++;

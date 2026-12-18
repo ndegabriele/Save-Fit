@@ -33,6 +33,8 @@ export interface SyncState {
   hashes: Record<string, string>;
   /** Pictures kept on this phone that are already on the server. */
   uploaded: string[];
+  /** Pictures the server refused (too big, storage full): not tried again until Sync now, and shown as waiting. */
+  rejected?: string[];
   /** The first sync with this account has finished (its library and the phone's were merged). */
   merged: boolean;
   /**
@@ -246,4 +248,38 @@ export function keptPictures(w: { source?: Workout['source']; creators?: Workout
     ...(w.creators ?? []).map((c) => c.avatarUrl),
     ...(w.blocks ?? []).flatMap((b) => b.exercises.map((e) => e.still)),
   ].filter((p): p is string => Boolean(p?.startsWith('local:')));
+}
+
+/**
+ * A round that would delete nearly everything this phone has synced looks like a library that didn't
+ * load, not like a person deleting workouts one by one. Cloud sync pauses instead of sending it, until
+ * the person confirms with Sync now.
+ */
+export function looksLikeLostLibrary(changes: Change[], state: Pick<SyncState, 'hashes'>): boolean {
+  const deletes = changes.filter((c) => c.data === null).length;
+  const known = Object.keys(state.hashes).length;
+  return deletes >= 5 && deletes >= known * 0.8;
+}
+
+/**
+ * The records on this phone that were synced with another account (its last sync state), and so belong
+ * to it: a different account signing in on this phone must not take them over without asking.
+ * Records made while signed out (or before ever signing in) aren't anyone's yet, and merge as usual.
+ */
+export function otherAccountKeys(lib: Library, other: Pick<SyncState, 'hashes'> | null): Set<string> {
+  const out = new Set<string>();
+  if (!other) return out;
+  const { records } = recordsOf(lib);
+  for (const key of records.keys()) if (other.hashes[key] !== undefined) out.add(key);
+  return out;
+}
+
+/** The library without these records (`kind:id` keys). */
+export function withoutKeys(lib: Library, keys: Set<string>): Library {
+  if (!keys.size) return lib;
+  return {
+    workouts: lib.workouts.filter((w) => !keys.has(keyOf('workout', w.id))),
+    plans: lib.plans.filter((p) => !keys.has(keyOf('plan', p.id))),
+    sessions: lib.sessions.filter((s) => !keys.has(keyOf('session', s.id))),
+  };
 }

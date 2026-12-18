@@ -23,6 +23,7 @@ export function SaveWorkoutForm({
   onUrl,
   onPaste,
   linkError = false,
+  linkMessage = null,
   notes,
   onNotes,
   video,
@@ -35,6 +36,8 @@ export function SaveWorkoutForm({
   onUrl: (v: string) => void;
   onPaste: () => void;
   linkError?: boolean;
+  /** Why the link was refused, shown right under it (and read out by screen readers). */
+  linkMessage?: string | null;
   notes: string;
   onNotes: (v: string) => void;
   video: LocalVideo | null;
@@ -71,6 +74,11 @@ export function SaveWorkoutForm({
                 </View>
               </TextField>
             </View>
+            {linkMessage ? (
+              <AppText variant="label" className="px-1 text-danger" accessibilityLiveRegion="polite" accessibilityRole="alert">
+                {linkMessage}
+              </AppText>
+            ) : null}
           </View>
 
           <Section title="Your own video" heading="title">

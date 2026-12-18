@@ -31,6 +31,36 @@ test('an import cut off by a restart is marked failed and its conversion given b
   assert.equal(await recoverInterrupted(), 0);
 });
 
+test('a failed import whose refund a restart cut off still gets its conversion back (audit 23)', async () => {
+  const { account } = await createAccount();
+  const paid = await charge(account);
+  const id = '44444444-4444-4444-8444-444444444444';
+  await mkdir(jobDir(id), { recursive: true });
+  await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ id, status: 'failed', stage: 'failed', url: null, text: 'x', createdAt: 0, charge: paid, refundDue: true }));
+  await writeFile(path.join(dir, 'pending', id), '');
+  assert.equal(await recoverInterrupted(), 1);
+  assert.equal((await getAccount(account.id))?.used, 0);
+  const job = JSON.parse(await readFile(path.join(jobDir(id), 'job.json'), 'utf8'));
+  assert.equal(job.refundDue, false);
+});
+
+test('a restart mid-import deletes the stills a phone sent for a streamed post (audit 08)', async () => {
+  const id = '55555555-5555-4555-8555-555555555555';
+  await mkdir(jobDir(id), { recursive: true });
+  await writeFile(path.join(jobDir(id), 'f1.jpg'), 'still');
+  const stream = { url: 'https://www.instagram.com/reel/x/', caption: null, frames: [{ t: 0, file: 'f1.jpg' }] };
+  await writeFile(path.join(jobDir(id), 'job.json'), JSON.stringify({ id, status: 'pending', stage: 'watching', url: stream.url, text: null, createdAt: 0, stream }));
+  await writeFile(path.join(dir, 'pending', id), '');
+  await recoverInterrupted();
+  assert.equal(await exists(path.join(jobDir(id), 'f1.jpg')), false);
+});
+
+test('deleting an account with no imports is fine; one whose index can\'t be read reports it', async () => {
+  assert.equal(await deleteJobsOf('nobody'), 0);
+  await mkdir(path.join(dir, 'owners', 'broken.txt'), { recursive: true });
+  await assert.rejects(deleteJobsOf('broken'));
+});
+
 test('deleting an account deletes its imports and uploaded videos', async () => {
   const accountId = 'acc-1';
   const ids = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];

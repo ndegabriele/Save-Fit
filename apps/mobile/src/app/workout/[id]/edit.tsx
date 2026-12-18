@@ -18,12 +18,13 @@ import { haptic } from '@/lib/feedback';
 import { BLOCK_DETAIL, BLOCK_LABEL, CATEGORY_LABEL, DIFFICULTY_LABEL, FORMAT_DETAIL, FORMAT_LABEL, shortDuration } from '@/lib/format';
 import { uid } from '@/lib/id';
 import { DURATION, EASE_IN_OUT } from '@/lib/motion';
-import { normalizeExercise } from '@/lib/normalize';
+import { MAX_ROUNDS, normalizeExercise } from '@/lib/normalize';
 import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, BlockFormat, BlockKind, Category, Creator, Difficulty, Workout } from '@/lib/types';
 import { Column } from '@/components/ui/column';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 /** One-tap rests between exercises, beside the stepper. */
 const REST_PRESETS = [0, 10, 15, 20, 30, 45] as const;
@@ -53,6 +54,8 @@ export default function EditWorkout() {
   const [open, setOpen] = useState<string | null>(null);
   // Which picker sheet is up: 'workout' (type & level) or a part's id (its kind & timing).
   const [picker, setPicker] = useState<string | null>(null);
+  // The part waiting on "Delete this part?".
+  const [deleting, setDeleting] = useState<string | null>(null);
   // With "Help improve imports" on, a fixed import is sent anonymously on the way out.
   useShareEdits(id);
   // Edits save as you go, so leaving (swipe back, Save) with the title cleared would keep a blank
@@ -66,6 +69,8 @@ export default function EditWorkout() {
   );
   if (!workout) return <View className="flex-1 bg-background" />;
 
+  // A ready workout needs something to play.
+  const playable = workout.blocks.some((b) => b.exercises.length > 0);
   const cancel = () => {
     const before = original.current;
     if (before) update(workout.id, () => before);
@@ -152,7 +157,7 @@ export default function EditWorkout() {
                 label="Delete part"
                 tone="ghost"
                 size={40}
-                onPress={() => patch({ blocks: workout.blocks.filter((b) => b.id !== block.id) })}
+                onPress={() => setDeleting(block.id)}
               />
             </View>
             {/* Part kind and timed format (AMRAP, EMOM, For time, Tabata) in one sheet; the format shows on the part's pill and in the player. */}
@@ -219,7 +224,7 @@ export default function EditWorkout() {
               label={block.format === 'amrap' ? 'rounds (estimate)' : 'rounds'}
               value={block.rounds}
               min={1}
-              max={20}
+              max={MAX_ROUNDS}
               onChange={(rounds) => patchBlock(block.id, (b) => ({ ...b, rounds }))}
             />
             <Stepper
@@ -320,9 +325,25 @@ export default function EditWorkout() {
         ]}
       />
 
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this part?"
+        body={`Its ${(() => {
+          const n = workout.blocks.find((b) => b.id === deleting)?.exercises.length ?? 0;
+          return n === 1 ? 'exercise goes' : `${n} exercises go`;
+        })()} too.`}
+        confirmLabel="Delete part"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          const id = deleting;
+          setDeleting(null);
+          if (id) patch({ blocks: workout.blocks.filter((b) => b.id !== id) });
+        }}
+      />
+
       {/* Save, pinned like Start workout on the workout page. */}
       <BottomBar>
-        <ActionButton icon={Check} label={isNew ? 'Save workout' : 'Save changes'} onPress={save} isDisabled={!workout.title.trim()} />
+        <ActionButton icon={Check} label={isNew ? 'Save workout' : 'Save changes'} onPress={save} isDisabled={!workout.title.trim() || !playable} />
       </BottomBar>
       </Column>
     </View>

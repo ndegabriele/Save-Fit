@@ -81,9 +81,11 @@ export function mountAccountRoutes(app: Hono) {
   app.delete('/v1/account', async (c) => {
     const a = await currentAccount(c);
     if (!a) return c.json({ error: 'Signed out', code: 'signed_out' }, 401);
-    await deleteAccount(a);
+    // Their data first, the account last: if deleting files fails, the account is still there and the
+    // app reports the failure, so the person can try again (nothing is left behind under a deleted account).
     const removed = await deleteJobsOf(a.id);
     await deleteLibrary(a.id);
+    await deleteAccount(a);
     // Best effort, after the account is already gone, and not awaited: a slow Apple or RevenueCat
     // must never make the app's delete request time out (it would show a failure for a done delete).
     void Promise.all([a.appleRefreshToken ? revokeAppleToken(a.appleRefreshToken) : Promise.resolve(null), deleteSubscriber(a.id)]).then(([revoked, rcDeleted]) =>

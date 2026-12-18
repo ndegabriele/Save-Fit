@@ -200,6 +200,8 @@ function Player() {
         steps={p.steps}
         elapsed={p.elapsed}
         movesDone={p.workDone}
+        done={p.doneSteps}
+        extraLaps={p.extraLaps}
         split={split.current}
         startedAt={startedAt.current}
         onClose={() => router.back()}

@@ -12,6 +12,16 @@ const WRITE_DELAY_MS = 500;
 
 const flushers = new Set<() => Promise<void>>();
 
+/**
+ * True while the saved library couldn't be read (or hasn't been read yet past the start-up wait).
+ * Nothing is written then: an empty or sample library must never replace the person's real one.
+ */
+let writesBlocked = false;
+export const setWritesBlocked = (blocked: boolean) => {
+  writesBlocked = blocked;
+};
+export const areWritesBlocked = () => writesBlocked;
+
 /** Writes every pending change now and waits for it (cloud sync does this before it records what it synced). */
 export async function flushStorage(): Promise<void> {
   await Promise.all([...flushers].map((f) => f()));
@@ -34,6 +44,7 @@ export function debouncedJSONStorage<S>(store: StringStore): PersistStorage<S> {
     const writes: (Promise<void> | void)[] = [];
     for (const [k, v] of pending) {
       pending.delete(k);
+      if (writesBlocked) continue;
       try {
         writes.push(Promise.resolve(store.setItem(k, JSON.stringify(v))).catch((e) => console.warn('wodstash: could not save', e)));
       } catch (e) {
@@ -51,10 +62,25 @@ export function debouncedJSONStorage<S>(store: StringStore): PersistStorage<S> {
     getItem: async (k) => {
       const queued = pending.get(k);
       if (queued) return queued;
-      const raw = await store.getItem(k);
-      return raw ? (JSON.parse(raw) as StorageValue<S>) : null;
+      let raw: string | null;
+      try {
+        raw = await store.getItem(k);
+      } catch (e) {
+        writesBlocked = true;
+        throw e;
+      }
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as StorageValue<S>;
+      } catch (e) {
+        // Unreadable: stop all writes and keep a copy of what was there, so it can still be recovered.
+        writesBlocked = true;
+        await Promise.resolve(store.setItem(`${k}-unreadable-${Date.now()}`, raw)).catch(() => {});
+        throw e;
+      }
     },
     setItem: (k, v) => {
+      if (writesBlocked) return;
       pending.set(k, v);
       if (!timer) timer = setTimeout(() => void flush(), WRITE_DELAY_MS);
     },

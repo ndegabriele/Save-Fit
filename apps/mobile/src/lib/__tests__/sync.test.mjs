@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyRemote, dropDuplicateSamples, emptyState, fingerprint, keptPictures, keyOf, localChanges } from '../sync-core.ts';
+import { applyRemote, dropDuplicateSamples, emptyState, fingerprint, keptPictures, keyOf, localChanges, looksLikeLostLibrary, otherAccountKeys, withoutKeys } from '../sync-core.ts';
 
 const wk = (id, extra = {}) => ({ id, title: id, status: 'ready', createdAt: 1, updatedAt: 1, timesCompleted: 0, blocks: [], creators: [], ...extra });
 const lib = (workouts = [], plans = [], sessions = []) => ({ workouts, plans, sessions });
@@ -110,4 +110,29 @@ test('a change made offline keeps the time it was first seen across failed round
   assert.equal(localChanges(lib([]), { ...state, dirty: del.dirty }, 9999).changes[0].modifiedAt, 200);
   // Synced: nothing left waiting.
   assert.deepEqual(settledDirty(retry.dirty, retry.hashes), {});
+});
+
+test('a library that lost nearly everything pauses sync instead of deleting it all', () => {
+  const full = lib(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => wk(id)), [{ id: 'p1', workoutId: 'a', date: '2026-12-10', minutes: 600 }]);
+  const state = settle(full, emptyState());
+  // Empty (failed to load) or just the samples back: lost.
+  assert.equal(looksLikeLostLibrary(localChanges(lib(), state, 1).changes, state), true);
+  // Deleting a couple of workouts is ordinary.
+  const two = lib(full.workouts.slice(2), full.plans);
+  assert.equal(looksLikeLostLibrary(localChanges(two, state, 1).changes, state), false);
+  // A small library emptied by hand is not held up.
+  const small = settle(lib([wk('a'), wk('b')]), emptyState());
+  assert.equal(looksLikeLostLibrary(localChanges(lib(), small, 1).changes, small), false);
+});
+
+test('records another account synced on this phone are found and can be left out', () => {
+  const theirs = settle(lib([wk('a'), wk('b')], [], [{ id: 's1', workoutId: 'a' }]), emptyState());
+  const phone = lib([wk('a'), wk('b'), wk('guest')], [{ id: 'p9', workoutId: 'guest', date: '2026-12-11', minutes: 600 }], [{ id: 's1', workoutId: 'a' }]);
+  const keys = otherAccountKeys(phone, theirs);
+  assert.deepEqual([...keys].sort(), ['session:s1', 'workout:a', 'workout:b']);
+  const kept = withoutKeys(phone, keys);
+  assert.deepEqual(kept.workouts.map((w) => w.id), ['guest']);
+  assert.equal(kept.plans.length, 1);
+  assert.equal(kept.sessions.length, 0);
+  assert.equal(otherAccountKeys(phone, null).size, 0);
 });

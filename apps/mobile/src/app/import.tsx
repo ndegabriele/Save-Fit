@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, Link2, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { ModalHeader } from '@/components/ui/modal-header';
@@ -17,13 +17,15 @@ import { AppText } from '@/components/ui/text';
 import { type BuildKind } from '@/components/import/building-progress';
 import { ImportProgress } from '@/components/import/import-progress';
 import { SaveWorkoutForm } from '@/components/import/save-form';
-import { allowanceText, canImport, setAccount, useAccount, type Account } from '@/lib/account';
+import { allowanceText, canImport, ensureAccount, setAccount, useAccount, type Account } from '@/lib/account';
 import { ApiError, hasServer, type ImportStage } from '@/lib/api';
 import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { beginStreamLinkImport, streamsOnPhone } from '@/lib/stream-import';
 import { usePickedVideo } from '@/lib/picked-video';
-import { useWorkout } from '@/lib/store';
+import { useStore, useWorkout } from '@/lib/store';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { PRIVACY_URL } from '@/lib/plans';
 
 /** The tips tray, one group per way in; nothing said twice. */
 const TIPS: { title: string; items: string[] }[] = [
@@ -41,6 +43,10 @@ const TIPS: { title: string; items: string[] }[] = [
   },
 ];
 
+/** Shown once before the first import. Keep in step with the privacy page (server/src/legal.ts). */
+const AI_CONSENT =
+  'To turn a post into a workout, your phone sends our server its link, caption, title, coach’s handle and still pictures from it, plus any notes you add. Your own videos are uploaded and kept for playback. ' +
+  'An AI model writes the workout from them: Anthropic’s Claude, or OpenAI’s GPT through OpenRouter (your own videos only go to Claude). They don’t use what we send to train their models. Nothing is sent until you agree.';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -56,10 +62,13 @@ export default function ImportScreen() {
   const [busy, setBusy] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(params.workout ?? null);
   const [tipsOpen, setTipsOpen] = useState(false);
+  // Asked once, before the first import ever: what goes to our server and to which AI (App Store 5.1.2(i)).
+  const [consentOpen, setConsentOpen] = useState(false);
   const started = useRef(false);
   const account = useAccount((s) => s.account);
-  /** Out of conversions: the paywall for a free account, packs for a subscriber. */
-  const getMore = (a: Account | null) => router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: { reason: 'limit' } });
+  /** Out of conversions: the paywall for a free account, packs for a subscriber. `limit`: say they ran out (only when they have). */
+  const getMore = (a: Account | null, limit = true) =>
+    router.push(a && a.plan !== 'free' ? '/credits' : { pathname: '/paywall', params: limit ? { reason: 'limit' } : {} });
 
   // A recorded or picked video belongs to this visit of the screen only.
   useEffect(() => () => setVideo(null), [setVideo]);
@@ -78,7 +87,12 @@ export default function ImportScreen() {
       setLinkError(true);
       return setError('wodstash works with links from Instagram, TikTok, YouTube and Facebook.');
     }
-    if (!canImport(account)) return getMore(account);
+    // The saved numbers can be old (a refill, a purchase on another phone): check before asking for money.
+    if (!canImport(account)) {
+      const latest = await ensureAccount();
+      if (!canImport(latest ?? account)) return getMore(latest ?? account);
+    }
+    if (!useStore.getState().settings.aiConsent) return setConsentOpen(true);
     setBusy(true);
     setError(null);
     setLinkError(false);
@@ -111,7 +125,7 @@ export default function ImportScreen() {
   };
 
   useEffect(() => {
-    if (params.auto === '1' && !started.current && (url || notes) && hasServer()) {
+    if (params.auto === '1' && !started.current && (url || notes) && !usePickedVideo.getState().video && hasServer()) {
       started.current = true;
       void submit();
     }
@@ -174,6 +188,7 @@ export default function ImportScreen() {
             onUrl={setUrl}
             onPaste={paste}
             linkError={linkError}
+            linkMessage={linkError ? error : null}
             notes={notes}
             onNotes={setNotes}
             video={video}
@@ -184,8 +199,8 @@ export default function ImportScreen() {
           />
 
           <View className="gap-3">
-            {error ? (
-              <AppText variant="label" className="text-danger">
+            {error && !linkError ? (
+              <AppText variant="label" className="text-danger" accessibilityLiveRegion="polite" accessibilityRole="alert">
                 {error}
               </AppText>
             ) : null}
@@ -197,15 +212,31 @@ export default function ImportScreen() {
       {/* Pinned to the bottom so Save is always in reach while the sheet scrolls. */}
       {workoutId ? null : (
         <BottomBar>
-          {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
+          {account ? <AllowanceNote account={account} onMore={() => getMore(account, !canImport(account))} /> : null}
           <ActionButton
             icon={video ? Video : Link2}
-            label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
+            label={busy ? (video ? 'Uploading…' : 'Sending…') : video && url.trim() ? 'Save from your video' : 'Save workout'}
             onPress={submit}
             isDisabled={busy || !hasServer()}
           />
         </BottomBar>
       )}
+
+      <ConfirmDialog
+        open={consentOpen}
+        title="How wodstash reads a workout"
+        body={AI_CONSENT}
+        tone="primary"
+        confirmLabel="Agree and save"
+        cancelLabel="Not now"
+        link={{ label: 'Privacy policy', onPress: () => void Linking.openURL(PRIVACY_URL) }}
+        onCancel={() => setConsentOpen(false)}
+        onConfirm={() => {
+          setConsentOpen(false);
+          useStore.getState().setSettings({ aiConsent: true });
+          void submit();
+        }}
+      />
 
       <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.72}>
         <View className="gap-6">

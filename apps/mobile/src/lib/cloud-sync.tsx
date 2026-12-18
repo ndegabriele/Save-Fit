@@ -1,6 +1,6 @@
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { create } from 'zustand';
 import { useAccount } from './account';
 import { ApiError, apiUrl, headers, json, request } from './api';
@@ -10,7 +10,7 @@ import { SAMPLE_WORKOUTS } from './samples';
 import { flushStorage } from './persist';
 import { loadSession } from './session';
 import { useStore } from './store';
-import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, settledDirty, type Change, type Library, type SyncState } from './sync-core';
+import { applyRemote, dropDuplicateSamples, emptyState, keptPictures, keyOf, localChanges, looksLikeLostLibrary, otherAccountKeys, settledDirty, withoutKeys, type Change, type Library, type SyncState } from './sync-core';
 
 /**
  * Cloud sync: a signed-in account's workouts (with favourites, edits and trims), calendar plans and
@@ -28,9 +28,11 @@ export interface SyncStatus {
   syncing: boolean;
   /** The last round failed (offline, server busy). It tries again on the next change or launch. */
   error: string | null;
+  /** Pictures not synced yet (refused by the server, or not fetched): the workouts synced, these didn't. */
+  picturesWaiting: number;
 }
 
-export const useSyncStatus = create<SyncStatus>(() => ({ lastSyncedAt: null, syncing: false, error: null }));
+export const useSyncStatus = create<SyncStatus>(() => ({ lastSyncedAt: null, syncing: false, error: null, picturesWaiting: 0 }));
 
 /** Changes sent per request (a library of hundreds of workouts goes over several). */
 const BATCH = 100;
@@ -39,6 +41,8 @@ const PICTURES_PER_ROUND = 60;
 const SAMPLE_TITLES = new Set(SAMPLE_WORKOUTS.map((w) => w.title).filter((t): t is string => Boolean(t)));
 
 const stateKey = (accountId: string) => `wodstash-sync:${accountId}`;
+/** The account this phone's library last synced with (another one signing in here must not take it over unasked). */
+const OWNER_KEY = 'wodstash-sync-owner';
 
 async function loadState(accountId: string): Promise<SyncState> {
   const raw = await kv.getItem(stateKey(accountId)).catch(() => null);
@@ -114,18 +118,22 @@ function authHeaders(): Record<string, string> {
 /** Sends this phone's pictures that the server doesn't have yet. */
 async function uploadPictures(state: SyncState): Promise<void> {
   const sent = new Set(state.uploaded);
-  const todo = [...new Set(useStore.getState().workouts.filter((w) => w.status !== 'processing').flatMap(keptPictures))].filter((p) => !sent.has(p) && exists(p));
+  if (retryRejected) state.rejected = [];
+  const rejected = new Set(state.rejected ?? []);
+  const todo = [...new Set(useStore.getState().workouts.filter((w) => w.status !== 'processing').flatMap(keptPictures))].filter((p) => !sent.has(p) && !rejected.has(p) && exists(p));
   for (const path of todo.slice(0, PICTURES_PER_ROUND)) {
     try {
       const res = await phoneFile(path).upload(fileUrl(path), { httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, headers: authHeaders(), mimeType: 'image/jpeg' });
       if (res.status >= 200 && res.status < 300) sent.add(path);
-      else if (res.status === 413) sent.add(path); // Too big or full: don't keep trying.
+      // Too big or full: not tried again on every round, but counted as waiting (Sync now tries again).
+      else if (res.status === 413) rejected.add(path);
       else break;
     } catch {
       break;
     }
   }
   state.uploaded = [...sent];
+  state.rejected = [...rejected];
 }
 
 /** Fetches pictures the library shows that aren't on this phone (made on another one). */
@@ -158,11 +166,55 @@ interface Answer {
   more: boolean;
 }
 
+/** Asks whether workouts another account synced on this phone go to this account too. True = add them. */
+function askAboutOtherAccount(workouts: number): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      'Workouts from another account',
+      `This phone still has ${workouts} ${workouts === 1 ? 'workout' : 'workouts'} from the account that was signed in here before. They’re safe in that account. Add them to this account too, or remove them from this phone?`,
+      [
+        { text: 'Remove from this phone', style: 'destructive', onPress: () => resolve(false) },
+        { text: 'Add to this account', onPress: () => resolve(true) },
+      ],
+      { cancelable: false },
+    ),
+  );
+}
+
+/**
+ * First sync of an account on a phone whose library last synced with a different account: the records
+ * that belong to that account only go up if the person says so; otherwise they leave this phone (the
+ * other account still has them).
+ */
+async function separateOtherAccount(accountId: string): Promise<void> {
+  const owner = await kv.getItem(OWNER_KEY).catch(() => null);
+  if (!owner || owner === accountId) return;
+  const theirs = otherAccountKeys(libraryOf(), await loadState(owner));
+  const workouts = [...theirs].filter((k) => k.startsWith('workout:')).length;
+  if (!theirs.size) return;
+  if (workouts && (await askAboutOtherAccount(workouts))) return;
+  const before = libraryOf();
+  const kept = withoutKeys(before, theirs);
+  commit(kept);
+  const still = new Set(kept.workouts.flatMap(keptPictures));
+  for (const w of before.workouts) if (theirs.has(keyOf('workout', w.id))) for (const p of keptPictures(w)) if (!still.has(p)) dropFile(p);
+}
+
+/** Set by Sync now: the person confirms a round that removes most of the library from their account. */
+let confirmDeletes = false;
+/** Set by Sync now: pictures the server refused are tried again. */
+let retryRejected = false;
+
 async function round(): Promise<void> {
   const account = useAccount.getState().account;
-  if (!account?.signedIn || !useStore.getState().hydrated || !apiUrl()) return;
+  // A library that hasn't loaded (or couldn't be read) is never synced: it would look like everything was deleted.
+  if (!account?.signedIn || !useStore.getState().hydrated || useStore.getState().loadIssue || !apiUrl()) return;
   await loadSession();
   let state = await loadState(account.id);
+  if (!state.merged) {
+    await separateOtherAccount(account.id);
+    if (useAccount.getState().account?.id !== account.id) return;
+  }
 
   for (let step = 0; step < 200; step++) {
     // Signed out or switched account meanwhile: stop; the next account's sync starts on its own.
@@ -174,6 +226,9 @@ async function round(): Promise<void> {
     if (!initial) {
       await uploadPictures(state);
       const local = localChanges(libraryOf(), state, Date.now());
+      if (!confirmDeletes && looksLikeLostLibrary(local.changes, state)) {
+        throw new Error('Sync paused: most of your workouts are gone from this phone. Tap Sync now to remove them from your account too.');
+      }
       // Remember when each waiting change was first seen before trying to send it (offline, this round fails).
       state = { ...state, dirty: local.dirty };
       await saveState(account.id, state);
@@ -216,14 +271,20 @@ async function round(): Promise<void> {
   // Anything still missing (a failed download earlier).
   await downloadPictures(useStore.getState().workouts, state);
   await saveState(account.id, state);
+  useSyncStatus.setState({ picturesWaiting: (state.rejected?.length ?? 0) + missing.size });
+  if (state.merged) await kv.setItem(OWNER_KEY, account.id).catch(() => {});
 }
 
 let running: Promise<void> | null = null;
 let again = false;
 
 /** Syncs now (or once more after the round that's running). Never throws. `retryPictures`: try missing pictures straight away (Sync now). */
-export function syncNow(opts: { retryPictures?: boolean } = {}): Promise<void> {
-  if (opts.retryPictures) missing.clear();
+export function syncNow(opts: { retryPictures?: boolean; confirmDeletes?: boolean } = {}): Promise<void> {
+  if (opts.retryPictures) {
+    missing.clear();
+    retryRejected = true;
+  }
+  if (opts.confirmDeletes) confirmDeletes = true;
   if (running) {
     again = true;
     return running;
@@ -244,6 +305,8 @@ export function syncNow(opts: { retryPictures?: boolean } = {}): Promise<void> {
     } while (again);
   })().finally(() => {
     running = null;
+    confirmDeletes = false;
+    retryRejected = false;
     useSyncStatus.setState({ syncing: false });
   });
   return running;
@@ -256,7 +319,7 @@ const DELAY_MS = 2_000;
 export function CloudSync() {
   const id = useAccount((s) => s.account?.id);
   const signedIn = useAccount((s) => Boolean(s.account?.signedIn));
-  const hydrated = useStore((s) => s.hydrated);
+  const hydrated = useStore((s) => s.hydrated && !s.loadIssue);
   const server = useStore((s) => s.settings.apiUrl);
 
   useEffect(() => {

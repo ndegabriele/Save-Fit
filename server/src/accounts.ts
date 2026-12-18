@@ -295,7 +295,8 @@ export function setPlan(
 export function addCredits(a: Account, txId: string, amount: number): boolean {
   if (a.creditedTx.includes(txId)) return false;
   a.credits += amount;
-  a.creditedTx = [...a.creditedTx, txId].slice(-500);
+  // Every credited pack is remembered for good: forgetting old ones would let a long history credit them twice.
+  a.creditedTx = [...a.creditedTx, txId];
   return true;
 }
 
@@ -309,7 +310,7 @@ export function revokeCredits(a: Account, txId: string, amount: number): boolean
   if (a.creditedTx.includes(mark)) return false;
   const credited = a.creditedTx.includes(txId);
   if (credited) a.credits = Math.max(0, a.credits - amount);
-  a.creditedTx = [...a.creditedTx.filter((t) => t !== txId), txId, mark].slice(-500);
+  a.creditedTx = [...a.creditedTx.filter((t) => t !== txId), txId, mark];
   return true;
 }
 
