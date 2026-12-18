@@ -75,7 +75,7 @@ test('deleting an account deletes its imports and uploaded videos', async () => 
 });
 
 test('privacy policy and support pages are served for the App Store listing', async () => {
-  for (const p of ['/privacy', '/support']) {
+  for (const p of ['/privacy', '/support', '/terms']) {
     const res = await app.request(p);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('Content-Type') ?? '', /text\/html/);
