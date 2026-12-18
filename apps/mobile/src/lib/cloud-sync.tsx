@@ -28,9 +28,11 @@ export interface SyncStatus {
   syncing: boolean;
   /** The last round failed (offline, server busy). It tries again on the next change or launch. */
   error: string | null;
+  /** Pictures not synced yet (refused by the server, or not fetched): the workouts synced, these didn't. */
+  picturesWaiting: number;
 }
 
-export const useSyncStatus = create<SyncStatus>(() => ({ lastSyncedAt: null, syncing: false, error: null }));
+export const useSyncStatus = create<SyncStatus>(() => ({ lastSyncedAt: null, syncing: false, error: null, picturesWaiting: 0 }));
 
 /** Changes sent per request (a library of hundreds of workouts goes over several). */
 const BATCH = 100;
@@ -116,18 +118,22 @@ function authHeaders(): Record<string, string> {
 /** Sends this phone's pictures that the server doesn't have yet. */
 async function uploadPictures(state: SyncState): Promise<void> {
   const sent = new Set(state.uploaded);
-  const todo = [...new Set(useStore.getState().workouts.filter((w) => w.status !== 'processing').flatMap(keptPictures))].filter((p) => !sent.has(p) && exists(p));
+  if (retryRejected) state.rejected = [];
+  const rejected = new Set(state.rejected ?? []);
+  const todo = [...new Set(useStore.getState().workouts.filter((w) => w.status !== 'processing').flatMap(keptPictures))].filter((p) => !sent.has(p) && !rejected.has(p) && exists(p));
   for (const path of todo.slice(0, PICTURES_PER_ROUND)) {
     try {
       const res = await phoneFile(path).upload(fileUrl(path), { httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, headers: authHeaders(), mimeType: 'image/jpeg' });
       if (res.status >= 200 && res.status < 300) sent.add(path);
-      else if (res.status === 413) sent.add(path); // Too big or full: don't keep trying.
+      // Too big or full: not tried again on every round, but counted as waiting (Sync now tries again).
+      else if (res.status === 413) rejected.add(path);
       else break;
     } catch {
       break;
     }
   }
   state.uploaded = [...sent];
+  state.rejected = [...rejected];
 }
 
 /** Fetches pictures the library shows that aren't on this phone (made on another one). */
@@ -196,6 +202,8 @@ async function separateOtherAccount(accountId: string): Promise<void> {
 
 /** Set by Sync now: the person confirms a round that removes most of the library from their account. */
 let confirmDeletes = false;
+/** Set by Sync now: pictures the server refused are tried again. */
+let retryRejected = false;
 
 async function round(): Promise<void> {
   const account = useAccount.getState().account;
@@ -263,6 +271,7 @@ async function round(): Promise<void> {
   // Anything still missing (a failed download earlier).
   await downloadPictures(useStore.getState().workouts, state);
   await saveState(account.id, state);
+  useSyncStatus.setState({ picturesWaiting: (state.rejected?.length ?? 0) + missing.size });
   if (state.merged) await kv.setItem(OWNER_KEY, account.id).catch(() => {});
 }
 
@@ -271,7 +280,10 @@ let again = false;
 
 /** Syncs now (or once more after the round that's running). Never throws. `retryPictures`: try missing pictures straight away (Sync now). */
 export function syncNow(opts: { retryPictures?: boolean; confirmDeletes?: boolean } = {}): Promise<void> {
-  if (opts.retryPictures) missing.clear();
+  if (opts.retryPictures) {
+    missing.clear();
+    retryRejected = true;
+  }
   if (opts.confirmDeletes) confirmDeletes = true;
   if (running) {
     again = true;
@@ -294,6 +306,7 @@ export function syncNow(opts: { retryPictures?: boolean; confirmDeletes?: boolea
   })().finally(() => {
     running = null;
     confirmDeletes = false;
+    retryRejected = false;
     useSyncStatus.setState({ syncing: false });
   });
   return running;

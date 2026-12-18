@@ -33,6 +33,8 @@ export interface SyncState {
   hashes: Record<string, string>;
   /** Pictures kept on this phone that are already on the server. */
   uploaded: string[];
+  /** Pictures the server refused (too big, storage full): not tried again until Sync now, and shown as waiting. */
+  rejected?: string[];
   /** The first sync with this account has finished (its library and the phone's were merged). */
   merged: boolean;
   /**

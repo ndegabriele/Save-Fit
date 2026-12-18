@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useToast } from 'heroui-native';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { SlideInRight } from 'react-native-reanimated';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
@@ -49,6 +49,8 @@ export default function PaywallScreen() {
   };
   useEffect(reloadPrices, []);
 
+  const { height } = useWindowDimensions();
+  const compact = height < 760;
   const yearly = prices[PRODUCTS.yearly];
   const monthly = prices[PRODUCTS.monthly];
   const saving = yearlySaving(yearly, monthly);
@@ -187,6 +189,49 @@ export default function PaywallScreen() {
     );
   }
 
+  const heroBlock = (
+    <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
+      <AppText variant="display">Save every{'\n'}workout you find.</AppText>
+      <View className="gap-3">
+        <Perk icon={Sparkles} text={`${allowance} workouts a month`} />
+        <Perk icon={Video} text="From links or your own videos" />
+        <Perk icon={Coins} text="Top up with a pack any time" />
+        <Perk icon={Heart} text="Keep every workout if you cancel" />
+      </View>
+    </View>
+  );
+  const plansBlock = (
+    <View className="gap-4 pt-2">
+      {bothTrial ? (
+        // Kept smaller than the prices: Apple wants the amount billed to be the clearest number (3.1.2).
+        <AppText variant="label" className="text-center text-muted">
+          Both plans start with {bothTrial} days free
+        </AppText>
+      ) : null}
+      {showYearly ? (
+      <PriceOption
+        title="Yearly"
+        detail={trialDays(yearly) ? `${trialDays(yearly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
+        price={yearly.price}
+        note={yearly.perMonth ?? 'a year'}
+        badge={saving ? `Save ${saving}%` : 'Best value'}
+        selected={choice === PRODUCTS.yearly}
+        onPress={() => setChoice(PRODUCTS.yearly)}
+      />
+      ) : null}
+      {showMonthly ? (
+      <PriceOption
+        title="Monthly"
+        detail={trialDays(monthly) ? `${trialDays(monthly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
+        price={monthly.price}
+        note="a month"
+        selected={choice === PRODUCTS.monthly}
+        onPress={() => setChoice(PRODUCTS.monthly)}
+      />
+      ) : null}
+    </View>
+  );
+
   return (
     <Screen top={false} className="pt-8">
       <View className="flex-row justify-end px-5 pb-1">
@@ -202,45 +247,9 @@ export default function PaywallScreen() {
           </View>
         ) : null}
 
-        <View className="gap-4 rounded-[28px] bg-cat-mixed p-5">
-          <AppText variant="display">Save every{'\n'}workout you find.</AppText>
-          <View className="gap-3">
-            <Perk icon={Sparkles} text={`${allowance} workouts a month`} />
-            <Perk icon={Video} text="From links or your own videos" />
-            <Perk icon={Coins} text="Top up with a pack any time" />
-            <Perk icon={Heart} text="Keep every workout if you cancel" />
-          </View>
-        </View>
-
-        <View className="gap-4 pt-2">
-          {bothTrial ? (
-            // Kept smaller than the prices: Apple wants the amount billed to be the clearest number (3.1.2).
-            <AppText variant="label" className="text-center text-muted">
-              Both plans start with {bothTrial} days free
-            </AppText>
-          ) : null}
-          {showYearly ? (
-          <PriceOption
-            title="Yearly"
-            detail={trialDays(yearly) ? `${trialDays(yearly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
-            price={yearly.price}
-            note={yearly.perMonth ?? 'a year'}
-            badge={saving ? `Save ${saving}%` : 'Best value'}
-            selected={choice === PRODUCTS.yearly}
-            onPress={() => setChoice(PRODUCTS.yearly)}
-          />
-          ) : null}
-          {showMonthly ? (
-          <PriceOption
-            title="Monthly"
-            detail={trialDays(monthly) ? `${trialDays(monthly)} days free, then ${allowance} a month` : `${allowance} workouts a month`}
-            price={monthly.price}
-            note="a month"
-            selected={choice === PRODUCTS.monthly}
-            onPress={() => setChoice(PRODUCTS.monthly)}
-          />
-          ) : null}
-        </View>
+        {/* Short screens (iPhone SE): the plans first, so both are in view above the pinned button. */}
+        {compact ? plansBlock : heroBlock}
+        {compact ? heroBlock : plansBlock}
 
         <Tappable onPress={() => router.replace('/credits')} accessibilityLabel="Buy a pack instead">
           <AppText variant="label" className="text-center text-violet">

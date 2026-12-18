@@ -219,6 +219,7 @@ export default function Library() {
         ListHeaderComponent={
           <LibraryHeader
             readyCount={readyCount}
+            shownCount={query.trim() || activeFilter !== 'all' ? visible.filter((w) => w.status === 'ready').length : undefined}
             query={query}
             onQuery={setQuery}
             layout={layout}

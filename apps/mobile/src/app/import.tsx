@@ -188,6 +188,7 @@ export default function ImportScreen() {
             onUrl={setUrl}
             onPaste={paste}
             linkError={linkError}
+            linkMessage={linkError ? error : null}
             notes={notes}
             onNotes={setNotes}
             video={video}
@@ -198,8 +199,8 @@ export default function ImportScreen() {
           />
 
           <View className="gap-3">
-            {error ? (
-              <AppText variant="label" className="text-danger">
+            {error && !linkError ? (
+              <AppText variant="label" className="text-danger" accessibilityLiveRegion="polite" accessibilityRole="alert">
                 {error}
               </AppText>
             ) : null}

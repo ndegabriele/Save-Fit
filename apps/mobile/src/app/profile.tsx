@@ -152,12 +152,14 @@ export default function ProfileScreen() {
 }
 
 /** "Synced just now", "Synced 5 min ago", "Syncing…", or why the last try failed. */
-function syncText(s: { lastSyncedAt: number | null; syncing: boolean; error: string | null }): string {
+function syncText(s: { lastSyncedAt: number | null; syncing: boolean; error: string | null; picturesWaiting: number }): string {
   if (s.syncing) return 'Syncing your workouts…';
   if (s.error) return `Couldn’t sync: ${s.error}`;
   if (!s.lastSyncedAt) return 'Your workouts sync to every device you sign in on';
   const min = Math.floor((Date.now() - s.lastSyncedAt) / 60_000);
-  return min < 1 ? 'Synced just now' : min < 60 ? `Synced ${min} min ago` : `Synced at ${new Date(s.lastSyncedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  const when = min < 1 ? 'Synced just now' : min < 60 ? `Synced ${min} min ago` : `Synced at ${new Date(s.lastSyncedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  // The workouts are synced, some pictures aren't: say so, Sync now tries them again.
+  return s.picturesWaiting ? `${when}. ${s.picturesWaiting} ${s.picturesWaiting === 1 ? 'picture' : 'pictures'} still to sync, tap to try again` : when;
 }
 
 /**

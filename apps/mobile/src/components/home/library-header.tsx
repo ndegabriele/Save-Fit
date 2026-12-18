@@ -13,6 +13,7 @@ export type LibraryFilter = 'all' | 'favorites' | Category;
 /** Top of the library: its size as the title, search with the view toggle and "…", then the filters. */
 export function LibraryHeader({
   readyCount,
+  shownCount,
   query,
   onQuery,
   layout,
@@ -25,6 +26,8 @@ export function LibraryHeader({
   inbox = true,
 }: {
   readyCount: number;
+  /** While searching or filtering: how many of them match ("1 of 3 Workouts"). */
+  shownCount?: number;
   query: string;
   onQuery: (q: string) => void;
   layout: 'cards' | 'list' | undefined;
@@ -41,6 +44,7 @@ export function LibraryHeader({
     <View className="gap-5 pb-1 pt-2" onLayout={onLayout}>
       {/* The library's size is the title (Nick, 2026-12-01). */}
       <AppText variant="hero" className="mt-3">
+        {shownCount !== undefined && shownCount !== readyCount ? `${shownCount} of ` : ''}
         {readyCount} {readyCount === 1 ? 'Workout' : 'Workouts'}
       </AppText>
       {/* Search with the view toggle and the "…" menu (History, Merge) on the same line. */}

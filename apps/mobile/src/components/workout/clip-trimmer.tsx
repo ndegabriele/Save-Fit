@@ -349,6 +349,20 @@ function TrimFrame({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const endPan = useMemo(() => pan('end'), [trackW]);
 
+  /** VoiceOver / TalkBack (swipe up or down on a handle) and other non-drag ways in: move an edge by `by` seconds. */
+  const nudge = (edge: 'start' | 'end', by: number) => {
+    const r = live.current.range;
+    const d = calls.current.duration;
+    if (!r || !d) return;
+    const t0 = r[edge] + by;
+    const t = edge === 'start' ? Math.max(0, Math.min(t0, r.end - MIN_LEN)) : Math.min(d, Math.max(t0, r.start + MIN_LEN));
+    const next = { ...r, [edge]: Math.round(t * 100) / 100 };
+    live.current.range = next;
+    setRange(next);
+    calls.current.loop(next);
+    haptic.select();
+  };
+
   const changed = !!range && (!initial || Math.abs(range.start - initial.start) > 0.01 || Math.abs(range.end - initial.end) > 0.01);
   const previewH = height - insets.top - insets.bottom - 64 - 56 - STRIP_H - 120;
   const previewW = Math.min(width - 32, (previewH * 9) / 16);
@@ -421,8 +435,8 @@ function TrimFrame({
             {!dragging ? (
               <View pointerEvents="none" className="absolute rounded-full bg-white" style={{ left: HANDLE_W + toX(Math.min(Math.max(now, range.start), range.end)) - 2, width: 4, top: 0, height: STRIP_H + 8 }} />
             ) : null}
-            <Handle side="start" x={toX(range.start)} color={accent} handlers={startPan.panHandlers} />
-            <Handle side="end" x={HANDLE_W + toX(range.end)} color={accent} handlers={endPan.panHandlers} />
+            <Handle side="start" x={toX(range.start)} color={accent} handlers={startPan.panHandlers} at={range.start} onNudge={(by) => nudge('start', by)} />
+            <Handle side="end" x={HANDLE_W + toX(range.end)} color={accent} handlers={endPan.panHandlers} at={range.end} onNudge={(by) => nudge('end', by)} />
           </>
         ) : null}
       </View>
@@ -437,12 +451,21 @@ function TrimFrame({
 /** Touch target around each handle: wider than it looks, so it is easy to grab (44 pt). */
 const TOUCH_W = 44;
 
-function Handle({ side, x, color, handlers }: { side: 'start' | 'end'; x: number; color: string; handlers: object }) {
+/** Each swipe up or down on a handle with VoiceOver or TalkBack moves it by this much. */
+const NUDGE_SEC = 0.1;
+
+function Handle({ side, x, color, handlers, at, onNudge }: { side: 'start' | 'end'; x: number; color: string; handlers: object; at: number; onNudge: (by: number) => void }) {
   const r = side === 'start' ? { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 } : { borderTopRightRadius: 10, borderBottomRightRadius: 10 };
   return (
     <View
       {...handlers}
-      accessibilityLabel={side === 'start' ? 'Clip start, drag to trim' : 'Clip end, drag to trim'}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={side === 'start' ? 'Clip start' : 'Clip end'}
+      accessibilityHint="Drag to trim, or swipe up or down to move it by a tenth of a second"
+      accessibilityValue={{ text: `${at.toFixed(1)} seconds` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onNudge(e.nativeEvent.actionName === 'increment' ? NUDGE_SEC : -NUDGE_SEC)}
       className="absolute items-center justify-center"
       style={{ left: x - (TOUCH_W - HANDLE_W) / 2, top: -8, width: TOUCH_W, height: STRIP_H + 24 }}
     >
