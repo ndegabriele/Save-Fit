@@ -415,6 +415,11 @@ export interface PlanOptions {
   examples?: FewShot[];
   /** Ask the main model twice; if the answers differ, ask the escalation model instead. */
   check?: boolean;
+  /**
+   * Keep this call on Claude even when VIDEO_MODEL is set: the user's own video (its stills and what's
+   * said in it) only ever goes to Claude, as the privacy page and the app's consent say.
+   */
+  claudeOnly?: boolean;
 }
 
 /** CLAUDE_CHECK=on: ask a small main model twice and give disagreements to the escalation model. */
@@ -437,7 +442,7 @@ export async function askPlan(client: Client, content: Anthropic.Beta.BetaConten
     askJson(client, { model: m, system: SYSTEM_PROMPT + (m === model ? fewShotText(opts.examples ?? []) : ''), content, schema: PlanSchema, effort: m === model ? effort : ESCALATE_EFFORT, maxTokens: 16000, serverFallback: hasServerFallback(m) }, calls);
   const toEscalate = escalate && escalate !== model ? escalate : null;
   // Another company's model first when VIDEO_MODEL is set (only for the server's own setting, not tests that pick a model).
-  if (VIDEO_MODEL && !opts.model) {
+  if (VIDEO_MODEL && !opts.model && !opts.claudeOnly) {
     try {
       return await askVideoModel(content, calls);
     } catch (e) {
@@ -519,7 +524,7 @@ async function freshWorkout(
     // Clip edges are tidied against the exact scene cuts locally (clips.ts), before anything is saved.
     // Edges tidied as for any video; then a carousel's moves get the videos Claude named for them.
     // Then edges inside one take (no cut to snap to) are checked by the small model and placed with the marks (edges.ts).
-    const answer = refineClips(await askPlan(client, content, calls, { examples: await loadFewShot(dataDir), check: CHECK }), media);
+    const answer = refineClips(await askPlan(client, content, calls, { examples: await loadFewShot(dataDir), check: CHECK, claudeOnly: Boolean(media.ownVideo) }), media);
     const checkEdges = (edgeContent: Anthropic.Beta.BetaContentBlockParam[]) =>
       askJson(client, { model: COACH_MODEL, system: EDGE_PROMPT, content: edgeContent, schema: EdgeAnswerSchema, effort: 'low', maxTokens: 4000, serverFallback: false }, calls);
     const plan = slideClips(answer.isWorkout ? await refineEdges(answer, media, dir, checkEdges) : answer, media);

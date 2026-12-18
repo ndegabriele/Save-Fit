@@ -295,7 +295,16 @@ app.get('/media/:id/:file', async (c) => {
   if (!info?.isFile()) return c.notFound();
   const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
   const range = c.req.header('Range')?.match(/bytes=(\d*)-(\d*)/);
-  const headers: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
+  // The random job id in the address is what keeps a person's own video private, so it's never stored by
+  // shared caches or proxies (private), never sent on as a referrer and never indexed. Deleting the
+  // import or the account deletes the file, and the address stops working.
+  const headers: Record<string, string> = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+  };
   if (range) {
     const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1;

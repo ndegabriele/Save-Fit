@@ -53,14 +53,20 @@ const ownerFile = (accountId: string) => path.join(ownersDir(), `${accountId.rep
  * videos stored for playback (App Store 5.1.1(v): deleting the account deletes its data).
  */
 export async function deleteJobsOf(accountId: string): Promise<number> {
-  const ids = (await readFile(ownerFile(accountId), 'utf8').catch(() => '')).split('\n').filter((id) => /^[0-9a-f-]{36}$/.test(id));
+  // No index file = no imports. Any other read error must not pass for "nothing to delete".
+  const index = await readFile(ownerFile(accountId), 'utf8').catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return '';
+    throw e;
+  });
+  const ids = index.split('\n').filter((id) => /^[0-9a-f-]{36}$/.test(id));
   for (const id of ids) {
     // A running import finishes in memory but is never written back (see save).
     deletedJobs.add(id);
     jobs.delete(id);
-    await rm(jobDir(id), { recursive: true, force: true }).catch(() => {});
+    // force: a folder already gone is fine; a real failure throws, so the delete is reported and can be tried again.
+    await rm(jobDir(id), { recursive: true, force: true });
   }
-  await rm(ownerFile(accountId), { force: true }).catch(() => {});
+  await rm(ownerFile(accountId), { force: true });
   return ids.length;
 }
 
@@ -202,6 +208,9 @@ export async function recoverInterrupted(): Promise<number> {
         await refund(job.charge).catch((err) => console.error(`[job ${id}] refund failed: ${(err as Error).message}`));
         n++;
       }
+      // The phone's stills of a streamed post were only for writing the workout (the privacy page
+      // promises they're deleted): a restart mid-import mustn't leave them behind.
+      if (job.stream) await dropStreamStills(job.stream, jobDir(id));
     } catch {
       // No job file: nothing to recover.
     }
@@ -265,11 +274,16 @@ async function runJob(id: string) {
       if (jobs.get(id)?.status !== 'pending') jobs.delete(id);
     }, KEEP_FINISHED_MS).unref();
     // The phone's stills were only for writing the workout: nothing of a streamed post stays here.
-    if (job.stream) {
-      const sent = [...job.stream.frames.map((f) => f.file), ...(job.stream.photos ?? [])];
-      await Promise.all([...sent.map((f) => rm(path.join(dir, f), { force: true })), rm(path.join(dir, MARKS_DIR), { recursive: true, force: true })]).catch(() => {});
-    }
+    if (job.stream) await dropStreamStills(job.stream, dir);
   }
+}
+
+/** Deletes the stills and photos a phone sent for a streamed post (and the marks made from them). */
+async function dropStreamStills(post: StreamedPost, dir: string) {
+  const sent = [...post.frames.map((f) => f.file), ...(post.photos ?? [])];
+  await Promise.all([...sent.map((f) => rm(path.join(dir, f), { force: true })), rm(path.join(dir, MARKS_DIR), { recursive: true, force: true })]).catch((e) =>
+    console.error(`[jobs] couldn't delete a streamed post's stills in ${dir}: ${(e as Error).message}`),
+  );
 }
 
 /** Shape Claude's answer into the app's WorkoutDraft (see apps/mobile/src/lib/normalize.ts). */

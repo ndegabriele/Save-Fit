@@ -48,6 +48,11 @@ export interface Settings {
   reminderMinutes: number;
   /** Important account notes, such as the free trial ending. */
   accountAlerts: boolean;
+  /**
+   * The person agreed, before their first import, that posts, notes and videos go to our server and
+   * to the AI models that write workouts (App Store 5.1.2(i): name third-party AI and ask first).
+   */
+  aiConsent: boolean;
 }
 
 interface State {
@@ -119,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workoutReminders: true,
   reminderMinutes: 8 * 60,
   accountAlerts: true,
+  aiConsent: false,
 };
 
 export const useStore = create<State>()(

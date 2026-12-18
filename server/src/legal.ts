@@ -10,7 +10,7 @@ import type { Hono } from 'hono';
  */
 
 const APP = 'wodstash';
-const UPDATED = '10 December 2026';
+const UPDATED = '18 December 2026';
 const email = () => process.env.SUPPORT_EMAIL?.trim() || '';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
@@ -51,6 +51,7 @@ function privacy(): string {
 <p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone, and turns on sync (below).</p>
 
 <h2>Saving a workout from a post</h2>
+<p>The app asks before your first import, and sends nothing to our server or to an AI model until you agree.</p>
 <p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to an AI model (Anthropic's Claude${process.env.VIDEO_MODEL ? ', or OpenAI\'s GPT through OpenRouter' : ''}) to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
 
 <h2>Saving a workout from your own video</h2>
@@ -71,7 +72,7 @@ function privacy(): string {
 <ul>
   <li><b>Fly.io</b> hosts our server in Frankfurt, Germany.</li>
   <li><b>Anthropic</b> (Claude) reads posts and videos to write workouts. Under Anthropic's commercial terms, what we send isn't used to train their models.</li>
-${process.env.VIDEO_MODEL ? `  <li><b>OpenAI</b>, through <b>OpenRouter</b>, also reads the caption, notes and still pictures of saved posts to write workouts. Neither uses what we send to train their models.</li>\n` : ''}  <li><b>RevenueCat</b> confirms purchases.</li>
+${process.env.VIDEO_MODEL ? `  <li><b>OpenAI</b>, through <b>OpenRouter</b>, also reads the caption, notes and still pictures of saved posts to write workouts (never your own videos, which only go to Claude). Neither uses what we send to train their models.</li>\n` : ''}  <li><b>RevenueCat</b> confirms purchases.</li>
   <li><b>Apple</b> provides Sign in with Apple, payments and, if you use them, Apple Health and speech recognition.</li>
 </ul>
 <p>Our server keeps short logs (errors and the cost of each import) for a limited time to keep the service running. Network addresses are used for rate limits in memory and aren't stored with your data.</p>

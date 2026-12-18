@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, Link2, Video, X } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { ActionButton } from '@/components/ui/action-button';
 import { BottomBar } from '@/components/ui/bottom-bar';
 import { ModalHeader } from '@/components/ui/modal-header';
@@ -23,7 +23,9 @@ import { haptic } from '@/lib/feedback';
 import { beginImport } from '@/lib/import-runner';
 import { beginStreamLinkImport, streamsOnPhone } from '@/lib/stream-import';
 import { usePickedVideo } from '@/lib/picked-video';
-import { useWorkout } from '@/lib/store';
+import { useStore, useWorkout } from '@/lib/store';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { PRIVACY_URL } from '@/lib/plans';
 
 /** The tips tray, one group per way in; nothing said twice. */
 const TIPS: { title: string; items: string[] }[] = [
@@ -41,6 +43,10 @@ const TIPS: { title: string; items: string[] }[] = [
   },
 ];
 
+/** Shown once before the first import. Keep in step with the privacy page (server/src/legal.ts). */
+const AI_CONSENT =
+  'To turn a post into a workout, your phone sends our server its link, caption, title, coach’s handle and still pictures from it, plus any notes you add. Your own videos are uploaded and kept for playback. ' +
+  'An AI model writes the workout from them: Anthropic’s Claude, or OpenAI’s GPT through OpenRouter (your own videos only go to Claude). They don’t use what we send to train their models. Nothing is sent until you agree.';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -56,6 +62,8 @@ export default function ImportScreen() {
   const [busy, setBusy] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(params.workout ?? null);
   const [tipsOpen, setTipsOpen] = useState(false);
+  // Asked once, before the first import ever: what goes to our server and to which AI (App Store 5.1.2(i)).
+  const [consentOpen, setConsentOpen] = useState(false);
   const started = useRef(false);
   const account = useAccount((s) => s.account);
   /** Out of conversions: the paywall for a free account, packs for a subscriber. */
@@ -79,6 +87,7 @@ export default function ImportScreen() {
       return setError('wodstash works with links from Instagram, TikTok, YouTube and Facebook.');
     }
     if (!canImport(account)) return getMore(account);
+    if (!useStore.getState().settings.aiConsent) return setConsentOpen(true);
     setBusy(true);
     setError(null);
     setLinkError(false);
@@ -206,6 +215,22 @@ export default function ImportScreen() {
           />
         </BottomBar>
       )}
+
+      <ConfirmDialog
+        open={consentOpen}
+        title="How wodstash reads a workout"
+        body={AI_CONSENT}
+        tone="primary"
+        confirmLabel="Agree and save"
+        cancelLabel="Not now"
+        link={{ label: 'Privacy policy', onPress: () => void Linking.openURL(PRIVACY_URL) }}
+        onCancel={() => setConsentOpen(false)}
+        onConfirm={() => {
+          setConsentOpen(false);
+          useStore.getState().setSettings({ aiConsent: true });
+          void submit();
+        }}
+      />
 
       <Sheet isOpen={tipsOpen} onClose={() => setTipsOpen(false)} title="Tips for a better workout" heightRatio={0.72}>
         <View className="gap-6">
