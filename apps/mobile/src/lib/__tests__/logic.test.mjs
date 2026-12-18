@@ -74,6 +74,12 @@ test('Tabata: 20 s on, 10 s off for every move, round after round', () => {
   assert.ok(steps.filter((s) => s.kind === 'rest').every((s) => s.durationSec === 10));
 });
 
+test('Tabata: a one-sided move alternates sides each round', () => {
+  const steps = buildSequence({ blocks: [block({ format: 'tabata', rounds: 8, exercises: [ex({ perSide: true })] })] });
+  const sides = steps.filter((s) => s.kind === 'work').map((s) => s.side);
+  assert.deepEqual(sides, ['left', 'right', 'left', 'right', 'left', 'right', 'left', 'right']);
+});
+
 test('AMRAP and For time take their cap as their length', () => {
   const amrap = { blocks: [block({ format: 'amrap', timeCapSec: 12 * 60, rounds: 4, exercises: [ex({ durationSec: 30, restSec: 0 })] })] };
   assert.equal(workoutSeconds(amrap), 12 * 60);

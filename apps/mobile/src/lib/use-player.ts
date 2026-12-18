@@ -35,6 +35,8 @@ export interface PlayerState {
   workSkipped: number;
   /** The work steps (by index) finished. */
   doneSteps: ReadonlySet<number>;
+  /** Extra finishes of a step from later AMRAP rounds (index -> times beyond the first). */
+  extraLaps: ReadonlyMap<number, number>;
 }
 
 const TICK_MS = 100;
@@ -57,6 +59,9 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   /** Work steps (by index) finished, and those skipped: a step is in one of them at most. */
   const [doneSteps, setDoneSteps] = useState<ReadonlySet<number>>(() => new Set());
   const [skippedSteps, setSkippedSteps] = useState<ReadonlySet<number>>(() => new Set());
+  const [extraLaps, setExtraLaps] = useState<ReadonlyMap<number, number>>(() => new Map());
+  /** Steps finished in the current AMRAP lap, so replaying one with Back doesn't count it twice. */
+  const lapDone = useRef(new Set<number>());
   /** Bumped whenever the current timer's end moves, so the cue schedule is rebuilt. */
   const [timerRev, setTimerRev] = useState(0);
   /** The start countdown is holding on its first number until the coach's voice starts. */
@@ -128,6 +133,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const start = useCallback(() => {
     setDoneSteps(new Set());
     setSkippedSteps(new Set());
+    setExtraLaps(new Map());
+    lapDone.current = new Set();
     blockStart.current = { index: -1, at: 0 };
     setIndex(0);
     setPaused(false);
@@ -169,6 +176,11 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
         if (skip) {
           if (!doneSteps.has(index)) setSkippedSteps(add);
         } else {
+          // A later AMRAP lap finishing a step again counts again.
+          if (!lapDone.current.has(index) && doneSteps.has(index)) {
+            setExtraLaps((m) => new Map(m).set(index, (m.get(index) ?? 0) + 1));
+          }
+          lapDone.current.add(index);
           setDoneSteps(add);
           setSkippedSteps(drop);
         }
@@ -180,6 +192,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
         const cap = blockCapSec(block);
         if (cap && Date.now() - blockStart.current.at < cap * 1000) {
           const first = steps.findIndex((s) => s.blockIndex === step.blockIndex);
+          lapDone.current = new Set();
           return enterStep(first, false);
         }
       }
@@ -428,6 +441,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     workDone: doneSteps.size,
     workSkipped: skippedSteps.size,
     doneSteps,
+    extraLaps,
   };
 
   return { ...state, start, next, skip, prev, togglePause, addTime, goNow, jump: (i: number) => enterStep(i, true) };

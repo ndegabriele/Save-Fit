@@ -95,7 +95,9 @@ export function buildSequence(workout: Pick<Workout, 'blocks'>): Step[] {
     for (let round = 1; round <= rounds; round++) {
       if (format === 'tabata') {
         for (const exercise of block.exercises) {
-          steps.push(work(exercise, round, 1, 1, null, { mode: 'time', durationSec: TABATA_WORK, noCountdown: true }));
+          // One-sided moves alternate sides each round, so both sides get the same work.
+          const side = exercise.perSide ? (round % 2 === 1 ? 'left' : 'right') : null;
+          steps.push(work(exercise, round, 1, 1, side, { mode: 'time', durationSec: TABATA_WORK, noCountdown: true }));
           steps.push({ kind: 'rest', key: `${block.id}:${round}:${exercise.id}:rest`, blockIndex, block, durationSec: TABATA_REST, label: 'Rest', next: null });
         }
         continue;

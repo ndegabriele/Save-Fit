@@ -47,6 +47,7 @@ export function FinishSummary({
   elapsed,
   movesDone,
   done,
+  extraLaps,
   split,
   startedAt,
   onClose,
@@ -58,6 +59,8 @@ export function FinishSummary({
   movesDone: number;
   /** The work steps (by index) that were finished; the totals count only those. All of them when left out. */
   done?: ReadonlySet<number>;
+  /** Extra finishes of a step from later AMRAP rounds, counted in the totals too. */
+  extraLaps?: ReadonlyMap<number, number>;
   split: TimeSplit;
   startedAt: number | null;
   onClose: () => void;
@@ -69,10 +72,14 @@ export function FinishSummary({
 
   const work = steps.filter((s): s is Extract<Step, { kind: 'work' }> => s.kind === 'work');
   // What was actually done: skipped moves don't add to the totals.
-  const doneWork = useMemo(
-    () => steps.filter((s, i): s is Extract<Step, { kind: 'work' }> => s.kind === 'work' && (!done || done.has(i))),
-    [steps, done],
-  );
+  const doneWork = useMemo(() => {
+    const out: Extract<Step, { kind: 'work' }>[] = [];
+    steps.forEach((s, i) => {
+      if (s.kind !== 'work' || (done && !done.has(i))) return;
+      for (let n = 0; n <= (extraLaps?.get(i) ?? 0); n++) out.push(s);
+    });
+    return out;
+  }, [steps, done, extraLaps]);
   const totals = useMemo(() => {
     let reps = 0;
     let metres = 0;
