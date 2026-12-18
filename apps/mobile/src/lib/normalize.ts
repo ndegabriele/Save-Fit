@@ -5,6 +5,8 @@ import type { Block, BlockFormat, BlockKind, Category, Creator, Difficulty, Exer
  * The server prompt asks for exactly these counts; this trims anything extra.
  */
 export const SHAPE = { steps: 3, cues: 2, mistakes: 1, tips: 3, targets: 4 } as const;
+/** Most rounds a part can have (a 30-round workout must keep its 30). */
+export const MAX_ROUNDS = 60;
 
 // Same names as BLOCK_LABEL in format.ts (kept here so this file has no runtime imports and runs in the node tests).
 const PART_NAME: Record<BlockKind, string> = { warmup: 'Warm-up', main: 'Main set', circuit: 'Circuit', finisher: 'Finisher', cooldown: 'Cool-down' };
@@ -123,7 +125,7 @@ export function normalizeDraft(
       id: b.id ?? newId(),
       title: '',
       kind: KINDS.includes(b.kind as BlockKind) ? (b.kind as BlockKind) : 'main',
-      rounds: int(b.rounds, 1, 1, 20),
+      rounds: int(b.rounds, 1, 1, MAX_ROUNDS),
       restBetweenRoundsSec: int(b.restBetweenRoundsSec, 0, 0, 900),
       ...normalizeFormat(b),
       exercises: mergeSides((b.exercises ?? []).map((e) => normalizeExercise(e, newId))),

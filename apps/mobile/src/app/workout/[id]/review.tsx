@@ -19,6 +19,7 @@ import { useStore, useWorkout } from '@/lib/store';
 import { useShareEdits } from '@/lib/share-edits';
 import { useResolvedWorkout } from '@/lib/stream-video';
 import type { Block, Exercise } from '@/lib/types';
+import { MAX_ROUNDS } from '@/lib/normalize';
 import { Column } from '@/components/ui/column';
 
 /**
@@ -91,7 +92,7 @@ export default function ReviewWorkout() {
           <View key={block.id} className="gap-3">
             <View className="flex-row items-center justify-between gap-3">
               <AppText variant="headline">{block.title || BLOCK_LABEL[block.kind]}</AppText>
-              <Stepper compact label="rounds" value={block.rounds} min={1} max={20} format={(n) => plural(n, 'round')} onChange={(rounds) => patchBlock(block.id, { rounds })} />
+              <Stepper compact label="rounds" value={block.rounds} min={1} max={MAX_ROUNDS} format={(n) => plural(n, 'round')} onChange={(rounds) => patchBlock(block.id, { rounds })} />
             </View>
             {block.exercises.map((ex) => {
               const i = index++;

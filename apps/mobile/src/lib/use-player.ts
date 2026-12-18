@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COUNTDOWN_SEC, countdown, type CountdownKind, haptic, play, preloadAudio, sayGo, sayRest } from './feedback';
-import { buildSequence, type Step } from './sequence';
+import { blockCapSec, buildSequence, type Step } from './sequence';
 import type { Workout } from './types';
 
 /** intro = the big 'get ready' countdown before the first exercise of every workout. */
@@ -29,7 +29,12 @@ export interface PlayerState {
   repElapsed: number;
   /** Active workout time, excluding pauses. */
   elapsed: number;
+  /** Moves finished (each step counted once, however often it's played): never more than there are. */
   workDone: number;
+  /** Moves skipped with Next and not finished since. */
+  workSkipped: number;
+  /** The work steps (by index) finished. */
+  doneSteps: ReadonlySet<number>;
 }
 
 const TICK_MS = 100;
@@ -49,7 +54,9 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const [phase, setPhase] = useState<Phase>('ready');
   const [paused, setPaused] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [workDone, setWorkDone] = useState(0);
+  /** Work steps (by index) finished, and those skipped: a step is in one of them at most. */
+  const [doneSteps, setDoneSteps] = useState<ReadonlySet<number>>(() => new Set());
+  const [skippedSteps, setSkippedSteps] = useState<ReadonlySet<number>>(() => new Set());
   /** Bumped whenever the current timer's end moves, so the cue schedule is rebuilt. */
   const [timerRev, setTimerRev] = useState(0);
   /** The start countdown is holding on its first number until the coach's voice starts. */
@@ -65,6 +72,10 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const lastBeep = useRef<number | null>(null);
   /** When the current pause began (rep stopwatch freezes while paused). */
   const pausedAt = useRef(0);
+  /** EMOM: when the current interval started (its rest fills up to the next one). Pauses don't count. */
+  const intervalStartedAt = useRef(0);
+  /** The part being played and when it started, for its time cap (AMRAP, For time). Pauses don't count. */
+  const blockStart = useRef<{ index: number; at: number }>({ index: -1, at: 0 });
 
   const step = steps[index];
 
@@ -80,21 +91,29 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   }, []);
 
   const enterStep = useCallback(
-    (i: number, withCountdown: boolean) => {
+    (target: number, withCountdown: boolean) => {
+      const t = Date.now();
+      // An EMOM rest whose interval is already used up (the work ran long) is skipped.
+      let i = target;
+      const fillLeft = (st: Step | undefined) => (st?.kind === 'rest' && st.fillTo !== undefined ? (intervalStartedAt.current + st.fillTo * 1000 - t) / 1000 : null);
+      while ((fillLeft(steps[i]) ?? 1) < 1) i++;
       const s = steps[i];
       setIndex(i);
       setPaused(false);
-      stepStartedAt.current = Date.now();
+      stepStartedAt.current = t;
       if (!s) {
         setPhase('done');
         return;
       }
-      if (s.kind === 'work' && s.mode === 'time' && withCountdown && countdownSec > 0) {
+      if (s.blockIndex !== blockStart.current.index) blockStart.current = { index: s.blockIndex, at: t };
+      if (s.kind === 'work' && s.intervalStart) intervalStartedAt.current = t;
+      if (s.kind === 'work' && s.mode === 'time' && withCountdown && countdownSec > 0 && !s.noCountdown) {
         setPhase('countdown');
         startTimer(countdownSec);
       } else {
         setPhase('running');
-        if (s.kind === 'rest' || s.mode === 'time') startTimer(s.durationSec);
+        if (s.kind === 'rest') startTimer(fillLeft(s) ?? s.durationSec);
+        else if (s.mode === 'time') startTimer(s.durationSec);
         // "Rest" as every rest starts (not for a blink of a rest, where it would talk over the countdown).
         if (s.kind === 'rest' && s.durationSec > 3) sayRest();
         if (s.kind === 'work') {
@@ -107,6 +126,9 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   );
 
   const start = useCallback(() => {
+    setDoneSteps(new Set());
+    setSkippedSteps(new Set());
+    blockStart.current = { index: -1, at: 0 };
     setIndex(0);
     setPaused(false);
     setPhase('intro');
@@ -117,18 +139,63 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     startTimer(total);
   }, [countdownSec, startTimer]);
 
-  const next = useCallback(() => {
-    if (step?.kind === 'work') setWorkDone((n) => n + 1);
-    if (index >= steps.length - 1) {
-      setPhase('done');
-      play('done');
-      haptic.success();
-      return;
-    }
-    const upcoming = steps[index + 1];
-    // Countdown only when coming from work (rest already acts as a get-ready).
-    enterStep(index + 1, step?.kind !== 'rest' || upcoming?.kind !== 'work');
-  }, [index, steps, step, enterStep]);
+  const finish = useCallback(() => {
+    setPhase('done');
+    play('done');
+    haptic.success();
+  }, []);
+
+  /** The part's time is up (or its last step is done): the first step after it, or the end. */
+  const leaveBlock = useCallback(
+    (blockIndex: number) => {
+      const after = steps.findIndex((s) => s.blockIndex > blockIndex);
+      if (after < 0) return finish();
+      enterStep(after, true);
+    },
+    [steps, enterStep, finish],
+  );
+
+  /** Moves on. `skip`: the Next button on a move that wasn't done (it doesn't count as finished). */
+  const advance = useCallback(
+    (skip: boolean) => {
+      if (step?.kind === 'work') {
+        const add = (set: ReadonlySet<number>) => (set.has(index) ? set : new Set(set).add(index));
+        const drop = (set: ReadonlySet<number>) => {
+          if (!set.has(index)) return set;
+          const out = new Set(set);
+          out.delete(index);
+          return out;
+        };
+        if (skip) {
+          if (!doneSteps.has(index)) setSkippedSteps(add);
+        } else {
+          setDoneSteps(add);
+          setSkippedSteps(drop);
+        }
+      }
+      // An AMRAP with time left goes round again from its first move.
+      const block = step?.block;
+      const lastOfBlock = step && steps[index + 1]?.blockIndex !== step.blockIndex;
+      if (step && block?.format === 'amrap' && lastOfBlock) {
+        const cap = blockCapSec(block);
+        if (cap && Date.now() - blockStart.current.at < cap * 1000) {
+          const first = steps.findIndex((s) => s.blockIndex === step.blockIndex);
+          return enterStep(first, false);
+        }
+      }
+      if (index >= steps.length - 1) return finish();
+      const upcoming = steps[index + 1];
+      // Countdown only when coming from work (rest already acts as a get-ready).
+      enterStep(index + 1, step?.kind !== 'rest' || upcoming?.kind !== 'work');
+    },
+    [index, steps, step, enterStep, finish, doneSteps],
+  );
+  const next = useCallback(() => advance(false), [advance]);
+  // A timed move skipped in its last 3 seconds counts as done.
+  const skip = useCallback(
+    () => advance(!(step?.kind === 'work' && step.mode === 'time' && phase === 'running' && endsAt.current - Date.now() <= 3000)),
+    [advance, step, phase],
+  );
 
   const prev = useCallback(() => {
     // Within the first 3 s, go to the previous step; otherwise restart this one.
@@ -145,8 +212,11 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     } else {
       endsAt.current = Date.now() + pausedLeft.current;
       setNow(Date.now());
-      // Don't count the pause on a reps move's stopwatch.
-      stepStartedAt.current += Date.now() - pausedAt.current;
+      // Don't count the pause on a reps move's stopwatch, an EMOM interval or a part's time cap.
+      const pausedFor = Date.now() - pausedAt.current;
+      stepStartedAt.current += pausedFor;
+      intervalStartedAt.current += pausedFor;
+      blockStart.current = { ...blockStart.current, at: blockStart.current.at + pausedFor };
     }
     setPaused(!paused);
     setTimerRev((r) => r + 1);
@@ -331,6 +401,18 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     }
   }, [timed, paused, remaining, remainingMs, phase, step, steps, index, next, startTimer, enterStep]);
 
+  // A part with a time cap (AMRAP, For time) ends when its time is up, wherever it is.
+  useEffect(() => {
+    if (paused || phase === 'ready' || phase === 'intro' || phase === 'done' || !step) return;
+    const cap = blockCapSec(step.block);
+    if (!cap || blockStart.current.index !== step.blockIndex) return;
+    if (now - blockStart.current.at >= cap * 1000) {
+      play('done');
+      haptic.success();
+      leaveBlock(step.blockIndex);
+    }
+  }, [now, paused, phase, step, leaveBlock]);
+
   const state: PlayerState = {
     steps,
     index,
@@ -343,8 +425,10 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     timerRev,
     repElapsed: step?.kind === 'work' && step.mode !== 'time' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
     elapsed: activeMs.current / 1000,
-    workDone,
+    workDone: doneSteps.size,
+    workSkipped: skippedSteps.size,
+    doneSteps,
   };
 
-  return { ...state, start, next, prev, togglePause, addTime, goNow, jump: (i: number) => enterStep(i, true) };
+  return { ...state, start, next, skip, prev, togglePause, addTime, goNow, jump: (i: number) => enterStep(i, true) };
 }

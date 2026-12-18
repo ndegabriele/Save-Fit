@@ -29,6 +29,8 @@ import { COLUMN_MAX } from '@/lib/layout';
 /** What the player screen shows and the buttons it calls: usePlayer's state and actions. */
 export type PlayerControls = PlayerState & {
   next: () => void;
+  /** Next on a move that wasn't done: moves on without counting it as finished. */
+  skip: () => void;
   prev: () => void;
   togglePause: () => void;
   addTime: (sec: number) => void;
@@ -81,8 +83,10 @@ export function PlayerView({
   }, [wantView]);
 
   const step = p.step;
-  const exercise = step?.kind === 'work' ? step.exercise : (step?.next ?? null);
-  const source = step?.block.source ?? workout.source;
+  // During a rest, the move coming up (with its own part's video: a merged workout's next part may be another coach's).
+  const shown = step?.kind === 'work' ? step : (step?.nextStep ?? null);
+  const exercise = shown?.exercise ?? (step?.kind === 'rest' ? step.next : null);
+  const source = (shown ?? step)?.block.source ?? workout.source;
   // A carousel's clip plays from the one of its videos it was cut from.
   const video = showVideo && exercise?.clip ? clipVideo(exercise, source) : null;
   // YouTube (and a TikTok our own player doesn't have yet) plays in its own player, one for the whole workout:
@@ -92,8 +96,9 @@ export function PlayerView({
   // The clip now, and the nearest moves before and after it that play from another video (a carousel's
   // other slides), so those load out of sight and show the moment their move starts.
   const clipOf = (s: PlayerState['steps'][number] | undefined): DeckClip | null => {
-    const ex = s?.kind === 'work' ? s.exercise : (s?.next ?? null);
-    const uri = showVideo && ex?.clip ? clipVideo(ex, s?.block.source ?? workout.source) : null;
+    const w = s?.kind === 'work' ? s : (s?.nextStep ?? null);
+    const ex = w?.exercise ?? null;
+    const uri = showVideo && ex?.clip ? clipVideo(ex, (w ?? s)?.block.source ?? workout.source) : null;
     return uri && ex ? { uri, clip: ex.clip, poster: ex.still ?? cover } : null;
   };
   const deck: DeckClip | null = video ? { uri: video, clip: exercise?.clip, poster: exercise?.still ?? cover } : null;
@@ -132,10 +137,11 @@ export function PlayerView({
   // Large rings (work and rest): a small "i" in the top-right corner opens How to do it;
   // on rep moves a pause/resume button mirrors it top-left.
   // (Outside the pressable, which clips its overflow.)
-  const timer = (size: number) => (
+  // `controls`: the controls view, which keeps How to and Pause however small the timer gets (iPhone SE).
+  const timer = (size: number, controls = false) => (
     <View style={{ width: size, height: size }}>
       {timerBody(size)}
-      {hasHowTo && !small(size) ? (
+      {hasHowTo && (controls || !small(size)) ? (
         // Same 56 pt height as the old pill; its right edge lines up with the elapsed-time pill in the header (20 pt from the edge).
         <View className="absolute top-0" style={{ right: -((paneW - size) / 2 - 20) }}>
           <RoundButton icon={Info} label={isRest ? 'How to do the next exercise' : 'How to do it'} tone="ghost" size={56} onPress={onHowTo} />
@@ -148,7 +154,7 @@ export function PlayerView({
           <SidePill side="Right side" compact on={side.startsWith('Right')} />
         </View>
       ) : null}
-      {isReps && !small(size) ? (
+      {isReps && (controls || !small(size)) ? (
         // Rep moves have no timer to tap, so pause/resume sits opposite the "i", mirrored on the left.
         <View className="absolute top-0" style={{ left: -((paneW - size) / 2 - 20) }}>
           {/* Lit lime while paused, so it's clear what to tap to carry on. */}
@@ -256,7 +262,7 @@ export function PlayerView({
         {/* Timer / reps with its action row as one group, centred in the space above the exercise tile.
               The row keeps its height even when empty, so the timer never moves. */}
         <View className="flex-1 items-center justify-center gap-6">
-          {timer(ringSize)}
+          {timer(ringSize, true)}
           <View className="h-14 flex-row justify-center gap-3">
             {isRest ? (
               <>
@@ -306,7 +312,7 @@ export function PlayerView({
       <View className="flex-row items-center justify-between px-8 pt-2">
         <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={72} onPress={p.prev} />
         {mainButton(104, 44)}
-        <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} onPress={p.next} />
+        <RoundButton icon={SkipForward} label="Next" tone="ghost" size={72} onPress={isRest ? p.next : p.skip} />
       </View>
     </View>
   );
@@ -395,7 +401,7 @@ export function PlayerView({
                   <View className="flex-row items-center justify-between px-4">
                     <RoundButton icon={SkipBack} label="Previous" tone="ghost" size={56} onPress={p.prev} />
                     {mainButton(72, 32)}
-                    <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={p.next} />
+                    <RoundButton icon={SkipForward} label="Next" tone="ghost" size={56} onPress={isRest ? p.next : p.skip} />
                   </View>
                 }
               />

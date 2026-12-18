@@ -46,6 +46,7 @@ export function FinishSummary({
   steps,
   elapsed,
   movesDone,
+  done,
   split,
   startedAt,
   onClose,
@@ -55,6 +56,8 @@ export function FinishSummary({
   /** Active seconds (no pauses, no start countdown): the same number History shows. */
   elapsed: number;
   movesDone: number;
+  /** The work steps (by index) that were finished; the totals count only those. All of them when left out. */
+  done?: ReadonlySet<number>;
   split: TimeSplit;
   startedAt: number | null;
   onClose: () => void;
@@ -65,42 +68,54 @@ export function FinishSummary({
   const [earlier] = useState(() => useStore.getState().sessions.filter((s) => s.workoutId === workout.id && s.startedAt !== startedAt));
 
   const work = steps.filter((s): s is Extract<Step, { kind: 'work' }> => s.kind === 'work');
+  // What was actually done: skipped moves don't add to the totals.
+  const doneWork = useMemo(
+    () => steps.filter((s, i): s is Extract<Step, { kind: 'work' }> => s.kind === 'work' && (!done || done.has(i))),
+    [steps, done],
+  );
   const totals = useMemo(() => {
     let reps = 0;
     let metres = 0;
-    for (const s of work) {
+    for (const s of doneWork) {
       if (s.mode === 'reps') reps += s.reps;
       if (s.mode === 'distance') metres += s.distanceM;
     }
     const rounds = workout.blocks.reduce((n, b) => n + Math.max(1, b.rounds), 0);
     return { reps, metres, rounds, multiRound: workout.blocks.some((b) => b.rounds > 1) };
-  }, [work, workout.blocks]);
+  }, [doneWork, workout.blocks]);
 
   // Each exercise once, in order, with everything done of it across sets, sides and rounds.
   const exercises = useMemo(() => {
-    const byId = new Map<string, { name: string; moves: number; reps: number; sec: number; metres: number; mode: string; perSide: boolean }>();
-    for (const s of work) {
+    type Tally = { reps: number; sec: number; metres: number; moves: number };
+    const zero = (): Tally => ({ reps: 0, sec: 0, metres: 0, moves: 0 });
+    // Each side kept apart, so 10 reps on each side reads "10 reps a side", not 20.
+    const byId = new Map<string, { name: string; mode: string; perSide: boolean; left: Tally; right: Tally; both: Tally }>();
+    for (const s of doneWork) {
       const key = s.exercise.id;
-      const e = byId.get(key) ?? { name: s.exercise.name, moves: 0, reps: 0, sec: 0, metres: 0, mode: s.mode, perSide: s.exercise.perSide };
-      e.moves += 1;
-      if (s.mode === 'reps') e.reps += s.reps;
-      else if (s.mode === 'time') e.sec += s.durationSec;
-      else e.metres += s.distanceM;
+      const e = byId.get(key) ?? { name: s.exercise.name, mode: s.mode, perSide: s.exercise.perSide, left: zero(), right: zero(), both: zero() };
+      const t = s.side === 'left' ? e.left : s.side === 'right' ? e.right : e.both;
+      t.moves += 1;
+      if (s.mode === 'reps') t.reps += s.reps;
+      else if (s.mode === 'time') t.sec += s.durationSec;
+      else t.metres += s.distanceM;
       byId.set(key, e);
     }
     return [...byId.values()].map((e) => {
-      const sets = e.perSide ? e.moves / 2 : e.moves;
-      const amount = e.mode === 'reps' ? plural(e.reps, 'rep') : e.mode === 'time' ? shortDuration(e.sec) : distanceLabel(e.metres);
-      return { name: e.name, sets: plural(sets, 'set'), amount: e.perSide ? `${amount} a side` : amount };
+      // Each side: the side done more (they're normally equal).
+      const t = e.perSide ? (e.left.moves >= e.right.moves ? e.left : e.right) : e.both;
+      const amount = e.mode === 'reps' ? plural(t.reps, 'rep') : e.mode === 'time' ? shortDuration(t.sec) : distanceLabel(t.metres);
+      return { name: e.name, sets: plural(t.moves, 'set'), amount: e.perSide ? `${amount} a side` : amount };
     });
-  }, [work]);
+  }, [doneWork]);
 
-  const finished = earlier.filter((s) => s.completed);
+  // Only runs where every move was done compare: skipping moves isn't a faster workout.
+  const finished = earlier.filter((s) => s.completed && s.movesDone >= s.movesTotal);
   const best = finished.length ? Math.min(...finished.map((s) => s.activeSec)) : null;
   const active = Math.round(elapsed);
-  const newBest = best !== null && active < best;
+  const allDone = movesDone >= work.length;
+  const newBest = allDone && best !== null && active < best;
   const paused = startedAt !== null ? Math.max(0, Math.round((endedAt - startedAt) / 1000) - active) : 0;
-  const timesDone = finished.length + 1;
+  const timesDone = earlier.filter((s) => s.completed).length + 1;
 
   const figures: { value: string; label: string }[] = [
     { value: `${movesDone}/${work.length}`, label: 'Moves done' },
@@ -172,7 +187,7 @@ export function FinishSummary({
           </View>
           <View className="flex-row gap-3">
             <Figure value={String(timesDone)} label={timesDone === 1 ? 'Time done' : 'Times done'} />
-            <Figure value={clock(newBest || best === null ? active : best)} label="Best time" />
+            <Figure value={newBest ? clock(active) : best !== null ? clock(best) : allDone ? clock(active) : '–'} label="Best time" />
           </View>
         </Animated.View>
 
