@@ -273,7 +273,8 @@ export function PlayerView({
               // Rep moves: the time on the move, with Left / Right either side of it on each-side moves (the current one lit).
               <>
                 {side ? <SideTag label="Left" on={side.startsWith('Left')} compact /> : null}
-                <ClockPill size="lg" text={stopwatch(p.repElapsed)} />
+                {/* EMOM: the time left in the interval, which runs on across its moves. */}
+                <ClockPill size="lg" text={p.intervalLeft !== null ? `${stopwatch(Math.ceil(p.intervalLeft))} left` : stopwatch(p.repElapsed)} />
                 {side ? <SideTag label="Right" on={side.startsWith('Right')} compact /> : null}
               </>
             ) : side ? (

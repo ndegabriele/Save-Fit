@@ -27,6 +27,8 @@ export interface PlayerState {
   timerRev: number;
   /** Seconds spent on the current reps step. */
   repElapsed: number;
+  /** EMOM: seconds left in the current interval (it runs across all its moves), else null. */
+  intervalLeft: number | null;
   /** Active workout time, excluding pauses. */
   elapsed: number;
   /** Moves finished (each step counted once, however often it's played): never more than there are. */
@@ -426,6 +428,19 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     }
   }, [now, paused, phase, step, leaveBlock]);
 
+  // EMOM: the interval runs on across its moves. When it's up mid-moves, the next interval starts anyway.
+  const every = step?.block.format === 'emom' ? Math.max(1, step.block.everySec ?? 60) : null;
+  const intervalLive = every !== null && (phase === 'running' || phase === 'countdown') && step !== undefined;
+  const intervalLeft = intervalLive ? Math.max(0, (intervalStartedAt.current + every * 1000 - (paused ? pausedAt.current : now)) / 1000) : null;
+  useEffect(() => {
+    if (paused || intervalLeft === null || intervalLeft > 0 || step?.kind !== 'work') return;
+    const nextInterval = steps.findIndex((s, i) => i > index && s.kind === 'work' && s.intervalStart);
+    play('go');
+    haptic.firm();
+    if (nextInterval >= 0 && steps[nextInterval]?.blockIndex === step.blockIndex) enterStep(nextInterval, false);
+    else leaveBlock(step.blockIndex);
+  }, [intervalLeft, paused, step, steps, index, enterStep, leaveBlock]);
+
   const state: PlayerState = {
     steps,
     index,
@@ -437,6 +452,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     timerEndsAt: timed && !paused && !holding ? endsAt.current : null,
     timerRev,
     repElapsed: step?.kind === 'work' && step.mode !== 'time' ? Math.max(0, (paused ? pausedAt.current : now) - stepStartedAt.current) / 1000 : 0,
+    intervalLeft,
     elapsed: activeMs.current / 1000,
     workDone: doneSteps.size,
     workSkipped: skippedSteps.size,
