@@ -25,7 +25,7 @@ import { beginStreamLinkImport, streamsOnPhone } from '@/lib/stream-import';
 import { usePickedVideo } from '@/lib/picked-video';
 import { useStore, useWorkout } from '@/lib/store';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { PRIVACY_URL } from '@/lib/plans';
+import { TERMS_URL } from '@/lib/plans';
 
 /** The tips tray, one group per way in; nothing said twice. */
 const TIPS: { title: string; items: string[] }[] = [
@@ -43,10 +43,8 @@ const TIPS: { title: string; items: string[] }[] = [
   },
 ];
 
-/** Shown once before the first import. Keep in step with the privacy page (server/src/legal.ts). */
-const AI_CONSENT =
-  'To turn a post into a workout, your phone sends our server its link, caption, title, coach’s handle and still pictures from it, plus any notes you add. Your own videos are uploaded and kept for playback. ' +
-  'An AI model writes the workout from them: Anthropic’s Claude, or OpenAI’s GPT through OpenRouter (your own videos only go to Claude). They don’t use what we send to train their models. Nothing is sent until you agree.';
+/** Shown once before the first import (App Store 5.1.2(i)); the details, and which AI, are in the terms (server/src/legal.ts). */
+const AI_CONSENT = 'It turns the posts and videos you save into workouts.';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -224,12 +222,12 @@ export default function ImportScreen() {
 
       <ConfirmDialog
         open={consentOpen}
-        title="How wodstash reads a workout"
+        title="wodstash uses AI"
         body={AI_CONSENT}
         tone="primary"
-        confirmLabel="Agree and save"
+        confirmLabel="Continue"
         cancelLabel="Not now"
-        link={{ label: 'Privacy policy', onPress: () => void Linking.openURL(PRIVACY_URL) }}
+        link={{ label: 'Terms of use', onPress: () => void Linking.openURL(TERMS_URL) }}
         onCancel={() => setConsentOpen(false)}
         onConfirm={() => {
           setConsentOpen(false);

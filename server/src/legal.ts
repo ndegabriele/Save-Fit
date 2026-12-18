@@ -51,7 +51,7 @@ function privacy(): string {
 <p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone, and turns on sync (below).</p>
 
 <h2>Saving a workout from a post</h2>
-<p>The app asks before your first import, and sends nothing to our server or to an AI model until you agree.</p>
+<p>Before your first import the app tells you it uses AI and links to our <a href="/terms">terms of use</a>, which explain how. Nothing is sent to our server or to an AI model until you continue.</p>
 <p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to an AI model (Anthropic's Claude${process.env.VIDEO_MODEL ? ', or OpenAI\'s GPT through OpenRouter' : ''}) to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
 
 <h2>Saving a workout from your own video</h2>
@@ -89,6 +89,31 @@ ${process.env.VIDEO_MODEL ? `  <li><b>OpenAI</b>, through <b>OpenRouter</b>, als
   );
 }
 
+function terms(): string {
+  return page(
+    'Terms of use',
+    `<h1>Terms of use</h1>
+<p class="muted">Last updated ${UPDATED}</p>
+<p>These terms apply when you use ${APP}. By saving a workout you agree to them.</p>
+
+<h2>How ${APP} uses AI</h2>
+<p>${APP} uses AI to turn the posts and videos you save into workouts. To do that, the app sends our server the post's link, caption, title, author handle, still pictures from it and any notes you add. Your own videos are uploaded and kept so the workout can play them back.</p>
+<p>Our server sends this to an AI model that writes the workout: Anthropic's Claude${process.env.VIDEO_MODEL ? ", or OpenAI's GPT through OpenRouter. Your own videos only ever go to Claude" : ''}. These providers don't use what we send to train their models. The <a href="/privacy">privacy policy</a> says what we keep and how to delete it.</p>
+
+<h2>AI can make mistakes</h2>
+<p>Workouts written by AI can get exercise names, reps, sets, rounds or timings wrong. Check a workout before you follow it and change anything that looks off. ${APP} isn't medical advice: train within your limits and talk to a professional if you're unsure whether an exercise is right for you.</p>
+
+<h2>Your own use</h2>
+<p>${APP} is a personal tool for building workouts you follow yourself. The original post, its author and a link back to it are always shown. You can't share, download or redistribute other people's videos through ${APP}. Only save posts you're allowed to view, and respect their authors' rights.</p>
+
+<h2>Plans and purchases</h2>
+<p>Subscriptions and workout packs are sold through the App Store (or Google Play) and are also covered by <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Apple's standard licence agreement</a>. Subscriptions renew automatically until you cancel them in your store settings. A failed import never uses up one of your workouts.</p>
+
+<h2>Changes and contact</h2>
+<p>If these terms change in a way that matters, we'll update this page and tell you in the app. Questions: ${contact()}.</p>`,
+  );
+}
+
 function support(): string {
   return page(
     'Support',
@@ -106,4 +131,5 @@ export function mountLegalPages(app: Hono) {
   const html = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   app.get('/privacy', () => html(privacy()));
   app.get('/support', () => html(support()));
+  app.get('/terms', () => html(terms()));
 }

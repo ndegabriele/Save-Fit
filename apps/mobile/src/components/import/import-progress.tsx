@@ -63,7 +63,7 @@ function AiNote() {
     <View className="flex-row items-center gap-2 self-center rounded-full bg-surface-secondary px-3 py-2">
       <Icon icon={Sparkles} size={16} color="muted" />
       <AppText variant="caption" className="shrink text-muted">
-        AI can make mistakes. Exercise names may be off.
+        AI may make mistakes.
       </AppText>
     </View>
   );
