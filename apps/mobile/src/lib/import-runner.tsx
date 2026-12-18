@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { ensureAccount } from './account';
-import { getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
+import { ApiError, getImport, startImport, startStreamImport, startUploadImport, type ImportStage, type LocalVideo, type StreamedPostInput } from './api';
 import { haptic, play } from './feedback';
 import { dropHeldStills, keepMoveStills } from './move-stills';
 import { useStore } from './store';
+import { currentSession, loadSession } from './session';
 import { isReadingOnPhone, retryStreamImport } from './stream-import';
 import type { SourceItem } from './types';
 
 const POLL_MS = 2500;
-/** A job still running after this long is stuck (server crashed mid-way, laptop asleep...). */
+/**
+ * A job the server still calls pending after this long is stuck (server crashed mid-way, laptop asleep...).
+ * Only the server's own answer counts: a phone that was closed for an hour asks first, and gets its
+ * finished workout.
+ */
 const GIVE_UP_MS = 20 * 60_000;
 
 /**
@@ -85,16 +90,14 @@ export function ImportRunner() {
       const pending = useStore.getState().workouts.filter((w) => w.status === 'processing' && w.jobId);
       if (!pending.length) return;
       busy.current = true;
+      // The server only shows an import to the account that started it: never ask before the
+      // session is read from the Keychain (right after a cold launch it may not be yet).
+      await loadSession().catch(() => null);
       const { completeImport, failImport, setStage } = useStore.getState();
       // finally: one unexpected error must not leave `busy` set and stop polling for good.
       try {
       await Promise.all(
         pending.map(async (w) => {
-          if (Date.now() - w.updatedAt > GIVE_UP_MS) {
-            failImport(w.id, 'This import took too long. Check the server is running, then try again.');
-            dropHeldStills(w.id);
-            return;
-          }
           try {
             const job = await getImport(w.jobId as string);
             if (job.status === 'done' && job.workout) {
@@ -116,12 +119,16 @@ export function ImportRunner() {
               dropHeldStills(w.id);
               // A failed import gives its conversion back.
               void ensureAccount();
+            } else if (Date.now() - w.updatedAt > GIVE_UP_MS) {
+              failImport(w.id, 'This import took too long. Try again.');
+              dropHeldStills(w.id);
             } else {
               setStage(w.id, job.stage as ImportStage);
             }
           } catch (e) {
-            // A 404 means the server restarted and lost the job. Network blips just retry on the next tick.
-            if (e instanceof Error && /404|not found/i.test(e.message)) {
+            // Only a definite "not found", asked with this phone's session, means the server lost the job.
+            // Offline or a server that's down: keep the card and ask again on the next tick.
+            if (e instanceof ApiError && e.status === 404 && currentSession()) {
               failImport(w.id, 'The import was interrupted. Try again.');
               dropHeldStills(w.id);
             }

@@ -111,7 +111,7 @@ export default function ImportScreen() {
   };
 
   useEffect(() => {
-    if (params.auto === '1' && !started.current && (url || notes) && hasServer()) {
+    if (params.auto === '1' && !started.current && (url || notes) && !usePickedVideo.getState().video && hasServer()) {
       started.current = true;
       void submit();
     }
@@ -200,7 +200,7 @@ export default function ImportScreen() {
           {account ? <AllowanceNote account={account} onMore={() => getMore(account)} /> : null}
           <ActionButton
             icon={video ? Video : Link2}
-            label={busy ? (video ? 'Uploading…' : 'Sending…') : 'Save workout'}
+            label={busy ? (video ? 'Uploading…' : 'Sending…') : video && url.trim() ? 'Save from your video' : 'Save workout'}
             onPress={submit}
             isDisabled={busy || !hasServer()}
           />
