@@ -44,7 +44,7 @@ const TIPS: { title: string; items: string[] }[] = [
 ];
 
 /** Shown once before the first import (App Store 5.1.2(i)); the details, and which AI, are in the terms (server/src/legal.ts). */
-const AI_CONSENT = 'It turns the posts and videos you save into workouts. Nothing is sent until you agree.';
+const AI_CONSENT = 'It turns the posts and videos you save into workouts.';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -62,7 +62,6 @@ export default function ImportScreen() {
   const [tipsOpen, setTipsOpen] = useState(false);
   // Asked once, before the first import ever: what goes to our server and to which AI (App Store 5.1.2(i)).
   const [consentOpen, setConsentOpen] = useState(false);
-  const [termsTicked, setTermsTicked] = useState(false);
   const started = useRef(false);
   const account = useAccount((s) => s.account);
   /** Out of conversions: the paywall for a free account, packs for a subscriber. `limit`: say they ran out (only when they have). */
@@ -226,9 +225,9 @@ export default function ImportScreen() {
         title="wodstash uses AI"
         body={AI_CONSENT}
         tone="primary"
-        confirmLabel="Save workout"
+        confirmLabel="Continue"
         cancelLabel="Not now"
-        agree={{ prefix: 'I agree to the', link: 'Terms of use', onLink: () => void Linking.openURL(TERMS_URL), checked: termsTicked, onToggle: () => setTermsTicked((t) => !t) }}
+        link={{ label: 'Terms of use', onPress: () => void Linking.openURL(TERMS_URL) }}
         onCancel={() => setConsentOpen(false)}
         onConfirm={() => {
           setConsentOpen(false);

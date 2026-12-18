@@ -51,7 +51,7 @@ function privacy(): string {
 <p>If you choose <b>Sign in with Apple</b>, we also keep the id Apple gives us for ${APP}, and the email address and name Apple shares (you can tell Apple to hide your email). This lets your plan follow you to a new phone, and turns on sync (below).</p>
 
 <h2>Saving a workout from a post</h2>
-<p>Before your first import the app asks you to agree to our <a href="/terms">terms of use</a>, which explain how AI reads your workouts, and sends nothing to our server or to an AI model until you do.</p>
+<p>Before your first import the app tells you it uses AI and links to our <a href="/terms">terms of use</a>, which explain how. Nothing is sent to our server or to an AI model until you continue.</p>
 <p>When you save a workout from Instagram, TikTok, YouTube or Facebook, your phone plays the post and sends our server the post's link, its caption, title, author handle and length, still pictures taken from it, and any notes you add. Our server sends the caption, notes and pictures to an AI model (Anthropic's Claude${process.env.VIDEO_MODEL ? ', or OpenAI\'s GPT through OpenRouter' : ''}) to write the workout, then deletes the pictures. We keep the link, your notes and the finished workout so you can try again if something fails. Our server never downloads the post's video.</p>
 
 <h2>Saving a workout from your own video</h2>
