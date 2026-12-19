@@ -103,10 +103,12 @@ export const EQUIPMENT_ICONS: Record<string, string> = {
     `<path d="M24 100 128 52l104 48v64l-104 48-104-48Z" stroke="currentColor" stroke-width="16" stroke-linejoin="round"/>`,
     `<path d="M24 100l104 48 104-48M128 148v72" ${C}/>`),
 
-  // Anything added by hand that isn't on the standard list.
-  // "No equipment": a bodyweight figure, same body as the Pull-up bar's person, arms up (Nick, 2026-12-19).
-  'No equipment': `<circle cx="128" cy="52" r="36"/><rect x="84" y="104" width="88" height="128" rx="44"/><path d="M92 144 44 96M164 144l48-48" ${L}/>`,
+  // "No equipment": the Dumbbells icon struck through, the line 16 wide with a 16 gap either side (Nick, 2026-12-19).
+  'No equipment':
+    M('none', `<g transform="rotate(-45 128 128)"><rect x="88" y="120" width="80" height="16" rx="8"/><rect x="56" y="64" width="48" height="128" rx="16"/><rect x="152" y="64" width="48" height="128" rx="16"/><rect x="24" y="88" width="48" height="80" rx="16"/><rect x="184" y="88" width="48" height="80" rx="16"/></g>`, `<path d="M40 40 216 216" stroke="#000" stroke-width="48" stroke-linecap="round"/>`) +
+    `<path d="M40 40 216 216" ${L}/>`,
 
+  // Anything added by hand that isn't on the standard list.
   Other: M('other',
     `<rect x="84" y="20" width="88" height="88" rx="44"/><path d="M72 88h112a16 16 0 0 1 15.600 12.400l24 104A16 16 0 0 1 208 224H48a16 16 0 0 1-15.600-19.600l24-104A16 16 0 0 1 72 88"/>`,
     `<circle cx="128" cy="64" r="20" fill="#000"/>`),

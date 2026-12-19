@@ -66,7 +66,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
         {media ? (
           <>
             <Image source={{ uri: media }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={GLASS_BLUR} />
-            <View className="absolute inset-0 bg-surface opacity-55" />
+            <View className="absolute inset-0 bg-surface opacity-80" />
           </>
         ) : null}
         {/* Picture: taller, with the shade rising from the bottom so the title reads and the top shows more of the video. */}
@@ -86,8 +86,8 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
             <View className="flex-row flex-wrap items-center gap-2">
               <Pill
                 label={CATEGORY_LABEL[workout.category]}
-                inverted={Boolean(media)}
-                className={media ? 'bg-black/45' : CATEGORY_TINT_INK[workout.category]}
+                glass={Boolean(media)}
+                className={media ? undefined : CATEGORY_TINT_INK[workout.category]}
                 labelClassName={media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category]}
               />
               {workout.needsReview ? <StatusTag state="ready" inverted={Boolean(media)} /> : null}

@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { cn } from 'heroui-native';
 import { EquipmentIcon } from '@/components/ui/equipment-icon';
+import { Glass } from '@/components/ui/glass';
 import { View } from 'react-native';
 import { AppText } from '@/components/ui/text';
 import { uniqueEquipment } from '@/lib/equipment';
@@ -43,32 +45,37 @@ export function EquipmentTags({ items: raw, className, max, size }: { items: str
   );
 }
 
+/** One round chip: frosted glass over a picture, the tags' soft violet on a plain surface. */
+function Chip({ onMedia, children }: { onMedia?: boolean; children: ReactNode }) {
+  const shape = 'size-8 items-center justify-center rounded-full';
+  return onMedia ? <Glass className={shape}>{children}</Glass> : <View className={cn(shape, 'bg-violet-soft')}>{children}</View>;
+}
+
 /**
  * Icons only, in small round chips: the workout's equipment at a glance on a home card.
- * `onMedia`: dark glass with white icons, for use over a picture. Shows "no equipment" as the person icon.
+ * `onMedia`: frosted glass with white icons, for use over a picture. No equipment shows its own icon.
  */
 export function EquipmentIcons({ items: raw, onMedia, max = 3 }: { items: string[]; onMedia?: boolean; max?: number }) {
   const items = uniqueEquipment(raw);
   const shown = items.slice(0, max);
-  const chip = cn('size-8 items-center justify-center rounded-full', onMedia ? 'bg-black/45' : 'bg-violet-soft');
   return (
     <View className="flex-row gap-1.5" accessible accessibilityLabel={items.length ? `Equipment: ${items.join(', ')}` : 'No equipment'}>
       {!items.length ? (
-        <View className={chip}>
+        <Chip onMedia={onMedia}>
           <EquipmentIcon name="No equipment" size={16} color={onMedia ? '#FFFFFF' : 'muted'} />
-        </View>
+        </Chip>
       ) : null}
       {shown.map((t) => (
-        <View key={t} className={chip}>
+        <Chip key={t} onMedia={onMedia}>
           <EquipmentIcon name={t} size={16} color={onMedia ? '#FFFFFF' : 'violet'} />
-        </View>
+        </Chip>
       ))}
       {items.length > max ? (
-        <View className={chip}>
+        <Chip onMedia={onMedia}>
           <AppText variant="label" className={cn('text-[12px] leading-[16px]', onMedia && 'text-white')}>
             +{items.length - max}
           </AppText>
-        </View>
+        </Chip>
       ) : null}
     </View>
   );
