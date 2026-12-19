@@ -1,8 +1,8 @@
+import type { ReactNode } from 'react';
 import { cn } from 'heroui-native';
-import { PersonSimple } from '@/components/ui/icons';
 import { EquipmentIcon } from '@/components/ui/equipment-icon';
+import { Glass } from '@/components/ui/glass';
 import { View } from 'react-native';
-import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 import { uniqueEquipment } from '@/lib/equipment';
 /**
@@ -16,7 +16,7 @@ export function EquipmentTag({ label, size = 'sm', muted }: { label: string; siz
       className={cn('flex-row items-center self-start rounded-full', muted ? 'bg-default' : 'bg-violet-soft', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
       accessibilityLabel={`Equipment: ${label}`}
     >
-      {muted ? <Icon icon={PersonSimple} size={md ? 16 : 12} color="muted" /> : <EquipmentIcon name={label} size={md ? 16 : 12} />}
+      <EquipmentIcon name={muted ? 'No equipment' : label} size={md ? 16 : 12} color={muted ? 'muted' : 'violet'} />
       <AppText variant="label" numberOfLines={1} className={cn(md ? undefined : 'text-[12px] leading-[16px]', muted && 'text-muted')}>
         {label}
       </AppText>
@@ -41,6 +41,42 @@ export function EquipmentTags({ items: raw, className, max, size }: { items: str
         <EquipmentTag key={t} label={t} size={size} />
       ))}
       {max && items.length > max ? <EquipmentTag label={`+${items.length - max}`} size={size} /> : null}
+    </View>
+  );
+}
+
+/** One round chip: frosted glass over a picture, the tags' soft violet on a plain surface. */
+function Chip({ onMedia, children }: { onMedia?: boolean; children: ReactNode }) {
+  const shape = 'size-8 items-center justify-center rounded-full';
+  return onMedia ? <Glass className={shape}>{children}</Glass> : <View className={cn(shape, 'bg-violet-soft')}>{children}</View>;
+}
+
+/**
+ * Icons only, in small round chips: the workout's equipment at a glance on a home card.
+ * `onMedia`: frosted glass with white icons, for use over a picture. No equipment shows its own icon.
+ */
+export function EquipmentIcons({ items: raw, onMedia, max = 3 }: { items: string[]; onMedia?: boolean; max?: number }) {
+  const items = uniqueEquipment(raw);
+  const shown = items.slice(0, max);
+  return (
+    <View className="flex-row gap-1.5" accessible accessibilityLabel={items.length ? `Equipment: ${items.join(', ')}` : 'No equipment'}>
+      {!items.length ? (
+        <Chip onMedia={onMedia}>
+          <EquipmentIcon name="No equipment" size={16} color={onMedia ? '#FFFFFF' : 'muted'} />
+        </Chip>
+      ) : null}
+      {shown.map((t) => (
+        <Chip key={t} onMedia={onMedia}>
+          <EquipmentIcon name={t} size={16} color={onMedia ? '#FFFFFF' : 'violet'} />
+        </Chip>
+      ))}
+      {items.length > max ? (
+        <Chip onMedia={onMedia}>
+          <AppText variant="label" className={cn('text-[12px] leading-[16px]', onMedia && 'text-white')}>
+            +{items.length - max}
+          </AppText>
+        </Chip>
+      ) : null}
     </View>
   );
 }

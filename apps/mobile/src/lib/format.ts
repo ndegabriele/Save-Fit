@@ -66,6 +66,18 @@ export const FORMAT_LABEL: Record<BlockFormat, string> = {
   tabata: 'Tabata',
 };
 
+/**
+ * The workout's timing for its home card, read from the timing each part is set to in Edit workout, so changing
+ * it there changes the card: the first timed format ("AMRAP", "EMOM", "FOR TIME", "TABATA"), else the rounds of
+ * the first part done more than once ("4 ROUNDS"), else "1 ROUND". Upper case.
+ */
+export function timingLabel(blocks: Pick<Block, 'format' | 'rounds'>[]): string {
+  const timed = blocks.find((b) => b.format);
+  if (timed?.format) return FORMAT_LABEL[timed.format].toUpperCase();
+  const rounds = blocks.find((b) => b.rounds > 1)?.rounds ?? 1;
+  return `${rounds} ${rounds === 1 ? 'ROUND' : 'ROUNDS'}`;
+}
+
 /** One line under each timing in Edit workout's part sheet ('none' = plain rounds). */
 export const FORMAT_DETAIL: Record<BlockFormat | 'none', string> = {
   none: 'Set rounds with rest between',

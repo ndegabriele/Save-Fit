@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Tappable } from '@/components/ui/tappable';
 import type { PostLink } from '@/components/ui/platform';
+import { Glass } from '@/components/ui/glass';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
 import type { Creator } from '@/lib/types';
@@ -163,11 +164,13 @@ export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators
   if (!first) return null;
   const i = hash((first.handle || first.name || '').toLowerCase()) % FILLS.length;
   const name = first.name || first.handle?.replace(/^@/, '') || 'Coach';
+  const Ring = onMedia && !src ? Glass : View;
   const extra = creators.length - 1;
   return (
     <View className="items-center gap-2" style={{ width: size }} accessible accessibilityLabel={`By ${creators.map((c) => c.name || c.handle).join(', ')}`}>
-      <View
-        className={cn('items-center justify-center overflow-hidden rounded-full', onMedia ? 'border-2 border-white/30' : 'bg-veil', !src && onMedia && 'bg-black/35')}
+      {/* Over a picture the initials sit on frosted glass; a photo just gets the light ring. */}
+      <Ring
+        className={cn('items-center justify-center overflow-hidden rounded-full', onMedia ? 'border-2 border-white/30' : 'bg-veil')}
         style={{ width: size, height: size }}
       >
         {src ? (
@@ -177,7 +180,7 @@ export function CoachTile({ creators, onMedia, inkClass, size = 96 }: { creators
             {initials(first)}
           </AppText>
         )}
-      </View>
+      </Ring>
       {extra > 0 ? (
         // Outside the round photo so the circle doesn't clip it.
         <View className="absolute right-0 rounded-full border-2 border-background bg-foreground px-2 py-1" style={{ top: size - 28 }}>
