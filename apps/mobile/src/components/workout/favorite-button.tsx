@@ -13,7 +13,7 @@ export interface FavoriteButtonProps {
   favorite: boolean;
   size?: number;
   /** glass: on a tile's video; surface: the round header buttons on the workout page. */
-  tone?: 'glass' | 'surface';
+  tone?: 'glass' | 'surface' | 'soft';
   className?: string;
 }
 
@@ -32,7 +32,7 @@ export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface
       <View
         className={cn(
           'items-center justify-center rounded-full',
-          favorite ? 'bg-accent' : tone === 'glass' ? 'border border-white/20 bg-black/40' : 'bg-surface shadow-surface',
+          favorite ? 'bg-accent' : tone === 'glass' ? 'border border-white/20 bg-black/40' : tone === 'soft' ? 'bg-default' : 'bg-surface shadow-surface',
         )}
         style={{ width: size, height: size }}
       >

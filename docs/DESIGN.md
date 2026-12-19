@@ -87,6 +87,7 @@ Every spacing, size, radius, icon size and line height is a multiple of 4px.
 The phone layout never changes for the iPad (Nick, 2026-12-06): every tablet rule sits behind `useLayout().tablet` (short side ≥ 600 pt), and on a phone the helpers return exactly what the screens used before.
 
 - Home: tiles 2 per row upright, 3 sideways (`useHomeColumns`); list rows 2 per row. Tiles in a row share its height (`fill`).
+- Home workout card (`WorkoutCard`, Dec 19): a card on a card. Plain surface card (never the category colour); the picture is its own rounded card inset 6 pt (radius 26 inside 32), shade rising from the bottom so the title (bottom, beside the coach) reads and the top shows more video. The chin below holds the time (68 pt, category ink), exercises · level, favourite (`soft` tone) and a dark Start button.
 - Calendar strip: day chips widen so whole chips fill the row to the right edge; the rest scroll.
 - Every other screen, the player and the intro: one centred column (`Column`, `COLUMN_MAX` 680 pt). Width-based maths inside a column uses `useColumnWidth()`, not the window.
 - Bottom sheets: 640 pt wide, centred (`useSheetWidth()` for pagers inside one).
