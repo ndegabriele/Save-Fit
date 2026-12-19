@@ -138,7 +138,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
             <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
               {String(minutes).padStart(2, '0')}′
             </AppText>
-            <AppText variant="label" className={cn('text-[12px]', CATEGORY_INK[workout.category])} style={TIMING_AT}>
+            <AppText variant="label" className={cn('text-[14px] leading-[18px]', CATEGORY_INK[workout.category])} style={TIMING_AT}>
               {timingLabel(workout.blocks)}
             </AppText>
           </View>
