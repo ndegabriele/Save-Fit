@@ -66,7 +66,7 @@ export function EquipmentIcons({ items: raw, onMedia, max = 3 }: { items: string
         </View>
       ))}
       {items.length > max ? (
-        <View className={cn(chip, 'w-auto px-2')}>
+        <View className={chip}>
           <AppText variant="label" className={cn('text-[12px] leading-[16px]', onMedia && 'text-white')}>
             +{items.length - max}
           </AppText>

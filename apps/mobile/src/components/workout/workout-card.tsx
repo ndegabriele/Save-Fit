@@ -74,7 +74,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
             </>
           ) : null}
           <View className="flex-1 justify-between p-5">
-            <View className="flex-row flex-wrap gap-2">
+            <View className="flex-row flex-wrap items-center gap-2">
               <Pill
                 label={CATEGORY_LABEL[workout.category]}
                 inverted={Boolean(media)}
