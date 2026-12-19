@@ -7,7 +7,6 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { CoachTile } from '@/components/ui/avatar';
-import { Glass } from '@/components/ui/glass';
 import { FitnessWord } from '@/components/ui/fitness-word';
 import { Icon } from '@/components/ui/icon';
 import { RoundButton } from '@/components/ui/round-button';
@@ -34,7 +33,7 @@ const HERO = { height: 264 } as const;
 const GLASS_BLUR = 60;
 const GLASS_INTENSITY = 100;
 /** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
-const GLASS_WASH = { opacity: 0.35 } as const;
+const GLASS_WASH = { opacity: 0.8 } as const;
 
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
@@ -133,11 +132,11 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
       </View>
     </Tappable>
     <View className="absolute bottom-[18px] right-5 flex-row items-center gap-3">
-      <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone="glass" />
+      <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone="ink" />
       <Tappable onPress={() => onPlay(workout.id)} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
-        <Glass className="size-14 items-center justify-center">
-          <Icon icon={Play} size={24} color="#FFFFFF" />
-        </Glass>
+        <View className="size-14 items-center justify-center rounded-full bg-foreground shadow-surface">
+          <Icon icon={Play} size={24} color="background" />
+        </View>
       </Tappable>
     </View>
     </View>

@@ -13,15 +13,15 @@ export interface FavoriteButtonProps {
   workoutId: string;
   favorite: boolean;
   size?: number;
-  /** glass: frosted, on a tile's video or glass; surface: the round header buttons on the workout page. */
-  tone?: 'glass' | 'surface';
+  /** glass: frosted, on a video; surface: the round header buttons on the workout page; ink: solid foreground, matching a Start button beside it. */
+  tone?: 'glass' | 'surface' | 'ink';
   className?: string;
 }
 
 /** Heart toggle: an outline when off; a filled heart on a lime circle when it's a favourite (reads on any tile or theme). */
 export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface', className }: FavoriteButtonProps) {
   const toggle = useStore((s) => s.toggleFavorite);
-  const off = tone === 'glass' ? '#FFFFFF' : 'foreground';
+  const off = tone === 'glass' ? '#FFFFFF' : tone === 'ink' ? 'background' : 'foreground';
   const Ring = tone === 'glass' && !favorite ? Glass : View;
   return (
     <Tappable
@@ -32,7 +32,7 @@ export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface
       className={className}
     >
       {/* Off on glass it's frosted glass like the tile's other chips; a favourite is always the lime circle. */}
-      <Ring className={cn('items-center justify-center rounded-full', favorite ? 'bg-accent' : tone === 'surface' && 'bg-surface shadow-surface')} style={{ width: size, height: size }}>
+      <Ring className={cn('items-center justify-center rounded-full', favorite ? 'bg-accent' : tone === 'surface' ? 'bg-surface shadow-surface' : tone === 'ink' && 'bg-foreground shadow-surface')} style={{ width: size, height: size }}>
         <Animated.View key={favorite ? 'on' : 'off'} entering={favorite ? pop : undefined}>
           <Icon icon={Heart} size={grid(size * 0.42)} color={favorite ? 'accent-foreground' : off} />
         </Animated.View>
