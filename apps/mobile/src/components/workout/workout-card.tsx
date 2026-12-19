@@ -31,9 +31,16 @@ const FILL = { flex: 1 } as const;
 /** The picture's height: tall enough to show the top of the video above the title. */
 const HERO = { height: 264 } as const;
 const GLASS_BLUR = 60;
+/**
+ * iOS draws the big number's digits about 10 pt higher in their line than the web preview does (measured on
+ * Nick's iPhone, Dec 19), so there the time comes down a little and the buttons go up a little to meet it
+ * in the middle of the chin. Elsewhere the line box already centres them.
+ */
+const TIME_NUDGE = Platform.OS === 'ios' ? { transform: [{ translateY: 6 }] } : undefined;
+const BUTTONS_AT = { bottom: Platform.OS === 'ios' ? 23 : 18 } as const;
 const GLASS_INTENSITY = 100;
 /** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
-const GLASS_WASH = { opacity: 0.8 } as const;
+const GLASS_WASH = { opacity: 0.75 } as const;
 
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
@@ -124,14 +131,14 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
 
         {/* The chin: time at full size, with room for the favourite and start buttons. */}
         <View className="mt-auto flex-row items-center justify-between px-5 pb-3 pt-1.5">
-          <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
+          <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} style={TIME_NUDGE} accessibilityLabel={`${minutes} minutes`}>
             {String(minutes).padStart(2, '0')}′
           </AppText>
           <View className="h-14 w-[124px]" />
         </View>
       </View>
     </Tappable>
-    <View className="absolute bottom-[18px] right-5 flex-row items-center gap-3">
+    <View className="absolute right-5 flex-row items-center gap-3" style={BUTTONS_AT}>
       <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone="ink" />
       <Tappable onPress={() => onPlay(workout.id)} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
         <View className="size-14 items-center justify-center rounded-full bg-foreground shadow-surface">
