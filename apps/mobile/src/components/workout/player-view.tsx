@@ -18,7 +18,7 @@ import { PhaseGlow } from '@/components/workout/phase-glow';
 import { RoundsBar } from '@/components/workout/rounds-bar';
 import { workoutThumbnail } from '@/components/workout/thumb';
 import { ClipDeck, type DeckClip } from '@/components/workout/video-clip';
-import { BLOCK_LABEL, clock, distanceLabel, stopwatch } from '@/lib/format';
+import { BLOCK_LABEL, clock, distanceLabel, repClockText, stopwatch } from '@/lib/format';
 import { grid } from '@/lib/grid';
 import { DURATION, EASE_OUT, EASE_OUT_CSS } from '@/lib/motion';
 import { clipVideo } from '@/lib/stream';
@@ -273,8 +273,9 @@ export function PlayerView({
               // Rep moves: the time on the move, with Left / Right either side of it on each-side moves (the current one lit).
               <>
                 {side ? <SideTag label="Left" on={side.startsWith('Left')} compact /> : null}
-                {/* EMOM: the time left in the interval, which runs on across its moves. */}
-                <ClockPill size="lg" text={p.intervalLeft !== null ? `${stopwatch(Math.ceil(p.intervalLeft))} left` : stopwatch(p.repElapsed)} />
+                {/* EMOM: the time left in the interval, which runs on across its moves. AMRAP: the time left on
+                      the part; For time: the part's clock counting up (the score is the time). Else the time on the move. */}
+                <ClockPill size="lg" text={repClockText(p)} />
                 {side ? <SideTag label="Right" on={side.startsWith('Right')} compact /> : null}
               </>
             ) : side ? (
@@ -334,7 +335,7 @@ export function PlayerView({
       </View>
 
       {/* Rounds of the current part: one segment per round, filling as you go. */}
-      <RoundsBar steps={p.steps} index={p.index} />
+      <RoundsBar steps={p.steps} index={p.index} partClock={p.partClock} lap={p.lap} />
     </>
   );
 

@@ -33,7 +33,10 @@ export type Step =
       distanceM: number;
       /** First move of an EMOM interval: the interval's clock starts here. */
       intervalStart?: boolean;
-      /** Inside an EMOM or Tabata: the clock is already running, so no get-ready countdown. */
+      /**
+       * Inside an EMOM or Tabata: the clock is already running, so no get-ready countdown. The part's first
+       * move keeps its countdown (a 3-2-1 lead-in, as a gym clock gives), and the part's clock starts on "go".
+       */
       noCountdown?: boolean;
     }
   | {
@@ -94,12 +97,13 @@ export function buildSequence(workout: Pick<Workout, 'blocks'>): Step[] {
 
     for (let round = 1; round <= rounds; round++) {
       if (format === 'tabata') {
-        for (const exercise of block.exercises) {
+        block.exercises.forEach((exercise, i) => {
           // One-sided moves alternate sides each round, so both sides get the same work.
           const side = exercise.perSide ? (round % 2 === 1 ? 'left' : 'right') : null;
-          steps.push(work(exercise, round, 1, 1, side, { mode: 'time', durationSec: TABATA_WORK, noCountdown: true }));
+          const leadIn = round === 1 && i === 0;
+          steps.push(work(exercise, round, 1, 1, side, { mode: 'time', durationSec: TABATA_WORK, noCountdown: !leadIn }));
           steps.push({ kind: 'rest', key: `${block.id}:${round}:${exercise.id}:rest`, blockIndex, block, durationSec: TABATA_REST, label: 'Rest', next: null });
-        }
+        });
         continue;
       }
       if (format === 'emom') {
@@ -110,7 +114,7 @@ export function buildSequence(workout: Pick<Workout, 'blocks'>): Step[] {
           const sets = Math.max(1, exercise.sets);
           for (let set = 1; set <= sets; set++) {
             for (const side of exercise.perSide ? (['left', 'right'] as const) : [null]) {
-              const w = work(exercise, round, set, sets, side, { noCountdown: true, ...(first ? { intervalStart: true } : {}) });
+              const w = work(exercise, round, set, sets, side, { noCountdown: !(first && round === 1), ...(first ? { intervalStart: true } : {}) });
               first = false;
               if (w.mode === 'time') timed += w.durationSec;
               steps.push(w);
