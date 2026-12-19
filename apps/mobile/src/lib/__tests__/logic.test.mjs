@@ -57,7 +57,10 @@ test('EMOM: one round per interval for the whole time, the rest filling each int
   const steps = buildSequence(w);
   const work = steps.filter((s) => s.kind === 'work');
   assert.equal(work.length, 20);
-  assert.ok(work.every((s) => s.intervalStart && s.noCountdown));
+  assert.ok(work.every((s) => s.intervalStart));
+  // Only the first interval gets a get-ready lead-in; after that the clock never stops.
+  assert.ok(!work[0].noCountdown);
+  assert.ok(work.slice(1).every((s) => s.noCountdown));
   const rest = steps.find((s) => s.kind === 'rest');
   assert.equal(rest.fillTo, 60);
   assert.equal(rest.durationSec, 40);
@@ -72,6 +75,9 @@ test('Tabata: 20 s on, 10 s off for every move, round after round', () => {
   assert.equal(work.length, 8);
   assert.ok(work.every((s) => s.mode === 'time' && s.durationSec === 20));
   assert.ok(steps.filter((s) => s.kind === 'rest').every((s) => s.durationSec === 10));
+  // A 3-2-1 lead-in before the first interval only.
+  assert.ok(!work[0].noCountdown);
+  assert.ok(work.slice(1).every((s) => s.noCountdown));
 });
 
 test('Tabata: a one-sided move alternates sides each round', () => {

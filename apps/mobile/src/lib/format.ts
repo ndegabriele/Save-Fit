@@ -118,6 +118,35 @@ export function roundsLabel(b: Pick<Block, 'rounds' | 'restBetweenRoundsSec' | '
   }
 }
 
+/**
+ * The live line over a timed part's rounds while it runs, with its clock as a gym clock shows it:
+ * "AMRAP · 7:42 left · Round 3", "EMOM · 8:10 left", "Tabata · 2:40 left", "For time · 3:12 · 12:00 cap"
+ * (For time counts up: the score is the time it took).
+ */
+export function partClockLabel(pc: { format: Block['format']; sec: number; countsUp: boolean; capSec: number | null }, lap: number): string {
+  const time = pc.countsUp ? stopwatch(pc.sec) : `${clock(pc.sec)} left`;
+  switch (pc.format) {
+    case 'amrap':
+      return `AMRAP · ${time} · Round ${lap}`;
+    case 'emom':
+      return `EMOM · ${time}`;
+    case 'tabata':
+      return `Tabata · ${time}`;
+    case 'for_time':
+      return `For time · ${time}${pc.capSec ? ` · ${clock(pc.capSec)} cap` : ''}`;
+    default:
+      return time;
+  }
+}
+
+/** The clock in the row under a rep move: an EMOM's interval, an AMRAP's time left, For time's running time, else the time on the move. */
+export function repClockText(p: { intervalLeft: number | null; partClock: { format: Block['format']; sec: number; countsUp: boolean } | null; repElapsed: number }): string {
+  if (p.intervalLeft !== null) return `${clock(p.intervalLeft)} left`;
+  if (p.partClock?.format === 'amrap' && !p.partClock.countsUp) return `${clock(p.partClock.sec)} left`;
+  if (p.partClock?.format === 'for_time') return stopwatch(p.partClock.sec);
+  return stopwatch(p.repElapsed);
+}
+
 export function plural(n: number, word: string, many = `${word}s`): string {
   return `${n} ${n === 1 ? word : many}`;
 }

@@ -36,3 +36,17 @@ test('a timed format keeps only the fields that fit it', async () => {
   assert.deepEqual(normalizeFormat({ format: 'circuit', timeCapSec: 600 }), { format: null, timeCapSec: null, everySec: null });
   assert.deepEqual(normalizeFormat({}), { format: null, timeCapSec: null, everySec: null });
 });
+
+test('a timed part shows its clock as a gym clock does: For time counts up, the rest count down', async () => {
+  const { partClockLabel, repClockText } = await import('../format.ts');
+  assert.equal(partClockLabel({ format: 'amrap', sec: 462, countsUp: false, capSec: null }, 3), 'AMRAP · 7:42 left · Round 3');
+  assert.equal(partClockLabel({ format: 'emom', sec: 490, countsUp: false, capSec: null }, 1), 'EMOM · 8:10 left');
+  assert.equal(partClockLabel({ format: 'tabata', sec: 160, countsUp: false, capSec: null }, 1), 'Tabata · 2:40 left');
+  assert.equal(partClockLabel({ format: 'for_time', sec: 192.6, countsUp: true, capSec: 720 }, 1), 'For time · 3:12 · 12:00 cap');
+  assert.equal(partClockLabel({ format: 'for_time', sec: 59.9, countsUp: true, capSec: null }, 1), 'For time · 0:59');
+  // The clock under a rep move.
+  assert.equal(repClockText({ intervalLeft: 41.2, partClock: null, repElapsed: 5 }), '0:42 left');
+  assert.equal(repClockText({ intervalLeft: null, partClock: { format: 'amrap', sec: 61.5, countsUp: false }, repElapsed: 5 }), '1:02 left');
+  assert.equal(repClockText({ intervalLeft: null, partClock: { format: 'for_time', sec: 75.9, countsUp: true }, repElapsed: 5 }), '1:15');
+  assert.equal(repClockText({ intervalLeft: null, partClock: null, repElapsed: 7.4 }), '0:07');
+});
