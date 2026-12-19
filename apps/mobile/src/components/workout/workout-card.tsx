@@ -30,10 +30,10 @@ import { TileVideoView, useTilePlayer } from './tile-video';
 const FILL = { flex: 1 } as const;
 /** The picture's height: tall enough to show the top of the video above the title. */
 const HERO = { height: 264 } as const;
-const GLASS_BLUR = 40;
-const GLASS_INTENSITY = 80;
+const GLASS_BLUR = 60;
+const GLASS_INTENSITY = 100;
 /** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
-const GLASS_WASH = { opacity: 0.35 } as const;
+const GLASS_WASH = { opacity: 0.55 } as const;
 
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
