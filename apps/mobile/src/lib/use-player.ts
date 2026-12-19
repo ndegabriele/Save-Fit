@@ -86,8 +86,8 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const lapDone = useRef(new Set<number>());
   /** Bumped whenever the current timer's end moves, so the cue schedule is rebuilt. */
   const [timerRev, setTimerRev] = useState(0);
-  /** AMRAP: the round being done (see PlayerState.lap). */
-  const [lap, setLap] = useState(1);
+  /** AMRAP: times its rounds have been gone through in full and started over (see PlayerState.lap). */
+  const [replays, setReplays] = useState(0);
   /** The start countdown is holding on its first number until the coach's voice starts. */
   const [holding, setHolding] = useState(false);
 
@@ -126,7 +126,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
   const beginRunning = useCallback((s: Step, t: number) => {
     if (s.blockIndex !== blockStart.current.index) {
       blockStart.current = { index: s.blockIndex, at: t };
-      setLap(1);
+      setReplays(0);
     }
     if (s.kind === 'work' && s.intervalStart) intervalStartedAt.current = t;
   }, []);
@@ -171,7 +171,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     setExtraLaps(new Map());
     lapDone.current = new Set();
     blockStart.current = { index: -1, at: 0 };
-    setLap(1);
+    setReplays(0);
     setIndex(0);
     setPaused(false);
     setPhase('intro');
@@ -229,7 +229,7 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
         if (cap && Date.now() - blockStart.current.at < cap * 1000) {
           const first = steps.findIndex((s) => s.blockIndex === step.blockIndex);
           lapDone.current = new Set();
-          setLap((n) => n + 1);
+          setReplays((n) => n + 1);
           return enterStep(first, false);
         }
       }
@@ -513,6 +513,17 @@ export function usePlayer(workout: Pick<Workout, 'blocks'> | undefined, countdow
     play('tick');
     haptic.tap();
   }, [endBeep]);
+
+  // AMRAP: the round being done, counting on through each time its rounds start over (a rest counts with the move before it).
+  const lap = useMemo(() => {
+    if (!step || step.block.format !== 'amrap') return 1;
+    for (let i = index; i >= 0; i--) {
+      const s = steps[i];
+      if (!s || s.blockIndex !== step.blockIndex) break;
+      if (s.kind === 'work') return replays * s.rounds + s.round;
+    }
+    return replays * Math.max(1, step.block.rounds) + 1;
+  }, [step, steps, index, replays]);
 
   const state: PlayerState = {
     steps,

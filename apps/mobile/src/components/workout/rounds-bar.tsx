@@ -33,10 +33,11 @@ export function RoundsBar({ steps, index, partClock = null, lap = 1 }: { steps: 
   const rounds = stepRounds(steps);
   const block = step.blockIndex;
   // An AMRAP with a time cap goes round until the time's up, so it has no set number of rounds: one segment
-  // for the round being done ("Round 3"), filling as you go, starting again each time round.
+  // for the round being done ("Round 3"), filling through that round's moves, starting again each round.
   const amrap = step.block.format === 'amrap' && !!step.block.timeCapSec;
+  const stepRound = rounds[Math.min(index, steps.length - 1)] ?? 1;
   const total = amrap ? 1 : Math.max(1, ...steps.filter((s) => s.blockIndex === block).map((s) => (s.kind === 'work' ? s.rounds : 1)));
-  const current = amrap ? 1 : (rounds[Math.min(index, steps.length - 1)] ?? 1);
+  const current = amrap ? 1 : stepRound;
 
   // A timed part (AMRAP, EMOM, For time, Tabata) says so above its rounds, with its clock once it's running.
   const timed = step.block.format ? (partClock ? partClockLabel(partClock, lap) : roundsLabel(step.block)) : null;
@@ -44,7 +45,7 @@ export function RoundsBar({ steps, index, partClock = null, lap = 1 }: { steps: 
     <View className={cn('mx-5 flex-row gap-1', timed ? 'mb-2' : 'mb-2 mt-6')} accessible accessibilityLabel={`${timed ? `${timed}. ` : ''}${amrap ? `Round ${lap}` : total > 1 ? `Round ${current} of ${total}` : step.block.title}`}>
       {Array.from({ length: total }, (_, r) => {
         const round = r + 1;
-        const idx = steps.map((s, i) => (s.blockIndex === block && (amrap || rounds[i] === round) ? i : -1)).filter((i) => i >= 0);
+        const idx = steps.map((s, i) => (s.blockIndex === block && rounds[i] === (amrap ? stepRound : round) ? i : -1)).filter((i) => i >= 0);
         const done = idx.filter((i) => i < index).length;
         const fill = idx.length ? done / idx.length : 0;
         const finished = round < current;
