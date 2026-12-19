@@ -134,7 +134,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
         {/* The chin: time at full size, with room for the favourite and start buttons. */}
         <View className="mt-auto flex-row items-center justify-between px-5 pb-3 pt-1.5">
           {/* Time with its timing type beside it: small text in the time's colour, no background, on the digits' baseline. */}
-          <View className="flex-row items-end gap-2" style={TIME_NUDGE}>
+          <View className="flex-row items-end gap-1" style={TIME_NUDGE}>
             <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
               {String(minutes).padStart(2, '0')}′
             </AppText>
