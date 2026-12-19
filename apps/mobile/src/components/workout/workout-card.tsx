@@ -39,7 +39,7 @@ const GLASS_BLUR = 60;
 const TIME_NUDGE = Platform.OS === 'ios' ? { transform: [{ translateY: 6 }] } : undefined;
 const BUTTONS_AT = { bottom: Platform.OS === 'ios' ? 23 : 18 } as const;
 /** Lifts the timing tag so its bottom meets the bottom of the digits (higher in their line on iOS, see above). */
-const TIMING_AT = { marginBottom: Platform.OS === 'ios' ? 22 : 12 } as const;
+const TIMING_AT = { marginBottom: Platform.OS === 'ios' ? 19 : 9 } as const;
 const GLASS_INTENSITY = 100;
 /** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
 const GLASS_WASH = { opacity: 0.75 } as const;
@@ -133,14 +133,14 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
 
         {/* The chin: time at full size, with room for the favourite and start buttons. */}
         <View className="mt-auto flex-row items-center justify-between px-5 pb-3 pt-1.5">
-          {/* Time with its timing type beside it, small like the category tag, sitting on the digits' baseline. */}
+          {/* Time with its timing type beside it: small text in the time's colour, no background, on the digits' baseline. */}
           <View className="flex-row items-end gap-2" style={TIME_NUDGE}>
             <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
               {String(minutes).padStart(2, '0')}′
             </AppText>
-            <View style={TIMING_AT}>
-              <Pill label={timingLabel(workout.blocks)} className={CATEGORY_TINT_INK[workout.category]} labelClassName={CATEGORY_INK[workout.category]} />
-            </View>
+            <AppText variant="label" className={cn('text-[12px]', CATEGORY_INK[workout.category])} style={TIMING_AT}>
+              {timingLabel(workout.blocks)}
+            </AppText>
           </View>
           <View className="h-14 w-[124px]" />
         </View>
