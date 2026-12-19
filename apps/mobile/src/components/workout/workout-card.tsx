@@ -3,7 +3,8 @@ import { AlertTriangle, Play, RotateCcw, Trash2, X } from '@/components/ui/icons
 import { memo, useEffect } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { CoachTile } from '@/components/ui/avatar';
 import { FitnessWord } from '@/components/ui/fitness-word';
@@ -17,18 +18,22 @@ import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK, CATEGORY_TINT_INK } from '@/lib/theme';
 import { useTileStream } from '@/lib/stream-video';
+import { useDarkTheme } from '@/lib/use-dark-theme';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { StatusTag } from './status-tag';
 import { EquipmentIcons } from './equipment-tag';
 import { FavoriteButton } from './favorite-button';
 import { workoutThumbnail, workoutVideo } from './thumb';
-import { TileVideo } from './tile-video';
+import { TileVideoView, useTilePlayer } from './tile-video';
 
 const FILL = { flex: 1 } as const;
 /** The picture's height: tall enough to show the top of the video above the title. */
 const HERO = { height: 264 } as const;
 const GLASS_BLUR = 40;
+const GLASS_INTENSITY = 80;
+/** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
+const GLASS_WASH = { opacity: 0.35 } as const;
 
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
@@ -49,11 +54,15 @@ export interface WorkoutCardProps {
 export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay, onRetry, onRemove, active = false, fill = false }: WorkoutCardProps) {
   // A streamed workout's video, found on this phone while the tile is on screen (before the early returns: it's a hook).
   const streamed = useTileStream(workout, active && workout.status === 'ready');
+  const ready = workout.status === 'ready';
+  // Only on-screen tiles get a video player at all; the same player shows in the picture and in the glass behind it.
+  const tileUri = active && ready ? (workoutVideo(workout) ?? streamed) : null;
+  const player = useTilePlayer(tileUri);
+  const dark = useDarkTheme();
   if (workout.status === 'processing') return <ProcessingCard workout={workout} onRemove={onRemove} />;
   if (workout.status === 'failed') return <FailedCard workout={workout} onRetry={onRetry} onRemove={onRemove} />;
 
   const minutes = workoutMinutes(workout);
-  const video = workoutVideo(workout) ?? streamed;
   const media = mediaUrl(workoutThumbnail(workout));
 
   return (
@@ -62,11 +71,15 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
       {/* A card on a card: the picture is its own rounded card, inset in a plain surface card whose chin holds the numbers. */}
       <View className="overflow-hidden rounded-[32px] bg-surface shadow-surface" style={fill ? FILL : undefined}>
         {/* Glass: the card behind the picture is the picture itself, heavily blurred under a see-through wash of the surface colour,
-            so the chin takes on the video's colours instead of plain white. */}
+            so the chin takes on the colours of the picture (and, below, of the playing video). */}
         {media ? (
           <>
             <Image source={{ uri: media }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={GLASS_BLUR} />
-            <View className="absolute inset-0 bg-surface opacity-80" />
+            {/* Live: while the video plays, the glass is the video itself, so the card's colour moves with it.
+                (iOS only: there one player shows in both views from a single decode; elsewhere the glass stays the blurred still.) */}
+            {player && Platform.OS === 'ios' ? <TileVideoView player={player} /> : null}
+            <BlurView intensity={GLASS_INTENSITY} tint={dark ? 'systemThinMaterialDark' : 'systemThinMaterialLight'} style={StyleSheet.absoluteFill} />
+            <View className="absolute inset-0 bg-surface" style={GLASS_WASH} />
           </>
         ) : null}
         {/* Picture: taller, with the shade rising from the bottom so the title reads and the top shows more of the video. */}
@@ -74,7 +87,7 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
           {media ? (
             <>
               <Image source={{ uri: media }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-              {video && active ? <TileVideo uri={video} /> : null}
+              {player ? <TileVideoView player={player} /> : null}
               <LinearGradient
                 colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0.04)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.86)']}
                 locations={[0, 0.22, 0.42, 0.7, 1]}
