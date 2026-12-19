@@ -44,3 +44,34 @@ export function EquipmentTags({ items: raw, className, max, size }: { items: str
     </View>
   );
 }
+
+/**
+ * Icons only, in small round chips: the workout's equipment at a glance on a home card.
+ * `onMedia`: dark glass with white icons, for use over a picture. Shows "no equipment" as the person icon.
+ */
+export function EquipmentIcons({ items: raw, onMedia, max = 3 }: { items: string[]; onMedia?: boolean; max?: number }) {
+  const items = uniqueEquipment(raw);
+  const shown = items.slice(0, max);
+  const chip = cn('size-8 items-center justify-center rounded-full', onMedia ? 'bg-black/45' : 'bg-violet-soft');
+  return (
+    <View className="flex-row gap-1.5" accessible accessibilityLabel={items.length ? `Equipment: ${items.join(', ')}` : 'No equipment'}>
+      {!items.length ? (
+        <View className={chip}>
+          <Icon icon={PersonSimple} size={16} color={onMedia ? '#FFFFFF' : 'muted'} />
+        </View>
+      ) : null}
+      {shown.map((t) => (
+        <View key={t} className={chip}>
+          <EquipmentIcon name={t} size={16} color={onMedia ? '#FFFFFF' : 'violet'} />
+        </View>
+      ))}
+      {items.length > max ? (
+        <View className={cn(chip, 'w-auto px-2')}>
+          <AppText variant="label" className={cn('text-[12px] leading-[16px]', onMedia && 'text-white')}>
+            +{items.length - max}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
+  );
+}

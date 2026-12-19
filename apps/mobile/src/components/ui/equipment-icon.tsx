@@ -8,10 +8,10 @@ const CACHE = new Map<string, string>();
 
 /** The icon for one piece of equipment: its own drawing when it's on the standard list, else the generic weight. */
 export function EquipmentIcon({ name, size = 16, color = 'violet' }: { name: string; size?: number; color?: string }) {
-  const tint = useColor(color);
+  const tint = useColor(color.startsWith('#') ? 'violet' : color);
   const label = standardEquipment(name);
   const key = EQUIPMENT_ICONS[label] ? label : 'Other';
   let svg = CACHE.get(key);
   if (!svg) CACHE.set(key, (svg = xml(EQUIPMENT_ICONS[key]!)));
-  return <SvgXml xml={svg} width={size} height={size} color={tint} />;
+  return <SvgXml xml={svg} width={size} height={size} color={color.startsWith('#') ? color : tint} />;
 }

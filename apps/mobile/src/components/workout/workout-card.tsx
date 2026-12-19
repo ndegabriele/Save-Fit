@@ -20,6 +20,7 @@ import { useTileStream } from '@/lib/stream-video';
 import type { Workout } from '@/lib/types';
 import { Pill } from './category-pill';
 import { StatusTag } from './status-tag';
+import { EquipmentIcons } from './equipment-tag';
 import { FavoriteButton } from './favorite-button';
 import { workoutThumbnail, workoutVideo } from './thumb';
 import { TileVideo } from './tile-video';
@@ -81,31 +82,34 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
                 labelClassName={media ? CATEGORY_GLOW[workout.category] : CATEGORY_INK[workout.category]}
               />
               {workout.needsReview ? <StatusTag state="ready" inverted={Boolean(media)} /> : null}
+              <View className="ml-auto">
+                <EquipmentIcons items={workout.equipment} onMedia={Boolean(media)} />
+              </View>
             </View>
             <View className="flex-row items-end gap-4">
-              <AppText variant="display" numberOfLines={3} className={cn('flex-1', media && 'text-white')}>
-                {workout.title}
-              </AppText>
+              <View className="flex-1 gap-1">
+                <AppText variant="display" numberOfLines={3} className={cn(media && 'text-white')}>
+                  {workout.title}
+                </AppText>
+                <AppText variant="caption" className={media ? 'text-white/80' : 'text-foreground/70'}>
+                  {plural(exerciseCount(workout), 'exercise')} · {DIFFICULTY_LABEL[workout.difficulty]}
+                </AppText>
+              </View>
               <CoachTile creators={workout.creators} onMedia={Boolean(media)} inkClass={CATEGORY_INK[workout.category]} size={72} />
             </View>
           </View>
         </View>
 
         {/* The chin: time at full size, with room for the favourite and start buttons. */}
-        <View className="mt-auto flex-row items-center justify-between px-5 pb-4 pt-1.5">
-          <View>
-            <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
-              {String(minutes).padStart(2, '0')}′
-            </AppText>
-            <AppText variant="caption" className="text-foreground/70">
-              {plural(exerciseCount(workout), 'exercise')} · {DIFFICULTY_LABEL[workout.difficulty]}
-            </AppText>
-          </View>
+        <View className="mt-auto flex-row items-center justify-between px-5 pb-3 pt-1.5">
+          <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
+            {String(minutes).padStart(2, '0')}′
+          </AppText>
           <View className="h-14 w-[124px]" />
         </View>
       </View>
     </Tappable>
-    <View className="absolute bottom-[26px] right-5 flex-row items-center gap-3">
+    <View className="absolute bottom-[18px] right-5 flex-row items-center gap-3">
       <FavoriteButton workoutId={workout.id} favorite={Boolean(workout.favorite)} size={56} tone="soft" />
       <Tappable onPress={() => onPlay(workout.id)} feedback="firm" accessibilityLabel={`Start ${workout.title}`}>
         <View className="size-14 items-center justify-center rounded-full bg-foreground">
