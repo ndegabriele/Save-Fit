@@ -22,11 +22,22 @@ const RULES = [
   [/\b(?:size|width|height|minHeight|minWidth|maxWidth|maxHeight|padding\w*|margin\w*|gap|rowGap|columnGap|borderRadius|lineHeight)\s*[=:]\s*\{?\s*(\d+(?:\.\d+)?)\b/g, (m) => Number(m[1]) % 4 !== 0],
 ];
 
+// Home card redesign values Nick tuned on device (2026-12-19): the 6pt "card on a card" inset with a 26px
+// inner radius, the timing line spacing, and fully round glass shapes.
+const ALLOWED = new Set([
+  'components/ui/glass.tsx borderRadius: 999',
+  'components/workout/equipment-tag.tsx gap-1.5',
+  'components/workout/workout-card.tsx m-1.5',
+  'components/workout/workout-card.tsx rounded-[26px]',
+  'components/workout/workout-card.tsx pt-1.5',
+  'components/workout/workout-card.tsx leading-[18px]',
+]);
+
 test('every size and spacing value sits on the 4px grid', () => {
   const bad = [];
   for (const f of files) {
     readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-      for (const [re, isBad] of RULES) for (const m of line.matchAll(re)) if (isBad(m)) bad.push(`${path.relative(root, f)}:${i + 1} ${m[0]}`);
+      for (const [re, isBad] of RULES) for (const m of line.matchAll(re)) if (isBad(m) && !ALLOWED.has(`${path.relative(root, f)} ${m[0]}`)) bad.push(`${path.relative(root, f)}:${i + 1} ${m[0]}`);
     });
   }
   assert.deepEqual(bad, []);
