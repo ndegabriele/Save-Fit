@@ -66,6 +66,17 @@ export const FORMAT_LABEL: Record<BlockFormat, string> = {
   tabata: 'Tabata',
 };
 
+/**
+ * The workout's timing in one short word for its home card: the first timed format (an EMOM every 7 minutes
+ * reads "E7MOM"), else "Rounds".
+ */
+export function timingLabel(blocks: Pick<Block, 'format' | 'everySec'>[]): string {
+  const b = blocks.find((x) => x.format);
+  if (!b?.format) return 'Rounds';
+  if (b.format === 'emom' && b.everySec && b.everySec > 60 && b.everySec % 60 === 0) return `E${b.everySec / 60}MOM`;
+  return FORMAT_LABEL[b.format];
+}
+
 /** One line under each timing in Edit workout's part sheet ('none' = plain rounds). */
 export const FORMAT_DETAIL: Record<BlockFormat | 'none', string> = {
   none: 'Set rounds with rest between',

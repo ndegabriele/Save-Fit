@@ -13,7 +13,7 @@ import { RoundButton } from '@/components/ui/round-button';
 import { Tappable } from '@/components/ui/tappable';
 import { AppText } from '@/components/ui/text';
 import { mediaUrl } from '@/lib/api';
-import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural } from '@/lib/format';
+import { CATEGORY_LABEL, DIFFICULTY_LABEL, creatorLine, plural, timingLabel } from '@/lib/format';
 import { EASE_IN_OUT } from '@/lib/motion';
 import { exerciseCount, workoutMinutes } from '@/lib/sequence';
 import { CATEGORY_BG, CATEGORY_GLOW, CATEGORY_INK, CATEGORY_TINT_INK } from '@/lib/theme';
@@ -38,6 +38,8 @@ const GLASS_BLUR = 60;
  */
 const TIME_NUDGE = Platform.OS === 'ios' ? { transform: [{ translateY: 6 }] } : undefined;
 const BUTTONS_AT = { bottom: Platform.OS === 'ios' ? 23 : 18 } as const;
+/** Lifts the timing tag so its bottom meets the bottom of the digits (higher in their line on iOS, see above). */
+const TIMING_AT = { marginBottom: Platform.OS === 'ios' ? 22 : 12 } as const;
 const GLASS_INTENSITY = 100;
 /** A little of the surface colour over the blur: keeps light mode light while the video's colours still come through. */
 const GLASS_WASH = { opacity: 0.75 } as const;
@@ -131,9 +133,15 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
 
         {/* The chin: time at full size, with room for the favourite and start buttons. */}
         <View className="mt-auto flex-row items-center justify-between px-5 pb-3 pt-1.5">
-          <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} style={TIME_NUDGE} accessibilityLabel={`${minutes} minutes`}>
-            {String(minutes).padStart(2, '0')}′
-          </AppText>
+          {/* Time with its timing type beside it, small like the category tag, sitting on the digits' baseline. */}
+          <View className="flex-row items-end gap-2" style={TIME_NUDGE}>
+            <AppText variant="number" className={cn('text-[68px] leading-[68px]', CATEGORY_INK[workout.category])} accessibilityLabel={`${minutes} minutes`}>
+              {String(minutes).padStart(2, '0')}′
+            </AppText>
+            <View style={TIMING_AT}>
+              <Pill label={timingLabel(workout.blocks)} className={CATEGORY_TINT_INK[workout.category]} labelClassName={CATEGORY_INK[workout.category]} />
+            </View>
+          </View>
           <View className="h-14 w-[124px]" />
         </View>
       </View>
