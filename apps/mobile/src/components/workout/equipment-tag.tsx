@@ -1,8 +1,6 @@
 import { cn } from 'heroui-native';
-import { PersonSimple } from '@/components/ui/icons';
 import { EquipmentIcon } from '@/components/ui/equipment-icon';
 import { View } from 'react-native';
-import { Icon } from '@/components/ui/icon';
 import { AppText } from '@/components/ui/text';
 import { uniqueEquipment } from '@/lib/equipment';
 /**
@@ -16,7 +14,7 @@ export function EquipmentTag({ label, size = 'sm', muted }: { label: string; siz
       className={cn('flex-row items-center self-start rounded-full', muted ? 'bg-default' : 'bg-violet-soft', md ? 'h-10 gap-2 px-4' : 'h-7 gap-1 px-3')}
       accessibilityLabel={`Equipment: ${label}`}
     >
-      {muted ? <Icon icon={PersonSimple} size={md ? 16 : 12} color="muted" /> : <EquipmentIcon name={label} size={md ? 16 : 12} />}
+      <EquipmentIcon name={muted ? 'No equipment' : label} size={md ? 16 : 12} color={muted ? 'muted' : 'violet'} />
       <AppText variant="label" numberOfLines={1} className={cn(md ? undefined : 'text-[12px] leading-[16px]', muted && 'text-muted')}>
         {label}
       </AppText>
@@ -57,7 +55,7 @@ export function EquipmentIcons({ items: raw, onMedia, max = 3 }: { items: string
     <View className="flex-row gap-1.5" accessible accessibilityLabel={items.length ? `Equipment: ${items.join(', ')}` : 'No equipment'}>
       {!items.length ? (
         <View className={chip}>
-          <Icon icon={PersonSimple} size={16} color={onMedia ? '#FFFFFF' : 'muted'} />
+          <EquipmentIcon name="No equipment" size={16} color={onMedia ? '#FFFFFF' : 'muted'} />
         </View>
       ) : null}
       {shown.map((t) => (

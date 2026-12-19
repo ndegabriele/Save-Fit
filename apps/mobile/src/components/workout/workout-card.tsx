@@ -28,6 +28,7 @@ import { TileVideo } from './tile-video';
 const FILL = { flex: 1 } as const;
 /** The picture's height: tall enough to show the top of the video above the title. */
 const HERO = { height: 264 } as const;
+const GLASS_BLUR = 40;
 
 /**
  * Handlers take the workout's id, so the library can pass the same functions to every card
@@ -60,6 +61,14 @@ export const WorkoutCard = memo(function WorkoutCard({ workout, onPress, onPlay,
     <Tappable style={fill ? FILL : undefined} onPress={() => onPress(workout.id)} accessibilityLabel={`${workout.title} by ${creatorLine(workout.creators)}`}>
       {/* A card on a card: the picture is its own rounded card, inset in a plain surface card whose chin holds the numbers. */}
       <View className="overflow-hidden rounded-[32px] bg-surface shadow-surface" style={fill ? FILL : undefined}>
+        {/* Glass: the card behind the picture is the picture itself, heavily blurred under a see-through wash of the surface colour,
+            so the chin takes on the video's colours instead of plain white. */}
+        {media ? (
+          <>
+            <Image source={{ uri: media }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={GLASS_BLUR} />
+            <View className="absolute inset-0 bg-surface opacity-55" />
+          </>
+        ) : null}
         {/* Picture: taller, with the shade rising from the bottom so the title reads and the top shows more of the video. */}
         <View className={cn('m-1.5 overflow-hidden rounded-[26px]', media ? 'bg-black' : CATEGORY_BG[workout.category])} style={HERO}>
           {media ? (

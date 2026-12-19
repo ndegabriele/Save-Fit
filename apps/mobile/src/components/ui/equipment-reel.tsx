@@ -8,7 +8,7 @@ import { EASE_IN_OUT } from '@/lib/motion';
 import { REEL_SLIDE, useReelStep } from '@/lib/reel-clock';
 
 /** Every drawn piece of equipment (not the generic one), in the app's own order. */
-const ICONS = Object.keys(EQUIPMENT_ICONS).filter((k) => k !== 'Other');
+const ICONS = Object.keys(EQUIPMENT_ICONS).filter((k) => k !== 'Other' && k !== 'No equipment');
 
 export interface EquipmentReelProps {
   /** The circle's width and height. */

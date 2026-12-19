@@ -104,6 +104,9 @@ export const EQUIPMENT_ICONS: Record<string, string> = {
     `<path d="M24 100l104 48 104-48M128 148v72" ${C}/>`),
 
   // Anything added by hand that isn't on the standard list.
+  // "No equipment": a bodyweight figure, same body as the Pull-up bar's person, arms up (Nick, 2026-12-19).
+  'No equipment': `<circle cx="128" cy="52" r="36"/><rect x="84" y="104" width="88" height="128" rx="44"/><path d="M92 144 44 96M164 144l48-48" ${L}/>`,
+
   Other: M('other',
     `<rect x="84" y="20" width="88" height="88" rx="44"/><path d="M72 88h112a16 16 0 0 1 15.600 12.400l24 104A16 16 0 0 1 208 224H48a16 16 0 0 1-15.600-19.600l24-104A16 16 0 0 1 72 88"/>`,
     `<circle cx="128" cy="64" r="20" fill="#000"/>`),
