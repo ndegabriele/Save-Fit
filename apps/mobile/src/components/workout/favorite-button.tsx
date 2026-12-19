@@ -1,6 +1,7 @@
 import { cn } from 'heroui-native';
 import { View } from 'react-native';
 import Animated, { Keyframe, ReduceMotion } from 'react-native-reanimated';
+import { Glass } from '@/components/ui/glass';
 import { Icon } from '@/components/ui/icon';
 import { Heart } from '@/components/ui/icons';
 import { Tappable } from '@/components/ui/tappable';
@@ -12,8 +13,8 @@ export interface FavoriteButtonProps {
   workoutId: string;
   favorite: boolean;
   size?: number;
-  /** glass: on a tile's video; surface: the round header buttons on the workout page. */
-  tone?: 'glass' | 'surface' | 'soft';
+  /** glass: frosted, on a tile's video or glass; surface: the round header buttons on the workout page. */
+  tone?: 'glass' | 'surface';
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export interface FavoriteButtonProps {
 export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface', className }: FavoriteButtonProps) {
   const toggle = useStore((s) => s.toggleFavorite);
   const off = tone === 'glass' ? '#FFFFFF' : 'foreground';
+  const Ring = tone === 'glass' && !favorite ? Glass : View;
   return (
     <Tappable
       onPress={() => toggle(workoutId)}
@@ -29,17 +31,12 @@ export function FavoriteButton({ workoutId, favorite, size = 44, tone = 'surface
       accessibilityState={{ selected: favorite }}
       className={className}
     >
-      <View
-        className={cn(
-          'items-center justify-center rounded-full',
-          favorite ? 'bg-accent' : tone === 'glass' ? 'border border-white/20 bg-black/40' : tone === 'soft' ? 'bg-default' : 'bg-surface shadow-surface',
-        )}
-        style={{ width: size, height: size }}
-      >
+      {/* Off on glass it's frosted glass like the tile's other chips; a favourite is always the lime circle. */}
+      <Ring className={cn('items-center justify-center rounded-full', favorite ? 'bg-accent' : tone === 'surface' && 'bg-surface shadow-surface')} style={{ width: size, height: size }}>
         <Animated.View key={favorite ? 'on' : 'off'} entering={favorite ? pop : undefined}>
           <Icon icon={Heart} size={grid(size * 0.42)} color={favorite ? 'accent-foreground' : off} />
         </Animated.View>
-      </View>
+      </Ring>
     </Tappable>
   );
 }
